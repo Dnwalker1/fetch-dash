@@ -3,7 +3,7 @@ import { artScale } from './paint';
 import { PALETTES, RUN_FRAMES, makePetTextures, petKey, type PetChoice } from './pets';
 import { makeSheetAnim, marksFor, queueSheet, sheetFor, sheetFrameUrls, sheetKeys, sheetReady } from './sheets';
 import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, breedById, breedDir, breedFrameUrls, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
-import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catFrameUrls, catKey, catLayersFor, catReady, makeCatAnim, queueCat } from './cats';
+import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLayersFor, catPatternById, catReady, catUrl, makeCatAnim, queueCat } from './cats';
 
 /**
  * The dog's breed choice, for a dog only: switching to a cat keeps the dog's
@@ -61,7 +61,7 @@ export function queuePetArt(scene: Phaser.Scene, c: PetChoice): boolean {
   if (dog) return queueBreed(scene, dog);
   const sheet = sheetFor(c);
   if (sheet) return queueSheet(scene, sheet, marksFor(sheet, c));
-  if (c.species === 'cat') return queueCat(scene, c.palette);
+  if (c.species === 'cat') return queueCat(scene, c);
   return false;
 }
 
@@ -103,18 +103,19 @@ export function petLookFor(scene: Phaser.Scene, c: PetChoice): PetLook {
       marks: marks.map((m) => sheetKeys(sheet, m)),
     };
   }
-  if (c.species === 'cat' && catReady(scene, c.palette)) {
-    // the painted cat, tinted to the player's coat color
-    const [base, ...rest] = catLayersFor(c.palette);
-    const k = (layer: string) => ({ run: catKey(layer, 'run'), jump: catKey(layer, 'jump'), slide: catKey(layer, 'slide') });
+  if (c.species === 'cat' && catReady(scene, c)) {
+    // the painted cat, tinted to the player's coat color, with its pattern layers and body
+    const [base, ...rest] = catLayersFor(c);
+    const k = (layer: string) => ({ run: catKey(layer, 'run', c), jump: catKey(layer, 'jump', c), slide: catKey(layer, 'slide', c) });
     const b = k(base.layer);
     return {
-      anim: makeCatAnim(scene, c.palette),
+      anim: makeCatAnim(scene, c),
       idle: b.run,
       jump: b.jump,
       slide: b.slide,
       stand: CAT_STAND,
-      scale: CAT_FIT / CAT_RES,
+      // each body's own size setting (1 = as painted); the hit box does not change
+      scale: (CAT_FIT * catBodyOf(c).fit) / CAT_RES,
       originX: CAT_ORIGIN_X,
       tint: base.tint,
       alpha: base.alpha,
@@ -159,7 +160,7 @@ function poseLayers(c: PetChoice): { key: (p: Pose) => string; url: (p: Pose) =>
     if (!sheet.poses || marksFor(sheet, c).length) return undefined;
     return [{ key: (p) => `pet-${sheet.id}-${p}`, url: (p) => `${sheet.dir}${p}.webp` }];
   }
-  if (c.species === 'cat') return catLayersFor(c.palette).map((l) => ({ key: (p) => `pet-cat-${l.layer}-${p}`, url: (p) => `art/pets/cat/${l.layer}-${p}.webp` }));
+  if (c.species === 'cat') return catLayersFor(c).map((l) => ({ key: (p) => catKey(l.layer, p, c), url: (p) => catUrl(l.layer, p, c) }));
   return undefined;
 }
 
@@ -272,7 +273,10 @@ export function cardArtUrl(c: PetChoice): string | undefined {
   }
   const sheet = sheetFor(c);
   if (sheet) return sheet.poses ? `${sheet.dir}card.webp` : undefined;
-  return c.species === 'cat' ? `art/pets/cat/card-${c.palette}.webp` : undefined;
+  if (c.species !== 'cat') return undefined;
+  // each body has painted cards for the plain cat in every palette; a patterned cat shows its run flipbook instead
+  const plain = catPatternById(c.catPattern).id === 'none';
+  return plain ? `art/pets/${catBodyOf(c).dir}/card-${c.palette}.webp` : undefined;
 }
 
 /** Data URLs of a pet's run frames, for the little flipbooks on the cards. */
@@ -289,11 +293,11 @@ export function petFrameUrls(scene: Phaser.Scene, c: PetChoice, cache: Map<strin
   const sheet = sheetFor(c);
   const marks = sheet ? marksFor(sheet, c) : [];
   const painted = sheet && sheetReady(scene, sheet, marks);
-  if (!painted && !sheet && c.species === 'cat' && catReady(scene, c.palette)) {
-    const ck = `cat|${c.palette}`;
+  if (!painted && !sheet && c.species === 'cat' && catReady(scene, c)) {
+    const ck = `cat|${c.palette}|${catPatternById(c.catPattern).id}|${catBodyOf(c).id}`;
     const hit = cache.get(ck);
     if (hit) return hit;
-    const frames = catFrameUrls(scene, c.palette);
+    const frames = catFrameUrls(scene, c);
     cache.set(ck, frames);
     return frames;
   }

@@ -80,21 +80,31 @@
   "tintMode": "Phaser setTint (multiply)"
  },
  "files": {
-  "path": "public/art/pets/cat/<layer>-<state>.webp",
-  "key": "pet-cat-<layer>-<state>",
-  "runAnimKey": "pet-cat-coat-run, or pet-cat-coat-black-run for the black palette"
+  "path": "public/art/pets/<body dir>/<layer>-<state>.webp (the default shorthair body is in cat/)",
+  "key": "pet-<body dir>-<layer>-<state> (pet-cat-<layer>-<state> for the shorthair)",
+  "runAnimKey": "pet-<body dir>-coat-run, or pet-<body dir>-coat-black-run for the black palette"
  },
  "layers": {
   "coat": "neutral light coat, tinted with PALETTES[palette].fur",
   "coat-black": "painted black coat, never tinted; replaces coat when the fur is dark (luma < 90, same rule as sheets.ts isDarkCoat): only 'black'",
   "mark-light": "muzzle, chest and belly, tinted with PALETTES[palette].light (empty in back states)",
   "mark-dark": "tail, darkening toward the tip, tinted with PALETTES[palette].dark",
-  "detail": "never tinted: green eyes with slit pupils, pink nose, pink inner ears, white whiskers (side), white whiskers and pink paw pads on lifted feet (back)"
+  "detail": "never tinted: green eyes with slit pupils, pink nose, pink inner ears, white whiskers (side), white whiskers and pink paw pads on lifted feet (back)",
+  "mark-tabby": "mackerel tabby stripes (body, legs, tail rings, forehead and cheek lines), tinted with PALETTES[palette].dark; drawn under mark-light so the chest stays light. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat.",
+  "mark-points": "pointed (Siamese-style) face mask, ears, lower legs and tail, tinted with PALETTES[palette].dark mixed 50% toward #3A2A22. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat.",
+  "mark-calico-orange": "calico orange patches, fixed tint #D9782F. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat.",
+  "mark-calico-dark": "calico dark patches, fixed tint #3A3330. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat.",
+  "mark-tortie": "tortoiseshell mottle, tint #C8692A over the black coat, PALETTES[palette].light mixed 50% toward #D9782F over the others. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat.",
+  "mark-tuxedo": "tuxedo white bib, chest, belly, chin and paws, fixed tint #F6F2EA. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat.",
+  "mark-bicolor": "bicolor white lower half, legs, chin and face blaze, fixed tint #F6F2EA. Painted light gray with the coat shading, so the tint multiplies it to any color and it reads over coat-black too (no -black twin needed). Soft edges, always inside the coat."
  },
  "stackOrder": [
   "coat or coat-black",
+  "mark-tabby (tabby only)",
   "mark-light",
   "mark-dark",
+  "mark-points (pointed only)",
+  "mark-calico-orange + mark-calico-dark (calico) or mark-tortie (tortie) or mark-tuxedo (tuxedo) or mark-bicolor (bicolor)",
   "detail"
  ],
  "palettes": {
@@ -222,6 +232,531 @@
    {
     "layer": "detail",
     "tint": null
+   }
+  ]
+ },
+ "patterns": {
+  "note": "PetChoice.catPattern (cats.ts CAT_PATTERNS). Unset or \"none\" is the plain cat. Every pattern works with every palette; suggestedPalettes are the ones it reads best on (and the ones in rig.json).",
+  "list": {
+   "tabby": {
+    "label": "Mackerel tabby",
+    "layers": [
+     "mark-tabby"
+    ],
+    "suggestedPalettes": [
+     "brown",
+     "golden",
+     "grey",
+     "ginger",
+     "cream"
+    ],
+    "stacks": {
+     "brown": [
+      {
+       "layer": "coat",
+       "tint": "#B07040"
+      },
+      {
+       "layer": "mark-tabby",
+       "tint": "#7A4A26"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#E8C39A"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#7A4A26"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "golden": [
+      {
+       "layer": "coat",
+       "tint": "#D9A441"
+      },
+      {
+       "layer": "mark-tabby",
+       "tint": "#A8762A"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#F6DFA8"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#A8762A"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "grey": [
+      {
+       "layer": "coat",
+       "tint": "#9A9EA6"
+      },
+      {
+       "layer": "mark-tabby",
+       "tint": "#6B6F77"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#D9DCE0"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#6B6F77"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "ginger": [
+      {
+       "layer": "coat",
+       "tint": "#D9782F"
+      },
+      {
+       "layer": "mark-tabby",
+       "tint": "#A4541C"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#F6C99A"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#A4541C"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "cream": [
+      {
+       "layer": "coat",
+       "tint": "#E9D2A8"
+      },
+      {
+       "layer": "mark-tabby",
+       "tint": "#BFA477"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#FFF6E4"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#BFA477"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ]
+    }
+   },
+   "calico": {
+    "label": "Calico",
+    "layers": [
+     "mark-calico-orange",
+     "mark-calico-dark"
+    ],
+    "suggestedPalettes": [
+     "white",
+     "cream"
+    ],
+    "stacks": {
+     "white": [
+      {
+       "layer": "coat",
+       "tint": "#F2ECE2"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#FFFFFF"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#C9BFAE"
+      },
+      {
+       "layer": "mark-calico-orange",
+       "tint": "#D9782F"
+      },
+      {
+       "layer": "mark-calico-dark",
+       "tint": "#3A3330"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "cream": [
+      {
+       "layer": "coat",
+       "tint": "#E9D2A8"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#FFF6E4"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#BFA477"
+      },
+      {
+       "layer": "mark-calico-orange",
+       "tint": "#D9782F"
+      },
+      {
+       "layer": "mark-calico-dark",
+       "tint": "#3A3330"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ]
+    }
+   },
+   "tortie": {
+    "label": "Tortoiseshell",
+    "layers": [
+     "mark-tortie"
+    ],
+    "suggestedPalettes": [
+     "black",
+     "brown",
+     "grey"
+    ],
+    "stacks": {
+     "black": [
+      {
+       "layer": "coat-black",
+       "tint": null
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#C58B54"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#1F1A18"
+      },
+      {
+       "layer": "mark-tortie",
+       "tint": "#C8692A"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "brown": [
+      {
+       "layer": "coat",
+       "tint": "#B07040"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#E8C39A"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#7A4A26"
+      },
+      {
+       "layer": "mark-tortie",
+       "tint": "#E19E65"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "grey": [
+      {
+       "layer": "coat",
+       "tint": "#9A9EA6"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#D9DCE0"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#6B6F77"
+      },
+      {
+       "layer": "mark-tortie",
+       "tint": "#D9AA88"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ]
+    }
+   },
+   "tuxedo": {
+    "label": "Tuxedo",
+    "layers": [
+     "mark-tuxedo"
+    ],
+    "suggestedPalettes": [
+     "black",
+     "grey"
+    ],
+    "stacks": {
+     "black": [
+      {
+       "layer": "coat-black",
+       "tint": null
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#C58B54"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#1F1A18"
+      },
+      {
+       "layer": "mark-tuxedo",
+       "tint": "#F6F2EA"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "grey": [
+      {
+       "layer": "coat",
+       "tint": "#9A9EA6"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#D9DCE0"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#6B6F77"
+      },
+      {
+       "layer": "mark-tuxedo",
+       "tint": "#F6F2EA"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ]
+    }
+   },
+   "bicolor": {
+    "label": "Bicolor",
+    "layers": [
+     "mark-bicolor"
+    ],
+    "suggestedPalettes": [
+     "black",
+     "grey",
+     "ginger",
+     "brown"
+    ],
+    "stacks": {
+     "black": [
+      {
+       "layer": "coat-black",
+       "tint": null
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#C58B54"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#1F1A18"
+      },
+      {
+       "layer": "mark-bicolor",
+       "tint": "#F6F2EA"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "grey": [
+      {
+       "layer": "coat",
+       "tint": "#9A9EA6"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#D9DCE0"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#6B6F77"
+      },
+      {
+       "layer": "mark-bicolor",
+       "tint": "#F6F2EA"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "ginger": [
+      {
+       "layer": "coat",
+       "tint": "#D9782F"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#F6C99A"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#A4541C"
+      },
+      {
+       "layer": "mark-bicolor",
+       "tint": "#F6F2EA"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "brown": [
+      {
+       "layer": "coat",
+       "tint": "#B07040"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#E8C39A"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#7A4A26"
+      },
+      {
+       "layer": "mark-bicolor",
+       "tint": "#F6F2EA"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ]
+    }
+   },
+   "pointed": {
+    "label": "Pointed",
+    "layers": [
+     "mark-points"
+    ],
+    "suggestedPalettes": [
+     "cream",
+     "white"
+    ],
+    "stacks": {
+     "cream": [
+      {
+       "layer": "coat",
+       "tint": "#E9D2A8"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#FFF6E4"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#BFA477"
+      },
+      {
+       "layer": "mark-points",
+       "tint": "#7D674D"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ],
+     "white": [
+      {
+       "layer": "coat",
+       "tint": "#F2ECE2"
+      },
+      {
+       "layer": "mark-light",
+       "tint": "#FFFFFF"
+      },
+      {
+       "layer": "mark-dark",
+       "tint": "#C9BFAE"
+      },
+      {
+       "layer": "mark-points",
+       "tint": "#827568"
+      },
+      {
+       "layer": "detail",
+       "tint": null
+      }
+     ]
+    }
+   }
+  }
+ },
+ "bodies": {
+  "note": "PetChoice.catBody (cats.ts CAT_BODIES). Unset is the shorthair. Each body has every layer above in all 11 states in its own folder; fit scales only the picture (the hit box is code-only).",
+  "list": [
+   {
+    "id": "shorthair",
+    "label": "Shorthair",
+    "dir": "cat",
+    "fit": 1,
+    "covers": "domestic shorthair, most mixed cats",
+    "madeFrom": "the existing painted cat"
+   },
+   {
+    "id": "longhair",
+    "label": "Long-hair",
+    "dir": "cat-longhair",
+    "fit": 1,
+    "covers": "Maine Coon, Persian, Ragdoll, Norwegian Forest, Siberian, long-haired mixes",
+    "madeFrom": "the shorthair with a long-coat pass on every layer: tapered fur clumps drawn out from the outline (longest at the neck ruff, belly fringe, britches and tail plume, short on the head, none on the paws and the face front); the light chest and dark tail carry into the new fur"
+   },
+   {
+    "id": "chunky",
+    "label": "Chunky",
+    "dir": "cat-chunky",
+    "fit": 1.05,
+    "covers": "British Shorthair, Exotic Shorthair, Scottish Fold, Chartreux, round-faced cats",
+    "madeFrom": "the shorthair warped (every layer the same way): body about 22% deeper (mid-body, ready pose) with a lower belly and slightly fuller along its length, head 15% rounder; from behind about 25% wider with a wider head. Paws stay where they are"
+   },
+   {
+    "id": "slim",
+    "label": "Slim",
+    "dir": "cat-slim",
+    "fit": 0.95,
+    "covers": "Siamese, Oriental, Abyssinian, Cornish Rex, Sphynx-shaped cats",
+    "madeFrom": "the shorthair warped (every layer the same way): body about 15% shallower with a tucked belly (so the legs read longer), head slightly smaller, ears 30% bigger, side-view tail 14% longer and finer; from behind about 14% narrower with bigger ears (the tail is unchanged from behind). Paws stay where they are"
    }
   ]
  }

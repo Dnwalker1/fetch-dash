@@ -3,6 +3,7 @@ import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl } from '../art/petLook';
 import { BANDANAS, BREEDS, breedById, coatSwatch, coatSwatch2, shapeOption, type BreedId, type DogChoice } from '../art/breeds';
+import { CAT_BODIES, CAT_PATTERNS, catBodyById, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { BONUS_AFTER, LEVELS, levelById, playStyle, type PlayStyle, type Progress } from '../levels';
@@ -289,6 +290,11 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean }): void {
       : '';
     coatRow = `<div class="field">Coat <div class="chips">${chips}</div>
             ${hasPhoto ? '<span class="note">Matched to your photo. Tap to change.</span>' : ''}</div>`;
+    if (!look) {
+      // the painted cat's coat pattern and body (cats.ts); the Body row shows once there is more than one body
+      coatRow += `<div class="field">Pattern <div class="segs">${seg('cat-pattern', catPatternById(c.catPattern).id, CAT_PATTERNS.map((p): [string, string] => [p.id, esc(p.label)]))}</div></div>`;
+      if (CAT_BODIES.length > 1) coatRow += `<div class="field">Body <div class="segs">${seg('cat-body', catBodyById(c.catBody).id, CAT_BODIES.map((b): [string, string] => [b.id, esc(b.label)]))}</div></div>`;
+    }
   }
 
   // The example portrait is Chewy (with the sloth). For any other pet, the
@@ -461,6 +467,28 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean }): void {
         return n;
       }),
     ),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-cat-pattern]').forEach((b) =>
+    b.addEventListener('click', () => {
+      keepName();
+      const n = { ...host.choice() };
+      const id = b.getAttribute('data-cat-pattern')!;
+      if (id === 'none') delete n.catPattern;
+      else n.catPattern = id;
+      host.setChoice(n);
+      openSetup(host, opts);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-cat-body]').forEach((b) =>
+    b.addEventListener('click', () => {
+      keepName();
+      const n = { ...host.choice() };
+      const id = b.getAttribute('data-cat-body')!;
+      if (id === CAT_BODIES[0].id) delete n.catBody;
+      else n.catBody = id;
+      host.setChoice(n);
+      openSetup(host, opts);
+    }),
   );
   r.querySelectorAll<HTMLButtonElement>('[data-palette]').forEach((b) =>
     b.addEventListener('click', () => {
