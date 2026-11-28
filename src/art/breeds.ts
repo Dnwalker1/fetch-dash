@@ -373,19 +373,78 @@ export function shapeOption(c: DogChoice, group: 'ears' | 'tail'): string | unde
   return pick && opts.includes(pick) ? pick : opts[0];
 }
 
+/**
+ * Looks repainted whole by My Pet (2026-11-28 run on Elon's quality-pass art): coat, ears, tail
+ * and eyes are baked into one picture per pose, `painted-<coat>-ears-<e>[-tail-<t>]-<pose>.webp`.
+ * Only the looks that passed My Pet's checks are here; every other look keeps its tinted layers.
+ */
+const PAINTED: Partial<Record<BreedId, ReadonlySet<string>>> = {
+  bully: new Set([
+    'black-ears-cropped',
+    'black-ears-rose',
+    'blue-ears-cropped',
+    'blue-ears-rose',
+    'fawn-ears-cropped',
+    'fawn-ears-rose',
+    'red-ears-cropped',
+    'red-ears-rose',
+    'white-ears-cropped',
+    'white-ears-rose',
+  ]),
+  corgi: new Set([
+    'black-ears-tipped-tail-full',
+    'black-ears-tipped-tail-stub',
+    'black-ears-up-tail-full',
+    'black-ears-up-tail-stub',
+    'cream-ears-tipped-tail-full',
+    'cream-ears-tipped-tail-stub',
+    'cream-ears-up-tail-full',
+    'cream-ears-up-tail-stub',
+    'fawn-ears-tipped-tail-full',
+    'fawn-ears-tipped-tail-stub',
+    'fawn-ears-up-tail-full',
+    'sable-ears-up-tail-full',
+    'sable-ears-up-tail-stub',
+  ]),
+  smallsmooth: new Set([
+    'fawn-ears-folded',
+    'fawn-ears-upright',
+    'tan-ears-upright',
+  ]),
+};
+
+/** The painted layer for this dog, if its exact look was repainted (see PAINTED). */
+export function paintedLayer(c: DogChoice): string | undefined {
+  const set = PAINTED[c.breed];
+  if (!set) return undefined;
+  const b = breedById(c.breed)!;
+  const coat = b.coats[c.coat] ? c.coat : b.defaultCoat;
+  const parts = [coat];
+  for (const group of ['ears', 'tail'] as const) {
+    const opt = shapeOption(c, group);
+    if (opt) parts.push(`${group}-${opt}`);
+  }
+  const name = parts.join('-');
+  return set.has(name) ? `painted-${name}` : undefined;
+}
+
 /** Layers back to front, with tints. layers[0] is the base, the one that animates. */
 export function layersFor(c: DogChoice): CoatLayer[] {
   const b = breedById(c.breed)!;
+  const painted = paintedLayer(c);
   const body = (b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers;
-  const out = [...body];
-  for (const group of ['ears', 'tail'] as const) {
-    const opt = shapeOption(c, group);
-    if (opt) for (const l of body) out.push({ ...l, layer: shapeName(group, opt, l.layer) });
+  // a repainted look is one untinted picture with the ears, tail and eyes already in it
+  const out = painted ? [L(painted)] : [...body];
+  if (!painted) {
+    for (const group of ['ears', 'tail'] as const) {
+      const opt = shapeOption(c, group);
+      if (opt) for (const l of body) out.push({ ...l, layer: shapeName(group, opt, l.layer) });
+    }
   }
   if (c.tailtip && b.features.tailtip) out.push(L('mark-tailtip', FEATURE_TINT.tailtip));
   if (c.muzzle && b.features.muzzle) out.push(L('mark-muzzle', FEATURE_TINT.muzzle));
   if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
-  out.push(L('detail'));
+  if (!painted) out.push(L('detail'));
   return out;
 }
 
