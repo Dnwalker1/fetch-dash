@@ -3,6 +3,7 @@ import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl } from '../art/petLook';
 import { BANDANAS, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice } from '../art/breeds';
+import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { BONUS_AFTER, LEVELS, levelById, playStyle, type PlayStyle, type Progress } from '../levels';
@@ -10,7 +11,7 @@ import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, game
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
-import { CAT_PATTERNS, bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
+import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, paintedWithSloth } from '../art/rider';
 import {
   MAX_PETS,
@@ -283,7 +284,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const breed = breedById(dog?.breed);
   const isChewy = paintedWithSloth(c);
   /** which entry of the body list this pet is */
-  const bodyId = c.species === 'cat' ? 'shorthair' : (breed?.id ?? (look ? look.id : 'chewy'));
+  const bodyId = c.species === 'cat' ? catBodyOf(c).id : (breed?.id ?? (look ? look.id : 'chewy'));
   const body = bodiesFor(c.species).find((b) => b.id === bodyId);
 
   // ---- the pet on the left ----
@@ -323,7 +324,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         if (comingSoon(c.species, b)) return `<div class="body soon" data-body-id="${b.id}"><span class="soon-tag">Coming soon</span><div class="ph">🐾</div><b>${esc(b.label)}</b><small>${esc(b.covers)}</small></div>`;
         const pic = bodyCard(c, b.id);
         const on = b.id === bodyId;
-        const attr = c.species === 'cat' ? '' : ` data-breed="${b.id}"`;
+        const attr = c.species === 'cat' ? ` data-cat-body="${b.id}"` : ` data-breed="${b.id}"`;
         return `<button class="body${on ? ' on' : ''}" data-body-id="${b.id}"${attr}>${pic ? `<img src="${pic}" alt="" />` : '<div class="ph">🐾</div>'}<b>${esc(b.label)}</b><small>${esc(b.covers)}</small></button>`;
       })
       .join('');
@@ -352,12 +353,12 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <div class="field">Markings <span class="soon-tag">Coming soon</span><div class="segs">${['White chest', 'White socks', 'Face blaze', 'Spots'].map((m) => `<button class="seg" disabled>${m}</button>`).join('')}</div></div>`;
     } else if (c.species === 'cat') {
       const coats = (Object.keys(PALETTES) as string[])
-        .map((k) => `<button class="coattile${c.palette === k ? ' on' : ''}" data-palette="${k}"><img src="art/pets/cat/card-${k}.webp" alt="" /><span>${PALETTES[k].label}</span></button>`)
+        .map((k) => `<button class="coattile${c.palette === k ? ' on' : ''}" data-palette="${k}"><img src="art/pets/${catBodyOf(c).dir}/card-${k}.webp" alt="" /><span>${PALETTES[k].label}</span></button>`)
         .join('');
       pane = `<h2>Coat and pattern</h2>
         <div class="field">Coat <div class="coats">${coats}</div>${hasPhoto ? '<span class="note">Matched to your photo. Tap to change.</span>' : ''}</div>
         ${looks.length ? `<div class="field">Look <div class="segs">${seg('look', look?.id ?? 'drawn', [['drawn', 'Drawn'], ...looks.map((l): [string, string] => [l.id, `\u{1F3A8} ${esc(l.label)}`])])}</div></div>` : ''}
-        <div class="field">Pattern <span class="soon-tag">Coming soon</span><div class="segs">${CAT_PATTERNS.map((m) => `<button class="seg" disabled>${m}</button>`).join('')}</div></div>`;
+        ${look ? '' : `<div class="field">Pattern <div class="segs">${seg('cat-pattern', catPatternById(c.catPattern).id, CAT_PATTERNS.map((m): [string, string] => [m.id, esc(m.label)]))}</div></div>`}`;
     } else {
       pane = `<h2>Coat</h2><p class="lead">Chewy is painted in his own colors. Pick another body to choose a coat, or go on to Extras.</p>`;
     }
@@ -605,6 +606,28 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       }),
     ),
   );
+  r.querySelectorAll<HTMLButtonElement>('[data-cat-pattern]').forEach((b) =>
+    b.addEventListener('click', () => {
+      keepName();
+      const n = { ...host.choice() };
+      const id = b.getAttribute('data-cat-pattern')!;
+      if (id === 'none') delete n.catPattern;
+      else n.catPattern = id;
+      host.setChoice(n);
+      redraw();
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-cat-body]').forEach((b) =>
+    b.addEventListener('click', () => {
+      keepName();
+      const n = { ...host.choice() };
+      const id = b.getAttribute('data-cat-body')!;
+      if (id === CAT_BODIES[0].id) delete n.catBody;
+      else n.catBody = id;
+      host.setChoice(n);
+      redraw();
+    }),
+  );
   r.querySelectorAll<HTMLButtonElement>('[data-palette]').forEach((b) =>
     b.addEventListener('click', () => {
       host.setChoice({ ...host.choice(), palette: b.dataset.palette! });
@@ -702,7 +725,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
 
 /** A body's picture for its tile: this pet's coat when it's the same body, else the body's first coat. */
 function bodyCard(c: PetChoice, id: string): string | undefined {
-  if (c.species === 'cat') return `art/pets/cat/card-${c.palette}.webp`;
+  if (c.species === 'cat') return `art/pets/${catBodyById(id).dir}/card-${c.palette}.webp`;
   if (id === 'chewy') return cardArtUrl({ species: 'dog', size: c.size, palette: c.palette, look: 'chewy' });
   const b = breedById(id);
   if (!b) return undefined;

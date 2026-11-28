@@ -1,12 +1,13 @@
 import type { Species } from '../art/pets';
 import { breedById } from '../art/breeds';
+import { CAT_BODIES as PAINTED_CATS } from '../art/cats';
 
 /**
  * The bodies the pet maker lists, painted or still to come, and the breed
  * names a player might type to find them. Elon's list of new bodies, in his
  * order, is /mnt/project-files/mypet/breeds-for-elon.md; when one is painted
- * it moves into BREEDS (src/art/breeds.ts), which makes it pickable here even
- * while its entry still says `soon` (tidy the flag away when convenient).
+ * it moves into BREEDS (src/art/breeds.ts) or CAT_BODIES (src/art/cats.ts),
+ * which makes it pickable here even while its entry still says `soon`.
  */
 
 export type BodySize = 'small' | 'medium' | 'large';
@@ -32,31 +33,29 @@ export const DOG_BODIES: BodyEntry[] = [
   { id: 'doxie', label: 'Dachshund', covers: 'Doxies', size: 'small', names: ['dachshund', 'doxie', 'wiener', 'weiner', 'sausage'] },
   { id: 'beagle', label: 'Beagle', covers: 'Beagles, small hounds', size: 'small', names: ['beagle', 'hound', 'basset', 'foxhound', 'harrier'] },
   { id: 'frenchie', label: 'Frenchie', covers: 'French Bulldog, Boston', size: 'small', names: ['french bulldog', 'frenchie', 'boston terrier', 'boston', 'pug'] },
-  { id: 'golden', label: 'Golden', covers: 'Goldens, setters, Tollers', size: 'large', soon: true, names: ['golden retriever', 'golden', 'retriever', 'setter', 'flat-coat', 'flatcoat', 'toller'] },
-  { id: 'terrier', label: 'Wiry terrier', covers: 'Schnauzer, Westie, Scottie', size: 'small', soon: true, names: ['schnauzer', 'westie', 'west highland', 'scottie', 'scottish terrier', 'cairn', 'wire fox', 'airedale', 'border terrier', 'terrier'] },
-  { id: 'bully', label: 'Bully', covers: 'Pit mixes, Staffy, Boxer', size: 'medium', soon: true, names: ['pit bull', 'pitbull', 'pittie', 'staffy', 'staffordshire', 'amstaff', 'american bulldog', 'boxer', 'bully', 'bulldog'] },
-  { id: 'doodle', label: 'Doodle', covers: 'Doodles, Poodle, Bichon', size: 'medium', soon: true, names: ['goldendoodle', 'labradoodle', 'doodle', 'poodle', 'bichon', 'aussiedoodle', 'bernedoodle', 'cockapoo', 'maltipoo', 'cavapoo'] },
-  { id: 'fluffy', label: 'Small fluffy', covers: 'Shih Tzu, Yorkie, Pom', size: 'small', soon: true, names: ['shih tzu', 'shihtzu', 'maltese', 'yorkie', 'yorkshire', 'havanese', 'pomeranian', 'pom', 'lhasa'] },
-  { id: 'smooth', label: 'Small smooth', covers: 'Chihuahua, Jack Russell', size: 'small', soon: true, names: ['chihuahua', 'jack russell', 'min pin', 'miniature pinscher', 'rat terrier', 'italian greyhound'] },
-  { id: 'husky', label: 'Husky', covers: 'Husky, Shiba, Samoyed', size: 'medium', soon: true, names: ['husky', 'malamute', 'shiba', 'akita', 'samoyed', 'spitz'] },
-  { id: 'corgi', label: 'Corgi', covers: 'Pembroke, Cardigan', size: 'small', soon: true, names: ['corgi', 'pembroke', 'cardigan'] },
-  { id: 'spaniel', label: 'Spaniel', covers: 'Cavalier, Cocker, Springer', size: 'medium', soon: true, names: ['cavalier', 'king charles', 'cocker', 'springer', 'spaniel'] },
-  { id: 'athletic', label: 'Athletic', covers: 'Rottie, Doberman, Pointer', size: 'large', soon: true, names: ['rottweiler', 'rottie', 'doberman', 'pointer', 'vizsla', 'weimaraner', 'great dane', 'dane'] },
+  { id: 'golden', label: 'Golden', covers: 'Goldens, setters, Tollers', size: 'large', names: ['golden retriever', 'golden', 'retriever', 'setter', 'flat-coat', 'flatcoat', 'toller'] },
+  { id: 'terrier', label: 'Wiry terrier', covers: 'Schnauzer, Westie, Scottie', size: 'small', names: ['schnauzer', 'westie', 'west highland', 'scottie', 'scottish terrier', 'cairn', 'wire fox', 'airedale', 'border terrier', 'terrier'] },
+  { id: 'bully', label: 'Bully', covers: 'Pit mixes, Staffy, Boxer', size: 'medium', names: ['pit bull', 'pitbull', 'pittie', 'staffy', 'staffordshire', 'amstaff', 'american bulldog', 'boxer', 'bully', 'bulldog'] },
+  { id: 'doodle', label: 'Doodle', covers: 'Doodles, Poodle, Bichon', size: 'medium', names: ['goldendoodle', 'labradoodle', 'doodle', 'poodle', 'bichon', 'aussiedoodle', 'bernedoodle', 'cockapoo', 'maltipoo', 'cavapoo'] },
+  { id: 'fluffy', label: 'Small fluffy', covers: 'Shih Tzu, Yorkie, Pom', size: 'small', names: ['shih tzu', 'shihtzu', 'maltese', 'yorkie', 'yorkshire', 'havanese', 'pomeranian', 'pom', 'lhasa'] },
+  { id: 'smallsmooth', label: 'Small smooth', covers: 'Chihuahua, Jack Russell', size: 'small', names: ['chihuahua', 'jack russell', 'min pin', 'miniature pinscher', 'rat terrier', 'italian greyhound'] },
+  { id: 'spitz', label: 'Husky', covers: 'Husky, Shiba, Samoyed', size: 'medium', names: ['husky', 'malamute', 'shiba', 'akita', 'samoyed', 'spitz'] },
+  { id: 'corgi', label: 'Corgi', covers: 'Pembroke, Cardigan', size: 'small', names: ['corgi', 'pembroke', 'cardigan'] },
+  { id: 'spaniel', label: 'Spaniel', covers: 'Cavalier, Cocker, Springer', size: 'medium', names: ['cavalier', 'king charles', 'cocker', 'springer', 'spaniel'] },
+  { id: 'athletic', label: 'Athletic', covers: 'Rottie, Doberman, Pointer', size: 'large', names: ['rottweiler', 'rottie', 'doberman', 'pointer', 'vizsla', 'weimaraner', 'great dane', 'dane'] },
 ];
 
 export const CAT_BODIES: BodyEntry[] = [
   { id: 'shorthair', label: 'Short-hair', covers: 'Most house cats', size: 'medium', names: ['tabby', 'calico', 'tuxedo', 'domestic', 'short hair', 'shorthair', 'house cat', 'american shorthair', 'tortie', 'tortoiseshell'] },
-  { id: 'longhair', label: 'Long-hair', covers: 'Maine Coon, Persian, Ragdoll', size: 'large', soon: true, names: ['maine coon', 'persian', 'ragdoll', 'long hair', 'longhair', 'norwegian forest', 'siberian'] },
-  { id: 'chunky', label: 'Chunky', covers: 'British Shorthair, round faces', size: 'medium', soon: true, names: ['british shorthair', 'british', 'chunky', 'exotic', 'scottish fold'] },
-  { id: 'slim', label: 'Slim', covers: 'Siamese, Oriental, Aby', size: 'small', soon: true, names: ['siamese', 'oriental', 'abyssinian', 'aby', 'bengal', 'sphynx'] },
+  { id: 'longhair', label: 'Long-hair', covers: 'Maine Coon, Persian, Ragdoll', size: 'large', names: ['maine coon', 'persian', 'ragdoll', 'long hair', 'longhair', 'norwegian forest', 'siberian'] },
+  { id: 'chunky', label: 'Chunky', covers: 'British Shorthair, round faces', size: 'medium', names: ['british shorthair', 'british', 'chunky', 'exotic', 'scottish fold'] },
+  { id: 'slim', label: 'Slim', covers: 'Siamese, Oriental, Aby', size: 'small', names: ['siamese', 'oriental', 'abyssinian', 'aby', 'bengal', 'sphynx'] },
 ];
 
-/** Cat patterns Elon is painting as layers (shown as "coming soon" for now). */
-export const CAT_PATTERNS = ['Tabby', 'Calico', 'Tuxedo', 'Bicolor', 'Pointed'];
-
-/** A body still to come: marked `soon` and not yet in BREEDS. */
+/** A body still to come: marked `soon` and not yet painted (in BREEDS, or CAT_BODIES in cats.ts). */
 export function comingSoon(species: Species, b: BodyEntry): boolean {
-  return !!b.soon && !(species === 'dog' && breedById(b.id));
+  if (!b.soon) return false;
+  return species === 'cat' ? !PAINTED_CATS.some((p) => p.id === b.id) : !breedById(b.id);
 }
 
 export function bodiesFor(species: Species): BodyEntry[] {

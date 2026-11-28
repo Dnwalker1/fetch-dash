@@ -11,9 +11,28 @@ import Phaser from 'phaser';
  * the chosen ear or tail shape for each body layer, the Lab's optional tail
  * tip and gray muzzle, the bandana, and last the eyes and nose (never tinted).
  * Files: public/art/pets/<breed>/<layer>-<state>.webp.
+ *
+ * Batch 1 of the new bodies (Nov 28, 2026; see docs in the drop's README):
+ * 'golden' (feathered retriever: Goldens, golden mixes, setters, Flat-coats,
+ * Tollers) and 'terrier' (wiry, bearded: Schnauzers, Westie, Scottie, Cairn,
+ * Wire Fox, Border, Airedale, scruffy mixes), each in all 11 poses.
+ *
+ * Batch 2: 'bully' (pit mixes, Staffy, American Bulldog, Boxer), 'doodle'
+ * (curly: doodles, Poodle, Bichon) and 'fluffy' (small long-coated: Shih Tzu,
+ * Maltese, Yorkie, Havanese, Pomeranian, Lhasa), each in all 11 poses.
+ *
+ * Batch 3: 'bully' reworked (blockier head, deeper chest, shorter legs, short
+ * whip tail), 'fluffy' with a longer plume tail, and three new bodies:
+ * 'smallsmooth' (Chihuahua, Min Pin, Rat Terrier, Jack Russell, Italian
+ * Greyhound mixes), 'spitz' (Husky, Malamute, Shiba, Akita, Samoyed, Keeshond)
+ * and 'corgi' (Pembroke, Cardigan, corgi mixes), each in all 11 poses.
+ *
+ * Batch 4: 'spaniel' (Cavalier, Cocker, Springer, spaniel mixes) and
+ * 'athletic' (Rottweiler, Doberman, pointers, Vizsla, Weimaraner, Great Dane
+ * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -49,6 +68,13 @@ export interface Breed {
   variants: Partial<Record<'ears' | 'tail', string[]>>;
   /** optional Lab features */
   features: { tailtip?: boolean; muzzle?: boolean };
+  /**
+   * Size of the drawn body against the shared painted scale (1 = as painted).
+   * Only the picture changes; the hit box stays PET.width x PET.height.
+   * Used by petLookFor (petLook.ts). Batch 4 values: small smooth and fluffy
+   * 0.8, corgi 0.9, bully 1.05, athletic 1.1, the rest 1 (to tune in game).
+   */
+  fit?: number;
 }
 
 export const CELL = { frameWidth: 189, frameHeight: 112, frames: 8, frameRate: 16 };
@@ -131,6 +157,165 @@ export const BREEDS: Breed[] = [
     },
     variants: { tail: ['stub', 'screw'] },
     features: {},
+  },
+  {
+    // feathered retriever body (no sloth): Golden, golden mixes, setters, Flat-coat, Toller
+    id: 'golden',
+    label: 'Golden',
+    defaultCoat: 'golden',
+    coats: {
+      golden: { label: 'Golden', layers: [L('coat', 0xe0a458)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xf1d29c)] },
+      red: { label: 'Red', layers: [L('coat', 0xb9652f)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1,
+  },
+  {
+    // wiry, bearded terrier body: Schnauzer, Westie, Scottie, Cairn, Wire Fox, Border, Airedale, scruffy mixes
+    id: 'terrier',
+    label: 'Terrier',
+    defaultCoat: 'gray',
+    coats: {
+      gray: { label: 'Salt and pepper', layers: [L('coat', 0x9c9a96)] },
+      white: { label: 'White', layers: [L('coat', 0xf4f1ea)] },
+      wheaten: { label: 'Wheaten', layers: [L('coat', 0xe2c48e)] },
+      tan: { label: 'Tan', layers: [L('coat', 0xb07a45)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['folded', 'prick'], tail: ['docked', 'natural'] },
+    features: {},
+    fit: 1,
+  },
+  {
+    // bully / pit body (blocky head, deep chest, short whip tail): pit mixes, Staffy, American Bulldog, Boxer
+    id: 'bully',
+    label: 'Bully',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xd8b080)] },
+      blue: { label: 'Blue', layers: [L('coat', 0x8e9196)] },
+      red: { label: 'Red', layers: [L('coat', 0xa8643a)] },
+      white: { label: 'White', layers: [L('coat', 0xf2eee6)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['rose', 'cropped'] },
+    features: {},
+    fit: 1.05,
+  },
+  {
+    // curly doodle / poodle body, teddy-bear cut: doodles, Poodle, Bichon (via size)
+    id: 'doodle',
+    label: 'Doodle',
+    defaultCoat: 'apricot',
+    coats: {
+      apricot: { label: 'Apricot', layers: [L('coat', 0xe8b77e)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xf2deb8)] },
+      red: { label: 'Red', layers: [L('coat', 0xb46a3a)] },
+      chocolate: { label: 'Chocolate', layers: [L('coat', 0x6e4a33)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1,
+  },
+  {
+    // small long-coated body, plumed tail over the back: Shih Tzu, Maltese, Yorkie, Havanese, Pomeranian, Lhasa
+    id: 'fluffy',
+    label: 'Fluffy',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f2ea)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xeed9b5)] },
+      gold: { label: 'Gold', layers: [L('coat', 0xd9a05b)] },
+      silver: { label: 'Silver', layers: [L('coat', 0xa9a7a4)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['drop', 'prick'] },
+    features: {},
+    fit: 0.8,
+  },
+  {
+    // small smooth-coated body, fine legs: Chihuahua, Min Pin, Rat Terrier, Jack Russell (folded ears), Italian Greyhound mixes
+    id: 'smallsmooth',
+    label: 'Small smooth',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xd9b07c)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xefddbb)] },
+      tan: { label: 'Tan', layers: [L('coat', 0xb9773f)] },
+      white: { label: 'White', layers: [L('coat', 0xf4f0e8)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['upright', 'folded'] },
+    features: {},
+    fit: 0.8,
+  },
+  {
+    // thick-coated spitz body, tail curled over the back: Husky, Malamute, Shiba, Akita, Samoyed, Keeshond
+    id: 'spitz',
+    label: 'Husky',
+    defaultCoat: 'gray',
+    coats: {
+      gray: { label: 'Gray', layers: [L('coat', 0x9c9a96)] },
+      red: { label: 'Red', layers: [L('coat', 0xc27a45)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xead3a8)] },
+      white: { label: 'White', layers: [L('coat', 0xf4f1ea)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['prick', 'soft'] },
+    features: {},
+    fit: 1,
+  },
+  {
+    // long low herding body, big upright ears: Pembroke (stub tail), Cardigan (full tail), corgi mixes
+    id: 'corgi',
+    label: 'Corgi',
+    defaultCoat: 'red',
+    coats: {
+      red: { label: 'Red', layers: [L('coat', 0xd08a4e)] },
+      sable: { label: 'Sable', layers: [L('coat', 0xa77a4e)] },
+      fawn: { label: 'Fawn', layers: [L('coat', 0xddb27a)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xefddb8)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['up', 'tipped'], tail: ['stub', 'full'] },
+    features: {},
+    fit: 0.9,
+  },
+  {
+    // spaniel body, long feathered ears and a medium feathered tail: Cavalier, Cocker, Springer, spaniel mixes
+    id: 'spaniel',
+    label: 'Spaniel',
+    defaultCoat: 'red',
+    coats: {
+      red: { label: 'Red', layers: [L('coat', 0xb9773f)] },
+      golden: { label: 'Golden', layers: [L('coat', 0xd9a05b)] },
+      liver: { label: 'Liver', layers: [L('coat', 0x7a4a33)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xefddb8)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1,
+  },
+  {
+    // large athletic smooth body, deep chest and long legs: Rottweiler, Doberman, GSP, Vizsla, Weimaraner, Great Dane (via size)
+    id: 'athletic',
+    label: 'Athletic',
+    defaultCoat: 'chocolate',
+    coats: {
+      chocolate: { label: 'Chocolate', layers: [L('coat', 0x6e4a33)] },
+      rust: { label: 'Rust', layers: [L('coat', 0xb0703a)] },
+      fawn: { label: 'Fawn', layers: [L('coat', 0xc9a06a)] },
+      gray: { label: 'Gray', layers: [L('coat', 0x8e9196)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: { ears: ['drop', 'cropped'], tail: ['docked', 'natural'] },
+    features: {},
+    fit: 1.1,
   },
 ];
 
