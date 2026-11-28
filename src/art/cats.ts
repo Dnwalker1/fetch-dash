@@ -6,11 +6,12 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
  * The painted cat (see docs/painted-pets.md). It replaces the code-drawn cat
  * (drawCat in pets.ts), which stays only as the stand-in while these load.
  *
- * One cat body, painted in layers with the same cells as the dog sheets:
+ * Cat bodies are painted in layers with the same cells as the dog sheets:
  * run 1512x112 (8 cells of 189x112), jump 176x150, slide 198x79, painted at
  * 2x, nose on the right and paws on the bottom edge. The back-view states
  * for the horizon runs use the same cells: back-run, back-lean-left and
- * back-lean-right 1512x112 (8 cells), back-jump 176x150.
+ * back-lean-right 1512x112 (8 cells), back-jump 176x150. The extra poses
+ * (ready, catch, swim, dive) are in petLook.ts.
  *
  * The cat's coat is the player's PALETTES pick, the same 7 colors the drawn
  * cat used, mapped the way drawCat used them:
@@ -19,7 +20,26 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
  *   mark-light  tinted with the palette's light color (muzzle, chest, belly)
  *   mark-dark   tinted with the palette's dark color (the tail, darker toward the tip)
  *   detail      never tinted: green eyes, pink nose and inner ears, white whiskers, paw pads
- * Files: public/art/pets/cat/<layer>-<state>.webp. Keys: pet-cat-<layer>-<state>.
+ *
+ * Coat patterns (CAT_PATTERNS) add one or two mark-* layers over those. Each
+ * pattern layer is painted light gray with the coat's own shading, so a tint
+ * multiplies it to any color and it still reads over coat-black (no separate
+ * -black files are needed):
+ *   mark-tabby          mackerel stripes, tinted with the palette's dark color
+ *   mark-points         face, ears, legs and tail, tinted a deeper dark color
+ *   mark-calico-orange  calico's orange patches (fixed orange)
+ *   mark-calico-dark    calico's dark patches (fixed near-black)
+ *   mark-tortie         tortoiseshell mottle: orange over a black coat, and a
+ *                       red-cream (the light color mixed with orange) over the others
+ *   mark-tuxedo         white bib, belly, chin and paws (fixed white)
+ *   mark-bicolor        white lower half, legs and face blaze (fixed white)
+ *
+ * Cat bodies (CAT_BODIES) each have every layer above in all states, in their
+ * own folder: cat (shorthair, the default), cat-longhair, cat-chunky, cat-slim.
+ *
+ * Files: public/art/pets/<body dir>/<layer>-<state>.webp. Keys:
+ * pet-<body dir>-<layer>-<state> (the default body's dir is 'cat', so the
+ * keys are the same as before: pet-cat-<layer>-<state>).
  */
 
 export type CatState = 'run' | 'jump' | 'slide' | 'back-run' | 'back-jump' | 'back-lean-left' | 'back-lean-right';
@@ -32,35 +52,128 @@ export const CAT_FIT = BREED_FIT;
 export const CAT_RES = BREED_RES;
 export const CAT_ORIGIN_X = BREED_ORIGIN_X;
 
+/** What the cat functions need from the player's choice. A plain palette name still works (the default body, no pattern). */
+export type CatPick = string | { palette: string; catPattern?: string; catBody?: string };
+
+export interface CatPattern {
+  id: string;
+  label: string;
+  /** palettes the pattern reads best over (for the picker and the My Pet rig) */
+  palettes: readonly string[];
+}
+
+/** Coat patterns, in picker order. 'none' is the plain cat. */
+export const CAT_PATTERNS: readonly CatPattern[] = [
+  { id: 'none', label: 'Plain', palettes: Object.keys(PALETTES) },
+  { id: 'tabby', label: 'Mackerel tabby', palettes: ['brown', 'golden', 'grey', 'ginger', 'cream'] },
+  { id: 'calico', label: 'Calico', palettes: ['white', 'cream'] },
+  { id: 'tortie', label: 'Tortoiseshell', palettes: ['black', 'brown', 'grey'] },
+  { id: 'tuxedo', label: 'Tuxedo', palettes: ['black', 'grey'] },
+  { id: 'bicolor', label: 'Bicolor', palettes: ['black', 'grey', 'ginger', 'brown'] },
+  { id: 'pointed', label: 'Pointed', palettes: ['cream', 'white'] },
+];
+
+export interface CatBody {
+  id: string;
+  label: string;
+  /** folder under public/art/pets/, and the texture key prefix */
+  dir: string;
+  /** size setting on top of CAT_FIT (1 = as painted); the hit box does not change */
+  fit: number;
+}
+
+/** Cat bodies, in picker order. The first is the default. */
+export const CAT_BODIES: readonly CatBody[] = [
+  { id: 'shorthair', label: 'Shorthair', dir: 'cat', fit: 1 },
+  // Maine Coon, Persian, Ragdoll, Norwegian Forest, long-haired mixes: long coat, neck ruff, belly fringe, plumed tail
+  { id: 'longhair', label: 'Long-hair', dir: 'cat-longhair', fit: 1 },
+  // British Shorthair, Exotic, Scottish Fold, round-faced cats: deeper body, rounder head, shorter-looking legs
+  { id: 'chunky', label: 'Chunky', dir: 'cat-chunky', fit: 1.05 },
+  // Siamese, Oriental, Abyssinian, Sphynx-shaped cats: slim body, tucked belly, longer-looking legs, bigger ears, longer finer tail
+  { id: 'slim', label: 'Slim', dir: 'cat-slim', fit: 0.95 },
+];
+
+/** Fixed pattern colors. */
+const CALICO_ORANGE = 0xd9782f;
+const CALICO_DARK = 0x3a3330;
+const TORTIE_ORANGE = 0xc8692a;
+const PATTERN_WHITE = 0xf6f2ea;
+/** what the points are mixed toward from the palette's dark color */
+const POINT_DEEP = 0x3a2a22;
+
 /** Same rule as sheets.ts: furs darker than this get the painted black coat instead of a tint. */
 function isDark(fur: number): boolean {
   return ((fur >> 16) & 255) * 0.3 + ((fur >> 8) & 255) * 0.59 + (fur & 255) * 0.11 < 90;
 }
 
-/** Layers back to front, with tints, for a palette. layers[0] is the base, the one that animates. */
-export function catLayersFor(palette: string): CoatLayer[] {
-  const p = PALETTES[palette] ?? PALETTES.grey;
-  const base: CoatLayer = isDark(p.fur) ? { layer: 'coat-black' } : { layer: 'coat', tint: p.fur };
-  return [base, { layer: 'mark-light', tint: p.light }, { layer: 'mark-dark', tint: p.dark }, { layer: 'detail' }];
+function mix(a: number, b: number, t: number): number {
+  let out = 0;
+  for (const s of [16, 8, 0]) out |= Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
+  return out;
 }
 
-export function catKey(layer: string, st: CatState): string {
-  return `pet-cat-${layer}-${st}`;
+function pickOf(pick: CatPick): { palette: string; catPattern?: string; catBody?: string } {
+  return typeof pick === 'string' ? { palette: pick } : pick;
+}
+
+export function catPatternById(id: string | undefined): CatPattern {
+  return CAT_PATTERNS.find((p) => p.id === id) ?? CAT_PATTERNS[0];
+}
+
+export function catBodyById(id: string | undefined): CatBody {
+  return CAT_BODIES.find((b) => b.id === id) ?? CAT_BODIES[0];
+}
+
+/** The body a pick draws (the default body for a plain palette or an unknown id). */
+export function catBodyOf(pick: CatPick): CatBody {
+  return catBodyById(pickOf(pick).catBody);
+}
+
+/**
+ * Layers back to front, with tints. layers[0] is the base, the one that animates.
+ * catLayersFor('grey') is the plain cat, as before.
+ */
+export function catLayersFor(pick: CatPick): CoatLayer[] {
+  const { palette, catPattern } = pickOf(pick);
+  const p = PALETTES[palette as keyof typeof PALETTES] ?? PALETTES.grey;
+  const pattern = catPatternById(catPattern).id;
+  const out: CoatLayer[] = [isDark(p.fur) ? { layer: 'coat-black' } : { layer: 'coat', tint: p.fur }];
+  // stripes sit under the light chest and the dark tail, like a real tabby's coat
+  if (pattern === 'tabby') out.push({ layer: 'mark-tabby', tint: p.dark });
+  out.push({ layer: 'mark-light', tint: p.light }, { layer: 'mark-dark', tint: p.dark });
+  if (pattern === 'pointed') out.push({ layer: 'mark-points', tint: mix(p.dark, POINT_DEEP, 0.5) });
+  if (pattern === 'calico') out.push({ layer: 'mark-calico-orange', tint: CALICO_ORANGE }, { layer: 'mark-calico-dark', tint: CALICO_DARK });
+  // black: the classic orange mottle; lighter coats get the softer red-cream (chocolate and blue-cream torties)
+  if (pattern === 'tortie') out.push({ layer: 'mark-tortie', tint: isDark(p.fur) ? TORTIE_ORANGE : mix(p.light, CALICO_ORANGE, 0.5) });
+  if (pattern === 'tuxedo') out.push({ layer: 'mark-tuxedo', tint: PATTERN_WHITE });
+  if (pattern === 'bicolor') out.push({ layer: 'mark-bicolor', tint: PATTERN_WHITE });
+  out.push({ layer: 'detail' });
+  return out;
+}
+
+/** Texture key for a layer in a state (any painted pose name works too). */
+export function catKey(layer: string, st: string, pick: CatPick = 'grey'): string {
+  return `pet-${catBodyOf(pick).dir}-${layer}-${st}`;
+}
+
+/** File for a layer in a state, relative to public/. */
+export function catUrl(layer: string, st: string, pick: CatPick = 'grey'): string {
+  return `art/pets/${catBodyOf(pick).dir}/${layer}-${st}.webp`;
 }
 
 /** True once every layer this cat draws is loaded for the given states. */
-export function catReady(scene: Phaser.Scene, palette: string, states: readonly CatState[] = CAT_SIDE): boolean {
-  return catLayersFor(palette).every((l) => states.every((st) => scene.textures.exists(catKey(l.layer, st))));
+export function catReady(scene: Phaser.Scene, pick: CatPick, states: readonly CatState[] = CAT_SIDE): boolean {
+  return catLayersFor(pick).every((l) => states.every((st) => scene.textures.exists(catKey(l.layer, st, pick))));
 }
 
 /** Queues only the sheets this cat draws (side states by default). Returns true if anything was queued. */
-export function queueCat(scene: Phaser.Scene, palette: string, states: readonly CatState[] = CAT_SIDE): boolean {
+export function queueCat(scene: Phaser.Scene, pick: CatPick, states: readonly CatState[] = CAT_SIDE): boolean {
   let queued = false;
-  for (const { layer } of catLayersFor(palette)) {
+  for (const { layer } of catLayersFor(pick)) {
     for (const st of states) {
-      const k = catKey(layer, st);
+      const k = catKey(layer, st, pick);
       if (scene.textures.exists(k)) continue;
-      const url = `art/pets/cat/${layer}-${st}.webp`;
+      const url = catUrl(layer, st, pick);
       if (STRIPS.includes(st)) scene.load.spritesheet(k, url, { frameWidth: CELL.frameWidth, frameHeight: CELL.frameHeight });
       else scene.load.image(k, url);
       queued = true;
@@ -70,31 +183,31 @@ export function queueCat(scene: Phaser.Scene, palette: string, states: readonly 
 }
 
 /** Makes (once) an 8-frame animation on the base layer's strip. Returns its key. */
-export function makeCatAnim(scene: Phaser.Scene, palette: string, st: CatState = 'run'): string {
-  const k = catKey(catLayersFor(palette)[0].layer, st);
+export function makeCatAnim(scene: Phaser.Scene, pick: CatPick, st: CatState = 'run'): string {
+  const k = catKey(catLayersFor(pick)[0].layer, st, pick);
   if (!scene.anims.exists(k)) {
     scene.anims.create({ key: k, frames: scene.anims.generateFrameNumbers(k, { start: 0, end: CELL.frames - 1 }), frameRate: CELL.frameRate, repeat: -1 });
   }
   return k;
 }
 
-/** The back-view keys for the horizon runs (queue them first with queueCat(scene, palette, CAT_BACK)). */
-export function catBackLook(scene: Phaser.Scene, palette: string) {
-  const [base, ...rest] = catLayersFor(palette);
-  const k = (layer: string) => ({ run: catKey(layer, 'back-run'), jump: catKey(layer, 'back-jump'), leanLeft: catKey(layer, 'back-lean-left'), leanRight: catKey(layer, 'back-lean-right') });
+/** The back-view keys for the horizon runs (queue them first with queueCat(scene, pick, CAT_BACK)). */
+export function catBackLook(scene: Phaser.Scene, pick: CatPick) {
+  const [base, ...rest] = catLayersFor(pick);
+  const k = (layer: string) => ({ run: catKey(layer, 'back-run', pick), jump: catKey(layer, 'back-jump', pick), leanLeft: catKey(layer, 'back-lean-left', pick), leanRight: catKey(layer, 'back-lean-right', pick) });
   return {
-    anim: makeCatAnim(scene, palette, 'back-run'),
-    leanLeft: makeCatAnim(scene, palette, 'back-lean-left'),
-    leanRight: makeCatAnim(scene, palette, 'back-lean-right'),
-    jump: catKey(base.layer, 'back-jump'),
+    anim: makeCatAnim(scene, pick, 'back-run'),
+    leanLeft: makeCatAnim(scene, pick, 'back-lean-left'),
+    leanRight: makeCatAnim(scene, pick, 'back-lean-right'),
+    jump: catKey(base.layer, 'back-jump', pick),
     tint: base.tint,
     marks: rest.map((l) => ({ ...k(l.layer), tint: l.tint, alpha: l.alpha })),
   };
 }
 
 /** The run frames as picture URLs for the cards' flipbook: every layer, tinted, stacked. */
-export function catFrameUrls(scene: Phaser.Scene, palette: string): string[] {
-  const layers = catLayersFor(palette);
+export function catFrameUrls(scene: Phaser.Scene, pick: CatPick): string[] {
+  const layers = catLayersFor(pick);
   const tmp = document.createElement('canvas');
   return Array.from({ length: CELL.frames }, (_, i) => {
     const cv = document.createElement('canvas');
@@ -102,7 +215,7 @@ export function catFrameUrls(scene: Phaser.Scene, palette: string): string[] {
     cv.height = CELL.frameHeight;
     const g = cv.getContext('2d')!;
     for (const l of layers) {
-      const fr = scene.textures.getFrame(catKey(l.layer, 'run'), i);
+      const fr = scene.textures.getFrame(catKey(l.layer, 'run', pick), i);
       tmp.width = fr.cutWidth;
       tmp.height = fr.cutHeight;
       const t = tmp.getContext('2d')!;
