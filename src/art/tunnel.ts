@@ -8,14 +8,19 @@ import { blob, circle, css, ellipse, fillOut, lin, line, paint, rad, seeded, sha
  * Painted in code for now; painted files with these keys would replace them.
  */
 export const TUNNEL_TILE_W = 512;
-/** The tunnel's ceiling: the pet bumps its head here instead of jumping higher. */
+/**
+ * The tunnel's ceiling: the pet bumps its head here instead of jumping higher.
+ * This is the lowest it gets; each pet digs a tunnel roomy enough for its own
+ * size (see tunnelCeiling in GameScene), so a big pet isn't squeezed.
+ */
 export const TUNNEL_CEILING = 300;
 
 const EARTH = 0x5a3a22;
 
 /** The tunnel strip, as tall as the screen; it repeats sideways every TUNNEL_TILE_W. */
-export function paintTunnel(scene: Phaser.Scene): string {
-  const key = 'tunnel-strip';
+export function paintTunnel(scene: Phaser.Scene, ceiling = TUNNEL_CEILING): string {
+  const ceil = Math.round(ceiling);
+  const key = `tunnel-strip-${ceil}`;
   paint(scene, key, TUNNEL_TILE_W, GAME_HEIGHT, (c) => {
     const W = TUNNEL_TILE_W;
     const rnd = seeded(91);
@@ -23,14 +28,14 @@ export function paintTunnel(scene: Phaser.Scene): string {
     c.fillStyle = lin(c, 0, 0, 0, GAME_HEIGHT, [[0, shade(EARTH, -0.45)], [0.5, shade(EARTH, -0.2)], [1, shade(EARTH, -0.5)]]);
     c.fillRect(0, 0, W, GAME_HEIGHT);
     // the hollow: lighter, with soft edges
-    c.fillStyle = lin(c, 0, TUNNEL_CEILING - 20, 0, GROUND_Y + 6, [[0, EARTH, 0], [0.15, shade(EARTH, 0.08)], [0.85, shade(EARTH, 0.18)], [1, shade(EARTH, 0.05)]]);
-    c.fillRect(0, TUNNEL_CEILING - 20, W, GROUND_Y - TUNNEL_CEILING + 26);
+    c.fillStyle = lin(c, 0, ceil - 20, 0, GROUND_Y + 6, [[0, EARTH, 0], [0.15, shade(EARTH, 0.08)], [0.85, shade(EARTH, 0.18)], [1, shade(EARTH, 0.05)]]);
+    c.fillRect(0, ceil - 20, W, GROUND_Y - ceil + 26);
     // stones and pebbles, drawn wrapped so the strip tiles
     const wrap = (x: number, draw: (x: number) => void) => [x - W, x, x + W].forEach(draw);
     for (let i = 0; i < 34; i++) {
       const x = rnd() * W;
       const inRock = rnd() < 0.6;
-      const y = inRock ? (rnd() < 0.5 ? 40 + rnd() * (TUNNEL_CEILING - 80) : GROUND_Y + 14 + rnd() * 80) : TUNNEL_CEILING + 10 + rnd() * (GROUND_Y - TUNNEL_CEILING - 40);
+      const y = inRock ? (rnd() < 0.5 ? 40 + rnd() * (ceil - 80) : GROUND_Y + 14 + rnd() * 80) : ceil + 10 + rnd() * (GROUND_Y - ceil - 40);
       const r = inRock ? 4 + rnd() * 12 : 2 + rnd() * 4;
       const tone = shade(0x8a7a68, (rnd() - 0.5) * 0.4);
       wrap(x, (xx) => {
@@ -40,15 +45,15 @@ export function paintTunnel(scene: Phaser.Scene): string {
     }
     // the ceiling's edge, and roots poking through it
     c.beginPath();
-    c.moveTo(0, TUNNEL_CEILING);
-    for (let x = 0; x <= W; x += 16) c.lineTo(x, TUNNEL_CEILING - 4 + Math.sin((x / W) * Math.PI * 6) * 4);
+    c.moveTo(0, ceil);
+    for (let x = 0; x <= W; x += 16) c.lineTo(x, ceil - 4 + Math.sin((x / W) * Math.PI * 6) * 4);
     c.strokeStyle = css(shade(EARTH, -0.55), 0.8);
     c.lineWidth = 3;
     c.stroke();
     for (let i = 0; i < 9; i++) {
       const x = rnd() * W;
       const len = 14 + rnd() * 26;
-      wrap(x, (xx) => line(c, [[xx, TUNNEL_CEILING - 6], [xx + 3, TUNNEL_CEILING + len * 0.5], [xx - 2, TUNNEL_CEILING + len]], 0xc8a878, 2, 0.75));
+      wrap(x, (xx) => line(c, [[xx, ceil - 6], [xx + 3, ceil + len * 0.5], [xx - 2, ceil + len]], 0xc8a878, 2, 0.75));
     }
     // the floor: packed dirt with a worn path
     c.fillStyle = lin(c, 0, GROUND_Y, 0, GROUND_Y + 30, [[0, shade(EARTH, 0.25)], [1, shade(EARTH, -0.3)]]);
@@ -59,10 +64,11 @@ export function paintTunnel(scene: Phaser.Scene): string {
 }
 
 /** A clump of roots hanging from the tunnel's ceiling: slide under it. */
-export function paintRoots(scene: Phaser.Scene): string {
-  const key = 'tunnel-roots';
+export function paintRoots(scene: Phaser.Scene, ceiling = TUNNEL_CEILING): string {
+  const ceil = Math.round(ceiling);
+  const key = `tunnel-roots-${ceil}`;
   const w = 90;
-  const h = GROUND_Y - 40 - TUNNEL_CEILING + 6; // reaches down to 40 px above the floor
+  const h = GROUND_Y - 40 - ceil + 6; // reaches down to 40 px above the floor
   paint(scene, key, w, h, (c) => {
     const rnd = seeded(5);
     for (let i = 0; i < 11; i++) {

@@ -114,6 +114,12 @@ export const TUNNEL = {
   clearEndPx: 700, // nothing new in the tunnel's last stretch, so you pop out onto a clear trail
   gap: [380, 620] as [number, number], // between things in the tunnel
   goldenBonus: 100,
+  // The ceiling sits as high as each pet needs for the same leeway over a
+  // stone: a big pet is taller (its head hits sooner) and longer (it needs
+  // more time in the air), so it gets a roomier tunnel than a small one.
+  jumpWindow: 0.22, // s: how early or late a jump can start and still clear a stone
+  windowSpeed: 450, // px/s the leeway is worked out at (about the speed when the tunnels come)
+  highestCeiling: 220, // never higher than this (the score and buttons sit above)
 };
 
 export const SCORE = {
