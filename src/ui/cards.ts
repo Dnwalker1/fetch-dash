@@ -6,7 +6,7 @@ import { BANDANAS, breedById, coatSwatch, shapeOption, type BreedId, type DogCho
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
-import { BONUS_AFTER, LEVELS, levelById, playStyle, type PlayStyle, type Progress } from '../levels';
+import { allLetters, BONUS_AFTER, LETTERS, LEVELS, levelById, playStyle, type PlayStyle, type Progress } from '../levels';
 import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
@@ -88,6 +88,13 @@ export interface RunResult {
 
 function starRow(n: number): string {
   return [0, 1, 2].map((i) => `<i class="star${i < n ? ' on' : ''}">★</i>`).join('');
+}
+
+/** The F-E-T-C-H letters found on a level, for the trail map. */
+function letterLine(p: Progress, id: number): string {
+  const got = p.letters[id] ?? '';
+  if (allLetters(p, id)) return 'All of F-E-T-C-H found!';
+  return `Letters ${[...LETTERS].map((c) => (got.includes(c) ? c : '_')).join(' ')}`;
 }
 
 const SHOP = 'https://www.goodwookie.com/design-your-pet';
@@ -1416,7 +1423,7 @@ export function openMap(host: CardHost): void {
     if (info) {
       info.innerHTML = `<b>Level ${id} · ${esc(l.name)}</b>
         <span class="stars">${starRow(prog.stars[id] ?? 0)}</span>
-        <small>${STYLE_LABEL[playStyle(l)]} · ${esc(l.tagline)} · ${l.goalMeters} m${best ? ` · Best ${best}` : ''}</small>`;
+        <small>${STYLE_LABEL[playStyle(l)]} · ${esc(l.tagline)} · ${l.goalMeters} m${best ? ` · Best ${best}` : ''} · ${letterLine(prog, id)}</small>`;
     }
     const play = r.querySelector('.play');
     if (play) play.textContent = `Play Level ${id} ▶`;

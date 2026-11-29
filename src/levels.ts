@@ -111,8 +111,13 @@ export interface LevelDef {
    * `firstM` meters, then one every `everyM` meters.
    */
   climb?: { style: LedgeStyle; firstM: number; everyM: [number, number]; tall?: boolean };
-  /** Dig spots that lead into a tunnel: the first after `firstM` meters, then one every `everyM`. */
-  dig?: { firstM: number; everyM: [number, number] };
+  /**
+   * Dig spots that lead into a tunnel: the first after `firstM` meters, then one every `everyM`.
+   * `burrow`: a whole level underground (Burrow Run). Once dug in, the tunnel runs to the ball,
+   * with deeper holes to dig down into (dark glow-worm caves with more bones), pebbles dropping
+   * from the ceiling, moles popping up, and a crystal cave at the end.
+   */
+  dig?: { firstM: number; everyM: [number, number]; burrow?: boolean };
   /**
    * Swimming: stretches where the trail turns into water. The first starts
    * after `firstM` meters; each is `lengthM` long, with `gapM` of dry trail
@@ -124,7 +129,19 @@ export interface LevelDef {
    * meters, with `gapM` of side-on trail between. Obstacles come in three
    * lanes; `scenery` is what grows along the sides.
    */
-  horizon?: { firstM: number; lengthM: number; gapM: [number, number]; obstacles: ObstacleKind[]; scenery: 'meadow' | 'sunflowers' };
+  horizon?: {
+    firstM: number;
+    lengthM: number;
+    gapM: [number, number];
+    obstacles: ObstacleKind[];
+    scenery: 'meadow' | 'sunflowers' | 'canyon';
+    /**
+     * More to do on a long run into the screen (Canyon Highway): rock arches to
+     * duck under (swipe down), tumbleweeds rolling across the lanes, and treats
+     * that step from lane to lane. It also gets busier the farther you go.
+     */
+    extras?: HorizonExtra[];
+  };
   /** A dark level: the pet carries a little light, and the trail ahead is lit by it. */
   dark?: boolean;
   /** Low gravity (the Moon): this share of the usual pull, so jumps float. */
@@ -133,6 +150,9 @@ export interface LevelDef {
   ball?: string;
   theme: Theme;
 }
+
+/** See LevelDef.horizon.extras. */
+export type HorizonExtra = 'arch' | 'roll' | 'weave';
 
 /** What floats in the water or hangs over it: hop over logs, crates and lily pads, dive under the footbridge. */
 export type SwimObstacle = 'float-log' | 'float-crate' | 'lily' | 'footbridge';
@@ -741,13 +761,81 @@ const SPECS: LevelSpec[] = [
       tufts: 'moon',
     },
   },
+  {
+    art: 20,
+    name: 'Burrow Run',
+    tagline: 'Dig in and run the tunnels all the way',
+    icon: '🕳️',
+    obstacles: { rock: 3, log: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'rabbit',
+    catChaser: 'mouse',
+    gawk: ['den', 'bird'],
+    dig: { firstM: 25, everyM: [35, 50], burrow: true },
+    theme: {
+      // up top it's the hills (Hilltop's painted art), for the few steps before digging in
+      skyTop: 0x6fb8f0,
+      skyBottom: 0xfbe9c8,
+      sun: { x: 760, y: 120, r: 46, color: 0xffd36b, glow: 0xffc14d },
+      skyImage: 'art/l2/sky.webp',
+      layers: [
+        { key: 'l2-far', src: 'art/l2/far.webp', scale: 1, factor: 0.2 },
+        { key: 'l2-mid', src: 'art/l2/mid.webp', scale: 0.7, factor: 0.45 },
+      ],
+      raysAlpha: 0.4,
+      cloudsAlpha: 1,
+      grass: 0x8cb83f,
+      grassDark: 0x6a9230,
+      dirt: 0xb08a5c,
+      dirtDark: 0x92704a,
+      haze: 0xf5e2c0,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 21,
+    name: 'Canyon Highway',
+    tagline: 'Straight into the red rocks, three lanes wide',
+    icon: '🏜️',
+    obstacles: { cactus: 3, rock: 2, tumbleweed: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'lizard',
+    catChaser: 'lizard',
+    gawk: ['hawk'],
+    horizon: {
+      firstM: 40,
+      lengthM: 640,
+      gapM: [40, 60],
+      obstacles: ['rock', 'cactus', 'tumbleweed'],
+      scenery: 'canyon',
+      extras: ['arch', 'roll', 'weave'],
+    },
+    theme: {
+      // Desert Canyon's painted art
+      skyTop: 0x4f9ee8,
+      skyBottom: 0xffd9a0,
+      skyImage: 'art/l8/sky.webp',
+      layers: [
+        { key: 'l8-far', src: 'art/l8/far.webp', scale: 0.85, factor: 0.12, lift: 20 },
+        { key: 'l8-mid', src: 'art/l8/mid.webp', scale: 0.6, factor: 0.45 },
+      ],
+      raysAlpha: 0.6,
+      cloudsAlpha: 0.35,
+      grass: 0xe2b07a,
+      grassDark: 0xc98e58,
+      dirt: 0xc77b4a,
+      dirtDark: 0xa8613a,
+      haze: 0xffd9a0,
+      tufts: 'sand',
+    },
+  },
 ];
 
 /**
  * The play order, by art number: the same way of playing never comes twice
  * in a row (run, climb, dig, swim, horizon, dark, space).
  */
-const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19];
+const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21];
 
 /** How long a level is, and how fast it runs, from its place (1 = first) in the order. */
 function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
@@ -832,6 +920,19 @@ export interface Progress {
   done: number[]; // levels finished at least once
   stars: Record<number, number>; // most stars earned on each level (0-3)
   bonusTreats: number; // the treat jar: every treat caught, on the trail and in bonus rounds
+  /** The F-E-T-C-H letters found on each level (they stay found between runs). */
+  letters: Record<number, string>;
+}
+
+/** The letters hidden on every level. Find all five for a treat chest. */
+export const LETTERS = 'FETCH';
+/** Treats put in the jar for finding all five letters on a level. */
+export const LETTER_CHEST = 100;
+
+/** Whether all five letters have been found on a level. */
+export function allLetters(p: Progress, id: number): boolean {
+  const got = p.letters[id] ?? '';
+  return [...LETTERS].every((c) => got.includes(c));
 }
 
 /** A Backyard Toss bonus round opens after each of these levels. */
@@ -843,7 +944,7 @@ function moved(oldId: number): number {
 }
 
 export function loadProgress(): Progress {
-  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0 };
+  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null');
     if (raw && typeof raw.unlocked === 'number') {
@@ -855,6 +956,7 @@ export function loadProgress(): Progress {
         done: Array.isArray(raw.done) ? raw.done : [],
         stars: raw.stars ?? {},
         bonusTreats: Math.max(0, Math.floor(Number(raw.bonusTreats) || 0)),
+        letters: raw.letters && typeof raw.letters === 'object' ? raw.letters : {},
       };
       if (raw.v !== PROGRESS_V) {
         // From the old order: move each level's results to its new place, and

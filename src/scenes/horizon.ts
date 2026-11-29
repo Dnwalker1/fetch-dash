@@ -56,9 +56,21 @@ export interface HorizonHost {
   tune: { laneMs: number; jump: number };
   onTreatSpawned(n: number): void;
   onTreat(x: number, y: number, golden: boolean): void;
-  onBump(): void;
+  /** Bumped into something; true if the pet had the Zoomies and knocked it flying. */
+  onBump(img: Img): boolean;
+  /** A letter or a power bone (true), not a plain treat. */
+  onPickup(img: Img): boolean;
+  /** A letter or power bone to put on the trail, if one is due. */
+  takePickup(): { key: string; data: Record<string, unknown>; faded?: boolean } | undefined;
+  /** The Magnet Bone is on: treats drift over to the pet's lane. */
+  magnet(): boolean;
+  /** The pet ducking (its slide picture). */
+  slideTexture: string;
   hint(key: string, text: string): void;
 }
+
+/** How long a duck under an arch lasts (ms). */
+const DUCK_MS = 620;
 
 interface Thing {
   img: Img;
@@ -70,6 +82,10 @@ interface Thing {
   lift: number;
   /** For obstacles, how tall they are at full size. */
   h: number;
+  /** Something overhead (a rock arch): duck under it; jumping doesn't help. */
+  overhead?: boolean;
+  /** Rolling across the lanes (lanes per second), spinning as it goes. */
+  drift?: number;
   /** The picture's size at full scale. */
   base: number;
   shadow?: Img;
@@ -100,12 +116,16 @@ export class HorizonRun {
   private petDepth: number;
   private shadowDepth: number;
   private golden = false;
+  private duckAt = -1e9;
+  /** what the level adds to a long run into the screen (see LevelDef.horizon.extras) */
+  private extras: Set<string>;
 
   constructor(
     private host: HorizonHost,
     lengthPx: number,
   ) {
     this.lengthPx = lengthPx;
+    this.extras = new Set(host.level.horizon?.extras ?? []);
     this.petDepth = host.petSprite.depth;
     this.shadowDepth = host.petShadow.depth;
     this.drawBack();
@@ -121,6 +141,11 @@ export class HorizonRun {
     return this.traveled >= this.lengthPx;
   }
 
+  /** How far along this run is (0 to 1). */
+  private get progress(): number {
+    return Math.min(1, this.traveled / this.lengthPx);
+  }
+
   /** Swipe left or right: move a lane over. */
   steer(dir: number): void {
     const to = Phaser.Math.Clamp(this.lane + dir, -1, 1);
@@ -131,11 +156,23 @@ export class HorizonRun {
     sfx.slide();
   }
 
-  /** Tap: jump, if not already in the air. */
+  /** Tap: jump, if not already in the air (or ducking). */
   jump(): void {
     if (this.airborne) return;
+    this.duckAt = -1e9;
     this.airAt = this.clock;
     sfx.jump();
+  }
+
+  /** Swipe down: duck low for a moment (under a rock arch). */
+  duck(): void {
+    if (this.airborne) return;
+    this.duckAt = this.clock;
+    sfx.slide();
+  }
+
+  private get ducking(): boolean {
+    return this.clock - this.duckAt < DUCK_MS;
   }
 
   private get airborne(): boolean {
@@ -158,7 +195,22 @@ export class HorizonRun {
     const lt = Math.min(1, (this.clock - this.laneAt) / this.host.tune.laneMs);
     this.laneF = this.laneFrom + (this.lane - this.laneFrom) * Phaser.Math.Easing.Sine.Out(lt);
 
-    for (const t of this.things) t.z -= dz;
+    for (const t of this.things) {
+      t.z -= dz;
+      if (t.drift) {
+        t.lane += t.drift * dt;
+        t.img.angle += t.drift * dt * 220;
+      }
+    }
+    // the Magnet Bone: treats coming up drift over to the pet's lane and height
+    if (this.host.magnet()) {
+      const k = Math.min(1, dt * 5);
+      for (const t of this.things) {
+        if (t.kind !== 'treat' || t.z > 900 || t.z < -20) continue;
+        t.lane += (this.laneF - t.lane) * k;
+        t.lift += (this.height + 20 - t.lift) * k;
+      }
+    }
     this.collide();
     this.things = this.things.filter((t) => {
       if (t.z > -HORIZON.focal * 0.12 && t.img.active) return true;
@@ -173,7 +225,9 @@ export class HorizonRun {
     if (this.nextRowAt <= 0 && left > HORIZON.spawnZ + 500) {
       this.spawnRow();
       const k = Math.max(1, speed / 300);
-      this.nextRowAt = Phaser.Math.Between(HORIZON.gap[0], HORIZON.gap[1]) * k;
+      // a long run with extras gets busier the farther it goes
+      const busy = this.extras.size ? 1 - 0.25 * this.progress : 1;
+      this.nextRowAt = Phaser.Math.Between(HORIZON.gap[0], HORIZON.gap[1]) * k * busy;
     } else if (!this.golden && left < HORIZON.spawnZ + 200) {
       this.golden = true;
       this.addTreat(this.lane, HORIZON.spawnZ, 20, true);
@@ -315,7 +369,7 @@ export class HorizonRun {
       const y = this.yAt(t.z);
       t.img.setPosition(x, y - t.lift * RISE * s * NEAR_SCALE).setScale(t.base * s * NEAR_SCALE).setDepth(this.depthOf(t.z));
       // fade in from the haze
-      t.img.setAlpha(Phaser.Math.Clamp((HORIZON.spawnZ - t.z) / 400, 0, 1));
+      t.img.setAlpha(Phaser.Math.Clamp((HORIZON.spawnZ - t.z) / 400, 0, 1) * (t.img.getData('faded') ? 0.55 : 1));
       const sw = (t.shadow?.getData('w') as number | undefined) ?? 1;
       if (t.shadow) t.shadow.setPosition(x, y).setScale(sw * s * NEAR_SCALE, artScale(this.host.scene, 'shadow') * s * NEAR_SCALE).setDepth(this.depthOf(t.z) - 0.001).setAlpha(t.img.alpha * 0.8);
     }
@@ -333,6 +387,9 @@ export class HorizonRun {
     if (h > 0) {
       sp.anims.stop();
       sp.setTexture(back?.jump ?? this.host.jumpTexture);
+    } else if (this.ducking) {
+      sp.anims.stop();
+      sp.setTexture(this.host.slideTexture);
     } else {
       // from behind, the pet leans into a lane change
       const turning = this.clock - this.laneAt < this.host.tune.laneMs + 80;
@@ -367,10 +424,12 @@ export class HorizonRun {
       if (t.kind !== 'obstacle' || !t.img.active || t.img.getData('hit')) continue;
       if (Math.abs(t.lane - this.lane) > 0.45 || t.z < -10 || t.z > 1100) continue;
       const s = depthAt(t.z);
-      const now = t.z >= soon && t.z <= late;
+      if (t.drift) continue;
+      const now = t.overhead ? t.z <= this.speed * (DUCK_MS / 1000) * 0.7 : t.z >= soon && t.z <= late;
       const w = HORIZON.laneGap * 0.78 * s * NEAR_SCALE;
       const fade = Phaser.Math.Clamp((1100 - t.z) / 400, 0, 1);
-      g.lineStyle(Math.max(2, 5 * s * NEAR_SCALE), now ? 0xffd24a : 0xffffff, (now ? 0.95 : 0.45) * fade);
+      // gold: time to jump; blue: time to duck (under an arch)
+      g.lineStyle(Math.max(2, 5 * s * NEAR_SCALE), now ? (t.overhead ? 0x6ad0ff : 0xffd24a) : 0xffffff, (now ? 0.95 : 0.45) * fade);
       g.strokeEllipse(this.xAt(t.lane, t.z), this.yAt(t.z) + 2 * s, w, w * 0.28);
     }
   }
@@ -380,13 +439,29 @@ export class HorizonRun {
   private spawnRow(): void {
     const kinds = this.host.level.horizon!.obstacles;
     const z = HORIZON.spawnZ;
-    // one obstacle, or two in different lanes, never all three
+    const x = this.extras;
+    // one obstacle, or two in different lanes, never all three (two more often as a long run goes on)
     const lanes = Phaser.Utils.Array.Shuffle([...LANES]);
-    const n = Math.random() < 0.4 ? 2 : 1;
+    const n = Math.random() < 0.4 + (x.size ? 0.2 * this.progress : 0) ? 2 : 1;
     const blocked = lanes.slice(0, n);
-    for (const lane of blocked) this.addObstacle(Phaser.Utils.Array.GetRandom(kinds), lane, z);
-    // treats: a line in an open lane, or an arc over an obstacle (jump for them)
-    if (Math.random() < 0.75) {
+    // a rock arch in one of the blocked lanes now and then (duck under it, or change lanes)
+    const arch = x.has('arch') && Math.random() < 0.3 ? blocked[0] : undefined;
+    for (const lane of blocked) {
+      if (lane === arch) this.addArch(lane, z);
+      else this.addObstacle(Phaser.Utils.Array.GetRandom(kinds), lane, z);
+    }
+    if (arch !== undefined) this.host.hint('horizon-arch', this.touch ? 'A rock arch! Swipe down to duck under it' : 'A rock arch! Press ↓ to duck under it');
+    // a tumbleweed rolling across the lanes, timed to cross somewhere near the pet
+    if (x.has('roll') && Math.random() < 0.3 + 0.2 * this.progress) this.addRoller(z + Phaser.Math.Between(250, 420));
+    // a letter or a power bone in the open lane
+    const pick = this.host.takePickup();
+    if (pick) this.addPickup(lanes[n], z + 200, HORIZON.treatHeight + 6, pick);
+    // treats stepping from lane to lane: steer along them
+    if (x.has('weave') && Math.random() < 0.35) {
+      const from = Phaser.Utils.Array.GetRandom([-1, 1]);
+      for (let i = 0; i < 9; i++) this.addTreat(from - Math.sign(from) * Math.floor(i / 3), z + 330 + i * 50, HORIZON.treatHeight);
+      this.host.hint('horizon-weave', 'Steer along the treats!');
+    } else if (Math.random() < 0.75) {
       const over = Math.random() < 0.35;
       const lane = over ? blocked[0] : lanes[n];
       for (let i = 0; i < 4; i++) {
@@ -430,15 +505,70 @@ export class HorizonRun {
     this.things.push({ img, z, lane, kind: 'treat', lift, h: 0, base: artScale(sc, key, golden ? 1.5 : 1.15) });
   }
 
+  /** A sandstone arch over one lane: too low to run under standing up. */
+  private addArch(lane: number, z: number): void {
+    const sc = this.host.scene;
+    const img = sc.add.image(0, 0, 'hz-arch').setOrigin(0.5, 1);
+    // as wide as the lane at the pet's distance
+    const base = (HORIZON.laneGap * 0.98) / (img.width * NEAR_SCALE);
+    this.things.push({ img, z, lane, kind: 'obstacle', lift: 0, h: 0, base, overhead: true });
+  }
+
+  /** A tumbleweed rolling in from one side, across the lanes. */
+  private addRoller(z: number): void {
+    const sc = this.host.scene;
+    if (!sc.textures.exists('tumbleweed')) return;
+    const box = artBox(sc, 'tumbleweed');
+    const res = resOf(sc, 'tumbleweed');
+    const img = sc.add.image(0, 0, 'tumbleweed');
+    img.setOrigin((box.x + box.w / 2) / img.frame.width, (box.y + box.h / 2) / img.frame.height);
+    const side = Phaser.Utils.Array.GetRandom([-1, 1]);
+    const start = side * 2.4;
+    // it reaches the pet's distance as it crosses one of the lanes
+    const at = Phaser.Utils.Array.GetRandom(LANES);
+    const secs = z / Math.max(150, this.speed);
+    const shadow = sc.add.image(0, 0, 'shadow').setData('w', (box.w / res / 64) * 1.1 * artScale(sc, 'shadow'));
+    this.things.push({ img, z, lane: start, kind: 'obstacle', lift: (box.h / res) * 0.5, h: (box.h / res) * CLEAR_H, base: 1 / res, shadow, drift: (at - start) / secs });
+    this.host.hint('horizon-roll', 'Tumbleweed! Jump it or get out of its way');
+  }
+
+  /** A letter or a power bone (picked up like a treat, but it does something). */
+  private addPickup(lane: number, z: number, lift: number, pick: { key: string; data: Record<string, unknown>; faded?: boolean }): void {
+    const sc = this.host.scene;
+    if (!sc.textures.exists(pick.key)) return;
+    const img = sc.add.image(0, 0, pick.key);
+    for (const [k, v] of Object.entries(pick.data)) img.setData(k, v);
+    img.setData('pickup', true);
+    if (pick.faded) img.setData('faded', true);
+    this.things.push({ img, z, lane, kind: 'treat', lift, h: 0, base: artScale(sc, pick.key, 1.1) });
+  }
+
   private addScenery(side: number, z: number): void {
     const sc = this.host.scene;
-    const kinds = this.host.level.horizon!.scenery === 'sunflowers' ? ['hz-sunflower', 'hz-sunflower', 'hz-sunflower', 'hz-bush', 'hz-post'] : ['hz-bush', 'hz-flowers', 'hz-flowers', 'hz-tree', 'hz-post'];
+    const scenery = this.host.level.horizon!.scenery;
+    const kinds =
+      scenery === 'sunflowers'
+        ? ['hz-sunflower', 'hz-sunflower', 'hz-sunflower', 'hz-bush', 'hz-post']
+        : scenery === 'canyon'
+          ? ['cactus', 'cactus', 'cactus', 'cactus', 'rock', 'hz-post']
+          : ['hz-bush', 'hz-flowers', 'hz-flowers', 'hz-tree', 'hz-post'];
     const key = Phaser.Utils.Array.GetRandom(kinds);
     if (!sc.textures.exists(key)) return;
     const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
     // posts line the trail's edge; the rest stand farther out
-    const lane = side * (key === 'hz-post' ? 2.15 : 2.6 + Math.random() * (key === 'hz-tree' ? 4 : 2.5));
-    this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, key === 'hz-tree' ? 1.4 : 1) });
+    // (boulders stay well out from the road, so they don't look like the rocks on it)
+    const lane = side * (key === 'hz-post' ? 2.15 : key === 'rock' && scenery === 'canyon' ? 4 + Math.random() * 3 : 2.6 + Math.random() * (key === 'hz-tree' ? 4 : 2.5));
+    // (the canyon's cacti and boulders are the trail's own pictures, shown bigger out by the road)
+    const big = key === 'hz-tree' ? 1.4 : scenery === 'canyon' && key !== 'hz-post' ? 1.5 + Math.random() * 0.8 : 1;
+    this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big) });
+  }
+
+  /** Zoomies: the thing goes flying off the trail. */
+  private knock(t: Thing): void {
+    const sc = this.host.scene;
+    const fly = sc.add.image(t.img.x, t.img.y, t.img.texture.key).setOrigin(t.img.originX, t.img.originY).setScale(t.img.scale).setDepth(t.img.depth);
+    sc.tweens.add({ targets: fly, x: fly.x + (t.lane < 0 ? -260 : 260), y: fly.y - 200, angle: 400, alpha: 0, duration: 600, ease: 'Quad.easeOut', onComplete: () => fly.destroy() });
+    t.img.destroy();
   }
 
   /** Treats picked up and obstacles bumped, at the pet's distance. */
@@ -449,11 +579,11 @@ export class HorizonRun {
       if (Math.abs(t.lane - this.laneF) > 0.45) continue;
       if (t.kind === 'treat') {
         if (Math.abs(t.lift - h) > 60) continue;
-        this.host.onTreat(t.img.x, t.img.y, !!t.img.getData('golden'));
+        if (!t.img.getData('pickup') || !this.host.onPickup(t.img)) this.host.onTreat(t.img.x, t.img.y, !!t.img.getData('golden'));
         t.img.destroy();
-      } else if (h < t.h && !t.img.getData('hit')) {
+      } else if ((t.overhead ? !this.ducking : h < t.h) && !t.img.getData('hit')) {
         t.img.setData('hit', true);
-        this.host.onBump();
+        if (this.host.onBump(t.img)) this.knock(t);
       }
     }
   }
