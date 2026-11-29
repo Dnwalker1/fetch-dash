@@ -30,6 +30,12 @@
     "plugins": [
       "expo-asset",
       [
+        "expo-navigation-bar",
+        {
+          "hidden": true
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-logo.png",
