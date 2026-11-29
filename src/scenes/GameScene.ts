@@ -14,11 +14,12 @@ import { makeLevelArt } from '../art/levelArt';
 import { makeLevelArt2 } from '../art/levelArt2';
 import { WATER_CAP_W, WATER_SURFACE, paintHorizonArt, paintMoonArt, paintNightLight, paintWater } from '../art/round2';
 import { HorizonRun } from './horizon';
+import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/powers';
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
 import { BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
-import { groundYAt, levelById, loadProgress, saveProgress, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
+import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
 import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
@@ -152,6 +153,29 @@ const FINISH_STOP_S = 0.8;
 const CALM_AFTER_MS = 2500;
 /** A jump still works this soon after running off the top of a hill. */
 const COYOTE_MS = 110;
+
+/** Power bones on the trail: the first after this many meters, then one every so often (meters). */
+const POWER_FIRST_M = 130;
+const POWER_EVERY_M: [number, number] = [230, 330];
+/** Zoomies: this much faster, for its whole time. */
+const ZOOMIES_SPEED = 1.35;
+/** The Magnet Bone pulls in treats this far ahead of the pet (px). */
+const MAGNET_REACH = 300;
+/** A short grace after Zoomies ends, so you don't run straight into the next thing. */
+const POWER_GRACE_MS = 900;
+/** Where on the level (share of its length) each of the F-E-T-C-H letters is hidden. */
+const LETTER_AT = [0.13, 0.3, 0.47, 0.63, 0.79];
+/** A sniff spot: how close the stopped pet has to be. */
+const SNIFF_REACH = 70;
+/** The second sniff spot (a prize, not a letter) comes about here (share of the level). */
+const SNIFF_PRIZE_AT = 0.56;
+/** Burrow Run: a deeper hole takes you down into a dark cave for this long (px at 300 px/s). */
+const DEEP_PX = 2300;
+/** ...and the crystal cave starts this far from the ball. */
+const CRYSTAL_PX = 3600;
+
+/** What's under a sniff spot. */
+type SniffPrize = { kind: 'letter'; ch: string } | { kind: 'gold' } | { kind: 'power' };
 
 /** The title screen shows once per launch, not each time the scene restarts. */
 let titleShown = false;
@@ -370,6 +394,9 @@ export class GameScene extends Phaser.Scene {
   // Hold to stop: a finger held down (or the left arrow) puts the brakes on
   private braking = false;
   private brakeFactor = 1;
+  /** when this hold started (scene time), and whether it ran out (no stopping again until the finger lifts) */
+  private brakeAt = 0;
+  private brakeSpent = false;
   private holdTimer?: Phaser.Time.TimerEvent;
   private greet?: Greet;
   private standing = false;
@@ -405,6 +432,39 @@ export class GameScene extends Phaser.Scene {
   // The Moon: the pet's space helmet
   private helmet?: Img;
 
+  // Power bonuses (see art/powers.ts): the one that's on, and the bubble shield
+  private power?: { kind: PowerKind; leftMs: number; badge: Phaser.GameObjects.Container; bar: Rect };
+  private shield?: { bubble: Img; badge: Phaser.GameObjects.Container };
+  /** Zoomies makes the run this much faster (eased in and out) */
+  private powerFactor = 1;
+  private nextPowerAt = Infinity;
+  private zoomTrail = 0;
+  /** treats counted a second time by Double Treats (in the score and the jar, not the treat star) */
+  private extraTreats = 0;
+  /** a bonus picked on the "Tap to run" screen, paid for from the treat jar */
+  private boost?: PowerKind;
+  private boostUi?: Phaser.GameObjects.Container;
+
+  // Secrets: the F-E-T-C-H letters and the sniff spots
+  /** letters found on this level so far (this run and earlier ones) */
+  private lettersFound = '';
+  /** the letters still to be hidden this run, and where (trail px) each one comes due */
+  private letterPlan: { ch: string; at: number }[] = [];
+  /** letters that are due: the next treats on the trail carry one */
+  private lettersDue: string[] = [];
+  private letterIcons: Phaser.GameObjects.Text[] = [];
+  /** sniff spots still to come this run */
+  private sniffPlan: { at: number; prize: SniffPrize }[] = [];
+  private sniff?: { img: Img; label: Phaser.GameObjects.Text; zone: Phaser.GameObjects.Ellipse; prize: SniffPrize; done: boolean };
+
+  // Burrow Run: the deeper caves and the crystal cave at the end
+  private deep?: { endAt: number; golden: boolean };
+  private deepSpot?: { img: Img; label: Phaser.GameObjects.Text };
+  private lastDeepAt = -Infinity;
+  /** moles popping up out of the tunnel floor */
+  private moles: Phaser.GameObjects.Container[] = [];
+  private powerTween?: Phaser.Tweens.Tween;
+
   private distraction?: Distraction;
   private returning = false;
   // A jump or slide pressed while the pet was turned around; done right after the call-back
@@ -427,7 +487,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private get speed(): number {
-    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor;
+    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor;
   }
 
   /** The painted pictures for the level about to start (each fetched only once). */
@@ -520,6 +580,7 @@ export class GameScene extends Phaser.Scene {
     this.safeUntil = 0;
     this.paused = false;
     this.braking = false;
+    this.brakeSpent = false;
     this.brakeFactor = 1;
     this.holdTimer = undefined;
     this.greet = undefined;
@@ -544,6 +605,23 @@ export class GameScene extends Phaser.Scene {
     this.nextHorizonAt = this.level.horizon ? this.level.horizon.firstM * SCORE.pixelsPerMeter : Infinity;
     this.nightLight = undefined;
     this.helmet = undefined;
+    this.power = undefined;
+    this.shield = undefined;
+    this.powerFactor = 1;
+    this.zoomTrail = 0;
+    this.extraTreats = 0;
+    this.boostUi = undefined;
+    this.nextPowerAt = POWER_FIRST_M * SCORE.pixelsPerMeter;
+    this.lettersFound = this.progress.letters[this.level.id] ?? '';
+    this.lettersDue = [];
+    this.letterIcons = [];
+    this.sniff = undefined;
+    this.deep = undefined;
+    this.deepSpot = undefined;
+    this.lastDeepAt = -Infinity;
+    this.moles = [];
+    this.powerTween = undefined;
+    this.planSecrets();
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
 
@@ -560,6 +638,7 @@ export class GameScene extends Phaser.Scene {
     paintWater(this);
     paintHorizonArt(this);
     paintMoonArt(this);
+    paintPowerArt(this);
     this.makeAnimations();
     this.choice = loadPet();
     makePetTextures(this, this.choice);
@@ -600,7 +679,7 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(
       this.pet,
       this.obstacles,
-      () => this.bump(),
+      (_p, o) => this.bump(o as Img),
       (_p, o) => this.hits(o as Img),
     );
     this.physics.add.overlap(this.pet, this.treats, (_p, t) => this.collectTreat(t as Img));
@@ -642,6 +721,7 @@ export class GameScene extends Phaser.Scene {
     this.setupExtras();
     this.addMuteButton();
     this.addPauseAndPaws();
+    this.addLetterHud();
     this.swipeArrow = this.makeSwipeArrow();
     this.setupInput();
     addDebugOverlay(this, () => `speed ${this.speed.toFixed(0)} px/s  x${(this.speedFactor * this.brakeFactor).toFixed(2)} (distraction ${this.speedFactor.toFixed(2)}, brake ${this.brakeFactor.toFixed(2)})${this.braking ? ' BRAKING' : ''}${this.onLedge ? ' on-ledge' : ''}`);
@@ -946,7 +1026,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onSwipeDown(): void {
-    if (this.state !== 'playing' || this.paused || this.horizon) return;
+    if (this.state !== 'playing' || this.paused) return;
+    if (this.horizon) {
+      this.horizon.duck();
+      return;
+    }
     if (!this.tutorialMove('down')) return;
     if (this.chasing) {
       this.pendingMove = { kind: 'slide', at: this.clock() };
@@ -998,10 +1082,12 @@ export class GameScene extends Phaser.Scene {
 
   /** Hold to stop: the pet skids to a stop while the finger (or left arrow) is held, and runs on when it lifts. */
   private setBrake(on: boolean): void {
-    if (on && (this.state !== 'playing' || this.paused || this.horizon)) return;
+    if (!on) this.brakeSpent = false;
+    if (on && (this.state !== 'playing' || this.paused || this.horizon || this.brakeSpent)) return;
     if (on === this.braking) return;
     this.braking = on;
     if (on) {
+      this.brakeAt = this.time.now;
       this.stopSlide();
       if (this.grounded && !this.chasing) this.dust(4);
     }
@@ -1013,6 +1099,7 @@ export class GameScene extends Phaser.Scene {
   private showReady(): void {
     this.centerText.setFontSize(30);
     this.centerText.setText(`Level ${this.level.id}  ·  ${this.level.name}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
+    this.showBoosts();
     if (this.mapBtn) return;
     const btn = this.add.container(GAME_WIDTH - SAFE_X - 70, 70).setDepth(20);
     const bg = this.add
@@ -1041,6 +1128,8 @@ export class GameScene extends Phaser.Scene {
     this.centerText.setText('');
     this.mapBtn?.destroy();
     this.mapBtn = undefined;
+    this.boostUi?.destroy();
+    this.boostUi = undefined;
     this.pauseBtn?.setVisible(true);
     // off the spot and into a run
     this.tweens.killTweensOf(this.petSprite);
@@ -1055,6 +1144,15 @@ export class GameScene extends Phaser.Scene {
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
     if (this.level.gravity) this.toast('Touchdown on the Moon! Jumps float up here', '#fff8e8');
+    // a bonus bought on the start screen comes on once the pet is off and running
+    const boost = this.boost;
+    this.boost = undefined;
+    if (boost && !this.tut && this.progress.bonusTreats >= POWERS[boost].price) {
+      this.progress.bonusTreats -= POWERS[boost].price;
+      saveProgress(this.progress);
+      this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
+    }
+    this.letterIcons.forEach((l) => l.setVisible(!this.tut));
   }
 
   private endRun(reason: string, won = false): void {
@@ -1108,7 +1206,7 @@ export class GameScene extends Phaser.Scene {
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
     // Every treat caught goes in the treat jar, kept for the Wardrobe and treat rewards
-    this.progress.bonusTreats += this.treatCount;
+    this.progress.bonusTreats += this.treatCount + this.extraTreats;
     if (won) {
       if (!this.progress.done.includes(id)) this.progress.done.push(id);
       this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, id + 1));
@@ -1256,11 +1354,20 @@ export class GameScene extends Phaser.Scene {
     const dt = deltaMs / 1000;
     if (!this.horizon) this.steerJump(dt);
 
+    // A hold only stops the pet for so long: then it runs on, even with the finger still down
+    if (this.braking && this.time.now - this.brakeAt > BRAKE.maxHoldS * 1000) {
+      this.braking = false;
+      this.brakeSpent = true;
+      this.toast('Off we go!', this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
     // The brakes: down to a stop quickly, back up to speed a little slower
     const wantStop = this.braking && !this.chasing;
     // Stopped a little short of a neighbor with a treat: walk up to them
+    // (the same for a sniff spot)
     const g = this.greet;
-    const creep = wantStop && g && !g.done && g.person.x - this.pet.x > GREET.reach * 0.4 ? GREET.creepSpeed / Math.max(1, this.baseSpeed * this.speedFactor) : 0;
+    const sn = this.sniff;
+    const short = (g && !g.done && g.person.x - this.pet.x > GREET.reach * 0.4) || (sn && !sn.done && sn.img.x - this.pet.x > SNIFF_REACH * 0.4);
+    const creep = wantStop && short ? GREET.creepSpeed / Math.max(1, this.baseSpeed * this.speedFactor) : 0;
     this.brakeFactor = wantStop ? Math.max(creep, this.brakeFactor - dt / BRAKE.stopS) : Math.min(1, this.brakeFactor + dt / BRAKE.goS);
 
     const sp = this.level.speed;
@@ -1268,6 +1375,9 @@ export class GameScene extends Phaser.Scene {
     const dx = this.speed * dt;
     this.distancePx += dx;
     this.updateGreet(dx);
+    this.updateSniff(dx);
+    this.updatePowers(deltaMs, dt);
+    this.updateSecrets();
     this.updateDig(dx);
     this.updateWater(dt);
     this.updateHorizon(dt);
@@ -1546,7 +1656,8 @@ export class GameScene extends Phaser.Scene {
     // (climbs and tunnels stretch with the run's speed, so the room they need at the end does too)
     const k = Math.max(1, this.baseSpeed / 300);
     const lead = x + 900 * k - (PET.homeX + this.petW / 2);
-    if (this.distancePx >= this.nextDigAt && remainingPx > Math.max(CLIMB.clearEndPx + TUNNEL.lengthPx, lead + TUNNEL.lengthPx * k + FINISH_CLEAR_PX)) {
+    const burrow = this.level.dig?.burrow;
+    if (this.distancePx >= this.nextDigAt && (burrow ? remainingPx > 2400 : remainingPx > Math.max(CLIMB.clearEndPx + TUNNEL.lengthPx, lead + TUNNEL.lengthPx * k + FINISH_CLEAR_PX))) {
       this.spawnDigSpot(x);
       return;
     }
@@ -1568,6 +1679,14 @@ export class GameScene extends Phaser.Scene {
       this.nextSpawnIn = wait;
       return;
     }
+    // A sniff spot: a clear stretch of trail with it in the middle, to stop on
+    const sniffNext = this.sniffPlan[0];
+    if (sniffNext && this.distancePx >= sniffNext.at && !this.tut && !this.greet && !this.sniff && !this.distraction) {
+      this.sniffPlan.shift();
+      this.spawnSniff(x + 160, sniffNext.prize);
+      this.nextSpawnIn = 900 * (this.baseSpeed / this.level.speed.start);
+      return;
+    }
     const kind = this.pickObstacle();
     const d = OBSTACLES[kind].decor;
     if (d && 'tree' in d) {
@@ -1579,7 +1698,8 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.placeObstacle(x, kind);
     }
-    if (Math.random() < SPAWN.treatChance) this.spawnTreats(x, kind);
+    if (this.powerDue()) this.spawnPowerBone(x + 240, this.groundAt(x + 240) - 36);
+    else if (Math.random() < SPAWN.treatChance || this.lettersDue.length) this.spawnTreats(x, kind);
 
     // Gaps grow with speed so the game stays fair as it speeds up
     // (and on the Moon, where a jump takes longer to come down)
@@ -1638,7 +1758,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** `slide` says how to beat a picture that isn't a trail obstacle (things in the water, roots). */
-  private addObstacle(x: number, y: number, key: string, slide?: boolean): void {
+  private addObstacle(x: number, y: number, key: string, slide?: boolean): Img {
     const r = this.art(this.add.image(x, y, key).setDepth(1));
     this.obstacles.add(r);
     const k: ObstacleDef | undefined = (OBSTACLES as Record<string, ObstacleDef | undefined>)[key] ?? (slide !== undefined ? { lift: 0, slide } : undefined);
@@ -1679,6 +1799,7 @@ export class GameScene extends Phaser.Scene {
       body.setSize(w, h, false);
       body.setOffset(x0, box.y + box.h - h);
     }
+    return r;
   }
 
   /**
@@ -1701,6 +1822,7 @@ export class GameScene extends Phaser.Scene {
     const speed = Math.max(150, this.speed);
     const mid = x + speed * ((2 * v) / g) + 60;
     const gyMid = this.groundAt(mid);
+    const made: Img[] = [];
     for (let i = 0; i < 4; i++) {
       const tx = high ? mid + (i - 1.5) * 45 : x + 220 + i * 45;
       let y: number;
@@ -1710,8 +1832,10 @@ export class GameScene extends Phaser.Scene {
       } else {
         y = this.groundAt(tx) - 30;
       }
-      this.addTreat(tx, y);
+      made.push(this.addTreat(tx, y));
     }
+    // a letter that's due rides along: at the top of the arc, or at the end of the line
+    this.letterInto(made[high ? 2 : 3]);
     // (and the next obstacle waits until after that jump comes down)
     if (high) this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + mid - (speed * v) / g);
     if (high) this.hint('high-treats', this.say('Jump for the high treats!', 'Hold Space to jump higher for the high treats!'));
@@ -1726,11 +1850,13 @@ export class GameScene extends Phaser.Scene {
    * short hop both get them), or along the ground under something to slide under.
    */
   private spawnFloatTreats(x: number, kind: ObstacleKind): void {
+    const made: Img[] = [];
     if (OBSTACLES[kind].slide) {
       for (let i = 0; i < 4; i++) {
         const tx = x + (i - 1.5) * 45;
-        this.addTreat(tx, this.groundAt(tx) - 30);
+        made.push(this.addTreat(tx, this.groundAt(tx) - 30));
       }
+      this.letterInto(made[3]);
       return;
     }
     const g = this.physics.world.gravity.y;
@@ -1741,8 +1867,10 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < 4; i++) {
       const tx = x + (i - 1.5) * 70;
       const dt = (tx - x) / speed;
-      this.addTreat(tx, gy - (peak - (g * dt * dt) / 2) - this.petH * 0.45);
+      made.push(this.addTreat(tx, gy - (peak - (g * dt * dt) / 2) - this.petH * 0.45));
     }
+    // a letter that's due rides along, near the top of the arc
+    this.letterInto(made[2]);
   }
 
   /**
@@ -1782,6 +1910,7 @@ export class GameScene extends Phaser.Scene {
 
   private collectTreat(t: Img): void {
     if (!t.active) return;
+    if (this.pickup(t)) return;
     this.treatPop(t.x, t.y);
     const golden = t.getData('golden') as number | boolean | undefined;
     if (golden) {
@@ -1791,7 +1920,7 @@ export class GameScene extends Phaser.Scene {
       this.toast(`${this.tunnel ? 'Buried treasure!' : 'Top of the climb!'} +${pts}`, '#b8860b');
       sfx.ding();
     } else {
-      this.treatCount += 1;
+      this.gotTreat();
     }
     t.destroy();
     sfx.crunch();
@@ -1856,7 +1985,9 @@ export class GameScene extends Phaser.Scene {
       if (this.state !== 'playing') return;
       // (a chase needs the trail clear for longer: the pet runs back toward what's coming)
       const chase = Math.random() < DISTRACTION.chaseChance;
-      if (!this.distraction && (this.time.now < this.calmUntil || this.obstacleAhead(chase) || this.greet || this.ledges.length || this.braking || this.digSpot || this.tunnel || this.waters.length || this.horizon || this.horizonAt < Infinity)) {
+      // (in Burrow Run's tunnel, a mole pops up now and then instead)
+      const moleOk = this.tunnel && this.level.dig?.burrow && !this.deep && !this.deepSpot;
+      if (!this.distraction && (this.time.now < this.calmUntil || this.obstacleAhead(moleOk ? false : chase) || this.greet || this.sniff || this.power?.kind === 'zoomies' || this.ledges.length || this.braking || this.digSpot || (this.tunnel && !moleOk) || this.waters.length || this.horizon || this.horizonAt < Infinity)) {
         // Wait until the pet has cleared what's coming, so a distraction
         // never lands right on top of a fence or branch.
         this.scheduleDistraction(DISTRACTION.retryMs);
@@ -1865,7 +1996,8 @@ export class GameScene extends Phaser.Scene {
       if (!this.distraction) {
         const gawk = this.pickGawk();
         // A neighbor with a treat is a chance, not a problem: stop to get it
-        if (gawk === 'person') this.startGreet();
+        if (this.tunnel) this.startMole();
+        else if (gawk === 'person') this.startGreet();
         else if (chase) this.startChase();
         else this.startGawk(gawk);
       }
@@ -1971,9 +2103,13 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: critter, y: holeY - 6, duration: 350, yoyo: true, hold: 500, repeat: -1, repeatDelay: 250, delay: 300, onUpdate: crop });
     }
 
+    this.stare(flyer?.msg ?? { den: 'Something in that hole! Swipe up!', butterfly: 'Butterfly! Swipe up!', person: 'Someone waving! Swipe up!' }[what as string] ?? 'Look! Swipe up!');
+  }
+
+  /** The pet stops to stare at something out of reach, unless it's called back. */
+  private stare(msg: string): void {
     this.warn('gawk', '?', DISTRACTION.gawkWarnMs, () => {
       this.setSpeedFactor(DISTRACTION.gawkSpeedFactor, 500);
-      const msg = flyer?.msg ?? { den: 'Something in that hole! Swipe up!', butterfly: 'Butterfly! Swipe up!', person: 'Someone waving! Swipe up!' }[what as string] ?? 'Look! Swipe up!';
       this.toast(this.say(msg, msg.replace('Swipe up!', 'Press \u2191!')), '#d6402b');
       this.petSound(1);
       // Eventually the pet loses interest by itself, but you lose the time
@@ -2509,20 +2645,21 @@ export class GameScene extends Phaser.Scene {
             this.toast(`Golden treat! +${TUNNEL.goldenBonus}`, '#b8860b');
             sfx.ding();
           } else {
-            this.treatCount += 1;
+            this.gotTreat();
           }
           sfx.crunch();
         },
-        onBump: () => this.bump(),
+        onBump: (img) => this.bump(img),
+        onPickup: (img) => this.pickup(img),
+        takePickup: () => this.takePickup(),
+        magnet: () => this.power?.kind === 'magnet',
+        slideTexture: this.look.slide,
         hint: (key, text) => this.hint(key, text),
       },
       hz.lengthM * SCORE.pixelsPerMeter,
     );
     // what was on the side-on trail is left behind (its treats don't count)
-    this.treats.children.each((c) => {
-      if (!(c as Img).getData('golden')) this.treatsSpawned -= 1;
-      return true;
-    });
+    this.leaveTreatsBehind();
     for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
     const cam = this.cameras.main;
     cam.flash(250, 255, 255, 255);
@@ -2568,8 +2705,14 @@ export class GameScene extends Phaser.Scene {
     this.followPet();
   }
 
-  /** Keeps the light and the helmet on the pet. */
+  /** Keeps the light, the helmet and the bubble on the pet. */
   private followPet(): void {
+    const sh = this.shield;
+    if (sh) {
+      const sp = this.petSprite;
+      const size = Math.max(sp.displayWidth, sp.displayHeight) * 1.35;
+      sh.bubble.setPosition(sp.x, sp.y - sp.displayHeight * 0.5).setDepth(sp.depth + 0.06).setScale(artScale(this, 'shield-bubble', size / 96));
+    }
     if (this.nightLight) this.nightLight.setPosition(this.pet.x, this.pet.y);
     const hm = this.helmet;
     if (hm) {
@@ -2604,8 +2747,9 @@ export class GameScene extends Phaser.Scene {
       .setDepth(10);
     this.digSpot = { img, label, done: false };
     const k = Math.max(1, this.baseSpeed / 300);
-    // flat ground from the spot through the whole tunnel
-    this.flats.push({ from: this.distancePx + x - 200, to: this.distancePx + x + (TUNNEL.lengthPx + 900) * k });
+    // flat ground from the spot through the whole tunnel (in Burrow Run, to the ball)
+    const to = this.level.dig?.burrow ? this.level.goalMeters * SCORE.pixelsPerMeter + 2000 : this.distancePx + x + (TUNNEL.lengthPx + 900) * k;
+    this.flats.push({ from: this.distancePx + x - 200, to });
     this.nextSpawnIn = 900 * k; // a clear stretch after the spot
     const d = this.level.dig!;
     this.nextDigAt = this.distancePx + Phaser.Math.Between(d.everyM[0], d.everyM[1]) * SCORE.pixelsPerMeter;
@@ -2628,6 +2772,7 @@ export class GameScene extends Phaser.Scene {
     if (t) {
       t.strip.tilePositionX += dx / t.strip.tileScaleX;
       if (this.distancePx >= t.endAt) this.exitTunnel();
+      this.updateBurrow(dx);
     }
   }
 
@@ -2646,12 +2791,11 @@ export class GameScene extends Phaser.Scene {
       const ceiling = this.tunnelCeiling();
       const key = paintTunnel(this, ceiling);
       const strip = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, key).setOrigin(0, 0).setDepth(0.92).setTileScale(artScale(this, key));
-      this.tunnel = { endAt: this.distancePx + TUNNEL.lengthPx * k, strip, golden: false, ceiling };
+      // (Burrow Run's tunnel goes all the way to the ball)
+      const burrow = this.level.dig?.burrow;
+      this.tunnel = { endAt: burrow ? Infinity : this.distancePx + TUNNEL.lengthPx * k, strip, golden: false, ceiling };
       // what was on the trail stays up there (and its treats don't count against the treat star)
-      this.treats.children.each((c) => {
-        if (!(c as Img).getData('golden')) this.treatsSpawned -= 1;
-        return true;
-      });
+      this.leaveTreatsBehind();
       for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
       this.dens.forEach((den) => (this.tweens.killTweensOf(den.list), den.destroy()));
       this.dens = [];
@@ -2660,8 +2804,11 @@ export class GameScene extends Phaser.Scene {
       this.setHudDark(true);
       this.nextSpawnIn = 300;
       cam.fadeIn(220, 40, 26, 14);
-      this.toast('Digging in! Bones down here', '#fff8e8');
+      this.toast(burrow ? 'Digging in! This tunnel goes all the way' : 'Digging in! Bones down here', '#fff8e8');
       this.hint('tunnel', 'Jump the stones, slide under the roots');
+      this.digSpot?.label.destroy();
+      this.digSpot?.img.destroy();
+      this.digSpot = undefined;
     });
   }
 
@@ -2734,8 +2881,19 @@ export class GameScene extends Phaser.Scene {
   private spawnInTunnel(x: number): void {
     const t = this.tunnel!;
     const k = Math.max(1, this.baseSpeed / 300);
-    const left = t.endAt - (this.distancePx + x - this.pet.x);
-    if (left < TUNNEL.clearEndPx * k) {
+    const burrow = this.level.dig?.burrow;
+    const left = burrow ? this.level.goalMeters * SCORE.pixelsPerMeter - (this.distancePx + x - this.pet.x) : t.endAt - (this.distancePx + x - this.pet.x);
+    const deep = this.deep;
+    if (deep && this.distancePx + x - this.pet.x > deep.endAt - TUNNEL.clearEndPx * k) {
+      // the end of a deep cave: a golden bone, then back up
+      this.nextSpawnIn = 200;
+      if (!deep.golden) {
+        deep.golden = true;
+        this.addTreat(x, this.groundAt(x) - 30, true);
+      }
+      return;
+    }
+    if (left < TUNNEL.clearEndPx * k || (burrow && left < this.finishClearPx() + 900)) {
       this.nextSpawnIn = 200;
       if (!t.golden) {
         t.golden = true;
@@ -2743,7 +2901,21 @@ export class GameScene extends Phaser.Scene {
       }
       return;
     }
-    if (Math.random() < 0.5) {
+    // Burrow Run's crystal cave: crystals along the walls on the last stretch
+    if (burrow && left < CRYSTAL_PX) this.crystals(x);
+    if (deep) this.glowworms(x);
+    const roll = Math.random();
+    // (a deeper hole now and then, but not in a deep cave or near the end)
+    const holeOk = burrow && !deep && !this.deepSpot && this.distancePx - this.lastDeepAt > 3200 * k && left > DEEP_PX * k + CRYSTAL_PX;
+    if (holeOk && roll < 0.22) {
+      this.spawnDeepSpot(x);
+      this.nextSpawnIn = 820 * k;
+      return;
+    }
+    const pebbles = burrow ? (deep ? 0.4 : 0.22) : 0;
+    if (roll < pebbles) {
+      this.spawnPebble(x);
+    } else if (Math.random() < 0.5) {
       this.placeObstacle(x, 'rock');
     } else {
       const key = paintRoots(this, t.ceiling);
@@ -2751,16 +2923,25 @@ export class GameScene extends Phaser.Scene {
       this.addObstacle(x, t.ceiling - 6 + h / 2, key);
       this.hint('roots', this.say('Swipe down to slide under the roots!', 'Press \u2193 to slide under the roots!'));
     }
-    // a line of bones, low or in a little arc
-    const arc = Math.random() < 0.5;
-    for (let i = 0; i < 4; i++) {
-      const tx = x + 200 * k + i * 45;
-      this.addTreat(tx, this.groundAt(tx) - 30 - (arc ? Math.sin((i / 3) * Math.PI) * 45 : 0));
+    if (this.powerDue()) {
+      this.spawnPowerBone(x + 200 * k, this.groundAt(x + 200 * k) - 34);
+    } else {
+      // a line of bones, low or in a little arc (longer lines down in a deep cave)
+      const arc = Math.random() < 0.5;
+      const n = deep ? 6 : 4;
+      let last: Img | undefined;
+      for (let i = 0; i < n; i++) {
+        const tx = x + 200 * k + i * 45;
+        last = this.addTreat(tx, this.groundAt(tx) - 30 - (arc ? Math.sin((i / (n - 1)) * Math.PI) * 45 : 0));
+      }
+      this.letterInto(last);
     }
-    this.nextSpawnIn = Phaser.Math.Between(TUNNEL.gap[0], TUNNEL.gap[1]) * k;
+    // Burrow Run gets a little busier the deeper into the level you go
+    const busy = burrow ? 1 - 0.22 * Math.min(1, this.distancePx / (this.level.goalMeters * SCORE.pixelsPerMeter)) : 1;
+    this.nextSpawnIn = Phaser.Math.Between(TUNNEL.gap[0], TUNNEL.gap[1]) * k * busy;
   }
 
-  private addTreat(x: number, y: number, golden = false): void {
+  private addTreat(x: number, y: number, golden = false): Img {
     // (outlined, so a pale bone still shows on a pale sky, like Blossom Garden's)
     const key = outlined(this, this.choice.species === 'cat' ? 'fish' : 'bone');
     const t = this.art(this.add.image(x, y, key).setDepth(1.1), golden ? 1.5 : 1);
@@ -2775,6 +2956,7 @@ export class GameScene extends Phaser.Scene {
     body.setAllowGravity(false);
     body.setVelocityX(-this.speed);
     this.roomyTreat(t);
+    return t;
   }
 
   /** Dens move with the ground, sit on it and tilt with the hill. */
@@ -2877,6 +3059,572 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: this, speedFactor: target, duration: ms, ease: 'Sine.easeInOut' });
   }
 
+  // ---------- Power bonuses ----------
+
+  /** Whether a power bone is due on the trail. */
+  private powerDue(): boolean {
+    return !this.tut && this.distancePx >= this.nextPowerAt;
+  }
+
+  /** Which bonus the next power bone holds: any but the one that's on. */
+  private nextPowerKind(): PowerKind {
+    this.nextPowerAt = this.distancePx + Phaser.Math.Between(POWER_EVERY_M[0], POWER_EVERY_M[1]) * SCORE.pixelsPerMeter;
+    const options = POWER_KINDS.filter((k) => k !== this.power?.kind && !(k === 'shield' && this.shield));
+    return Phaser.Utils.Array.GetRandom(options);
+  }
+
+  /** A glowing power bone on the trail, with its bonus's badge: run through it. */
+  private spawnPowerBone(x: number, y: number): void {
+    const kind = this.nextPowerKind();
+    const t = this.art(this.add.image(x, y, 'power-bone').setDepth(1.1));
+    t.setData('power', kind);
+    this.treats.add(t);
+    const body = t.body as Body;
+    body.setAllowGravity(false);
+    body.setVelocityX(-this.speed);
+    this.roomyTreat(t);
+    const icon = this.art(this.add.image(x + 14, y - 14, `pw-${kind}`).setDepth(1.12), 0.55);
+    this.addDecor(icon);
+    t.setData('icon', icon);
+    this.tweens.add({ targets: t, angle: { from: -8, to: 8 }, duration: 450, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.hint('power-bone', 'A power bone! Run through it for a bonus');
+  }
+
+  /** A power bone or a letter was picked up (true), or it's an ordinary treat (false). */
+  private pickup(t: Img): boolean {
+    const ch = t.getData('letter') as string | undefined;
+    if (ch) {
+      this.collectLetter(ch, t.x, t.y);
+      t.destroy();
+      return true;
+    }
+    const kind = t.getData('power') as PowerKind | undefined;
+    if (kind) {
+      (t.getData('icon') as Img | undefined)?.destroy();
+      const ring = this.add.circle(t.x, t.y, 14, 0xffffff, 0).setStrokeStyle(4, POWERS[kind].color).setDepth(5);
+      this.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
+      t.destroy();
+      this.startPower(kind);
+      return true;
+    }
+    return false;
+  }
+
+  /** For a run into the screen: a letter that's due, or a power bone, to put on the trail there. */
+  private takePickup(): { key: string; data: Record<string, unknown>; faded?: boolean } | undefined {
+    if (this.tut) return undefined;
+    const ch = this.lettersDue.shift();
+    if (ch) return { key: `letter-${ch}`, data: { letter: ch }, faded: this.lettersFound.includes(ch) };
+    if (this.powerDue()) return { key: 'power-bone', data: { power: this.nextPowerKind() } };
+    return undefined;
+  }
+
+  /** An ordinary treat: counted, and counted again while Double Treats is on. */
+  private gotTreat(): void {
+    this.treatCount += 1;
+    if (this.power?.kind === 'double') this.extraTreats += 1;
+  }
+
+  private startPower(kind: PowerKind): void {
+    if (this.state !== 'playing') return;
+    const def = POWERS[kind];
+    sfx.ding();
+    this.petSound(1);
+    this.toast(def.tip, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    if (kind === 'shield') {
+      if (this.shield) return;
+      const bubble = this.art(this.add.image(0, 0, 'shield-bubble'));
+      this.shield = { bubble, badge: this.makeBadge('shield', 142) };
+      this.tweens.add({ targets: bubble, alpha: { from: 0.75, to: 1 }, duration: 500, yoyo: true, repeat: -1 });
+      this.followPet();
+      return;
+    }
+    this.endPower(true);
+    const badge = this.makeBadge(kind, 106);
+    this.power = { kind, leftMs: def.ms, badge, bar: badge.getData('bar') as Rect };
+    if (kind === 'zoomies') {
+      this.easePower(ZOOMIES_SPEED, 300);
+      // nothing distracts a pet with the zoomies
+      if (this.distraction) this.clearDistraction();
+    }
+  }
+
+  /** The timed bonus runs out (or makes way for a new one). */
+  private endPower(replaced = false): void {
+    const p = this.power;
+    if (!p) return;
+    this.power = undefined;
+    p.badge.destroy();
+    if (p.kind === 'zoomies') {
+      this.easePower(1, 500);
+      // a moment to get your bearings at the usual speed
+      this.safeUntil = Math.max(this.safeUntil, this.time.now + POWER_GRACE_MS);
+    }
+    if (!replaced) this.toast(`${POWERS[p.kind].name} is over`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+  }
+
+  private easePower(to: number, ms: number): void {
+    this.powerTween?.stop();
+    this.powerTween = this.tweens.addCounter({ from: this.powerFactor, to, duration: ms, onUpdate: (tw) => (this.powerFactor = tw.getValue() ?? to) });
+  }
+
+  /** The bubble takes a bump and pops. */
+  private popShield(): void {
+    const sh = this.shield;
+    if (!sh) return;
+    this.shield = undefined;
+    sh.badge.destroy();
+    this.tweens.killTweensOf(sh.bubble);
+    this.tweens.add({ targets: sh.bubble, scale: sh.bubble.scale * 1.5, alpha: 0, duration: 260, onComplete: () => sh.bubble.destroy() });
+    sfx.whistle();
+    this.toast('Pop! The bubble took the bump', '#1f6f2a');
+  }
+
+  /** A badge in the corner while a bonus is on: its picture, its name and (if it runs out) a bar. */
+  private makeBadge(kind: PowerKind, y: number): Phaser.GameObjects.Container {
+    const def = POWERS[kind];
+    const c = this.add.container(SAFE_X + 22, y).setDepth(20);
+    const bg = this.add.rectangle(0, 0, 150, 32, 0x16202a, 0.55).setOrigin(0, 0.5);
+    const icon = this.art(this.add.image(16, 0, `pw-${kind}`), 0.8);
+    const name = this.add.text(36, def.ms ? -7 : 0, def.name, { fontFamily: 'Arial, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#fff8e8', resolution: RENDER_SCALE }).setOrigin(0, 0.5);
+    c.add([bg, icon, name]);
+    if (def.ms) {
+      c.add(this.add.rectangle(36, 8, 104, 6, 0xffffff, 0.3).setOrigin(0, 0.5));
+      const bar = this.add.rectangle(36, 8, 104, 6, def.color).setOrigin(0, 0.5);
+      c.add(bar);
+      c.setData('bar', bar);
+    }
+    this.tweens.add({ targets: c, scale: { from: 1.25, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+    return c;
+  }
+
+  /** Each frame of a run: the bonus's clock, the Zoomies streaks, the magnet's pull. */
+  private updatePowers(deltaMs: number, dt: number): void {
+    const p = this.power;
+    if (p) {
+      p.leftMs -= deltaMs;
+      p.bar.width = 104 * Math.max(0, p.leftMs / POWERS[p.kind].ms);
+      if (p.leftMs <= 0) this.endPower();
+    }
+    const kind = this.power?.kind;
+    if (kind === 'zoomies') {
+      this.zoomTrail += deltaMs;
+      if (this.zoomTrail > 40) {
+        this.zoomTrail = 0;
+        const sp = this.petSprite;
+        const y = sp.y - Phaser.Math.FloatBetween(0.15, 0.85) * sp.displayHeight;
+        const streak = this.add.rectangle(sp.x - sp.displayWidth * 0.45, y, Phaser.Math.Between(22, 40), 3, 0xfff2c8, 0.9).setOrigin(1, 0.5).setDepth(1.95);
+        this.tweens.add({ targets: streak, x: streak.x - 140, alpha: 0, duration: 260, onComplete: () => streak.destroy() });
+      }
+    } else if (kind === 'magnet' && !this.horizon) {
+      const k = Math.min(1, dt * 7);
+      this.treats.children.each((c) => {
+        const t = c as Img;
+        if (t.active && t.x > this.pet.x - 30 && t.x - this.pet.x < MAGNET_REACH) {
+          t.x += (this.pet.x - t.x) * k;
+          t.y += (this.pet.y - t.y) * k;
+        }
+        return true;
+      });
+    }
+  }
+
+  /** Zoomies: an obstacle goes flying instead of tripping the pet. */
+  private knockAway(o: Img): void {
+    o.setData('safe', true);
+    if (o.body) this.physics.world.disable(o);
+    this.tweens.add({ targets: o, x: o.x + 260, y: o.y - 220, angle: 540, alpha: 0, duration: 650, ease: 'Quad.easeOut', onComplete: () => o.destroy() });
+    sfx.bonk();
+  }
+
+  /** "Start with a bonus?": four buttons under "Tap to run", paid for from the treat jar. */
+  private showBoosts(): void {
+    this.boostUi?.destroy();
+    this.boostUi = undefined;
+    if (this.level.id === 1 && !tutorialDone()) return;
+    const jar = this.progress.bonusTreats;
+    const c = this.add.container(GAME_WIDTH / 2, 296).setDepth(20);
+    const color = this.darkSky ? '#fff8e8' : '#1d2b1f';
+    c.add(
+      this.add
+        .text(0, -40, `Start with a bonus?   Treat jar: ${jar}`, { fontFamily: 'Arial, sans-serif', fontSize: '16px', fontStyle: 'bold', color, resolution: RENDER_SCALE })
+        .setOrigin(0.5)
+        .setShadow(0, 1, this.darkSky ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.6)', 0),
+    );
+    const short: Record<PowerKind, string> = { zoomies: 'Zoomies', magnet: 'Magnet', shield: 'Bubble', double: 'Double' };
+    const frames: [PowerKind, Rect][] = [];
+    const refresh = () => frames.forEach(([k, bg]) => bg.setStrokeStyle(k === this.boost ? 4 : 2, k === this.boost ? 0x3f9a3a : 0xc79a3e));
+    POWER_KINDS.forEach((kind, i) => {
+      const def = POWERS[kind];
+      const afford = jar >= def.price;
+      const b = this.add.container((i - 1.5) * 124, 0).setAlpha(afford ? 1 : 0.5);
+      const bg = this.add.rectangle(0, 0, 114, 50, 0xfbf6ea, 0.94).setInteractive({ useHandCursor: true });
+      const icon = this.art(this.add.image(-36, 0, `pw-${kind}`), 0.95);
+      const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold', color: '#16202a', resolution: RENDER_SCALE };
+      const name = this.add.text(-14, -9, short[kind], { ...font, fontSize: '15px' }).setOrigin(0, 0.5);
+      const price = this.add.text(-14, 10, `${def.price} treats`, { ...font, fontSize: '12px', fontStyle: 'normal' }).setOrigin(0, 0.5);
+      b.add([bg, icon, name, price]);
+      c.add(b);
+      frames.push([kind, bg]);
+      bg.on('pointerdown', () => {
+        this.uiTap = true;
+        if (!afford) {
+          this.toast(`${def.name} needs ${def.price} treats in the jar`, color);
+          return;
+        }
+        this.boost = this.boost === kind ? undefined : kind;
+        refresh();
+        if (this.boost) this.toast(`${def.name} comes on when you start`, color);
+      });
+    });
+    if (this.boost && jar < POWERS[this.boost].price) this.boost = undefined;
+    refresh();
+    this.boostUi = c;
+  }
+
+  // ---------- Secrets: the F-E-T-C-H letters and sniff spots ----------
+
+  /** Where this run's letters and sniff spots go. */
+  private planSecrets(): void {
+    const goal = this.level.goalMeters * SCORE.pixelsPerMeter;
+    this.letterPlan = [...LETTERS].map((ch, i) => ({ ch, at: goal * LETTER_AT[i] }));
+    this.sniffPlan = [];
+    // On a level with plain trail to stop on, one letter is buried under a sniff spot
+    const plain = !this.level.dig?.burrow && !(this.level.horizon && this.level.horizon.lengthM > 400) && !this.level.gravity;
+    if (plain) {
+      const [l] = this.letterPlan.splice(Phaser.Math.Between(1, 3), 1);
+      this.sniffPlan.push({ at: l.at, prize: { kind: 'letter', ch: l.ch } });
+      this.sniffPlan.push({ at: goal * SNIFF_PRIZE_AT, prize: Math.random() < 0.5 ? { kind: 'gold' } : { kind: 'power' } });
+      this.sniffPlan.sort((a, b) => a.at - b.at);
+    }
+  }
+
+  /** The five letters along the top, gold once found. */
+  private addLetterHud(): void {
+    this.letterIcons = [...LETTERS].map((ch, i) =>
+      this.add
+        .text(SAFE_X + 232 + i * 25, 70, ch, { fontFamily: 'Arial, sans-serif', fontSize: '16px', fontStyle: 'bold', padding: { x: 5, y: 2 }, resolution: RENDER_SCALE })
+        .setOrigin(0.5)
+        .setDepth(20),
+    );
+    this.refreshLetterHud();
+  }
+
+  private refreshLetterHud(popped?: string): void {
+    this.letterIcons.forEach((t, i) => {
+      const ch = LETTERS[i];
+      const got = this.lettersFound.includes(ch);
+      t.setColor(got ? '#fffbe8' : 'rgba(255,255,255,0.8)').setBackgroundColor(got ? 'rgba(184,134,11,0.95)' : 'rgba(22,32,42,0.35)');
+      if (ch === popped) this.tweens.add({ targets: t, scale: { from: 1.8, to: 1 }, duration: 380, ease: 'Back.easeOut' });
+    });
+  }
+
+  /** Letters come due as the run goes on; a buried one that never got its sniff spot rides on the treats instead. */
+  private updateSecrets(): void {
+    while (this.letterPlan.length && this.distancePx >= this.letterPlan[0].at) this.lettersDue.push(this.letterPlan.shift()!.ch);
+    const sp = this.sniffPlan[0];
+    if (sp && this.distancePx > sp.at + 220 * SCORE.pixelsPerMeter) {
+      this.sniffPlan.shift();
+      if (sp.prize.kind === 'letter') this.lettersDue.push(sp.prize.ch);
+    }
+  }
+
+  /** Turns a treat into the next letter that's due. */
+  private letterInto(t?: Img): void {
+    if (!t?.active || this.tut || !this.lettersDue.length) return;
+    const ch = this.lettersDue.shift()!;
+    t.setTexture(`letter-${ch}`).clearTint().setData('letter', ch);
+    this.art(t, 1.05);
+    this.roomyTreat(t);
+    this.treatsSpawned -= 1;
+    // one found on an earlier run shows faintly (still worth a few points)
+    if (this.lettersFound.includes(ch)) t.setAlpha(0.55);
+    this.tweens.add({ targets: t, y: t.y - 6, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.hint('letter', 'A letter! Find all of F-E-T-C-H on this level');
+  }
+
+  /** The trail's treats are left behind (a tunnel or a run into the screen begins): they don't count, and their letters come again. */
+  private leaveTreatsBehind(): void {
+    this.treats.children.each((c) => {
+      const t = c as Img;
+      const ch = t.getData('letter') as string | undefined;
+      if (ch) this.lettersDue.unshift(ch);
+      else if (!t.getData('golden') && !t.getData('power')) this.treatsSpawned -= 1;
+      return true;
+    });
+  }
+
+  private collectLetter(ch: string, x: number, y: number): void {
+    const ring = this.add.circle(x, y, 12, 0xffffff, 0).setStrokeStyle(4, 0xf2c14e).setDepth(5);
+    this.tweens.add({ targets: ring, scale: 3.5, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
+    if (this.lettersFound.includes(ch)) {
+      this.bonus += SCORE.treat;
+      sfx.crunch();
+      return;
+    }
+    this.lettersFound += ch;
+    this.progress.letters[this.level.id] = [...LETTERS].filter((c) => this.lettersFound.includes(c)).join('');
+    this.refreshLetterHud(ch);
+    sfx.ding();
+    if (allLetters(this.progress, this.level.id)) {
+      this.progress.bonusTreats += LETTER_CHEST;
+      this.toast(`F-E-T-C-H! A treat chest: +${LETTER_CHEST} treats`, '#b8860b');
+      this.confetti();
+      this.petSound(2);
+    } else {
+      this.toast(`You found the letter ${ch}!`, '#b8860b');
+    }
+    saveProgress(this.progress);
+  }
+
+  /** A sniff spot on the trail: stop on it (hold) and the pet digs up what's buried there. */
+  private spawnSniff(x: number, prize: SniffPrize): void {
+    const gy = this.groundAt(x);
+    const img = this.art(this.add.image(x, gy + 4, 'sniff-spot').setOrigin(0.5, 1).setDepth(1.02), 1.4);
+    this.tweens.add({ targets: img, alpha: { from: 0.6, to: 1 }, scaleY: img.scaleY * 1.12, duration: 380, yoyo: true, repeat: -1 });
+    const touch = this.sys.game.device.input.touch;
+    const label = this.add
+      .text(x, 0, touch ? 'Hold to sniff!' : 'Hold ← to sniff!', {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '17px',
+        fontStyle: 'bold',
+        color: '#fff8e8',
+        backgroundColor: 'rgba(150,104,20,0.9)',
+        padding: { x: 7, y: 3 },
+        resolution: RENDER_SCALE,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(10);
+    const zone = this.add.ellipse(x, gy + 2, SNIFF_REACH * 2, 14, 0xffe08a, 0.35).setStrokeStyle(2, 0xffffff, 0.8).setDepth(0.99);
+    this.sniff = { img, label, zone, prize, done: false };
+    this.hint('sniff', touch ? 'Something smells good! Hold your finger down to stop on the sparkles' : 'Something smells good! Hold ← to stop on the sparkles');
+  }
+
+  private updateSniff(dx: number): void {
+    const sn = this.sniff;
+    if (!sn) return;
+    sn.img.x -= dx;
+    sn.img.y = this.groundAt(sn.img.x) + 4;
+    sn.label.setPosition(sn.img.x, sn.img.y - 34 + Math.sin(performance.now() / 130) * 3).setVisible(!sn.done);
+    sn.zone.setPosition(sn.img.x, sn.img.y - 2).setVisible(!sn.done);
+    const near = Math.abs(sn.img.x - this.pet.x) < SNIFF_REACH;
+    if (!sn.done && near && this.speed < GREET.stopSpeed && this.grounded && !this.chasing) {
+      sn.done = true;
+      this.digUp(sn.img.x, sn.img.y, sn.prize);
+    } else if (!sn.done && sn.img.x < this.pet.x - SNIFF_REACH) {
+      sn.done = true;
+      // a missed letter isn't lost: it turns up on the trail later
+      if (sn.prize.kind === 'letter') this.lettersDue.push(sn.prize.ch);
+      this.toast('Missed the sniff spot!', this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
+    if (sn.img.x < -80) {
+      sn.img.destroy();
+      sn.label.destroy();
+      sn.zone.destroy();
+      this.sniff = undefined;
+    }
+  }
+
+  /** Sniff, sniff, dig: the prize pops up out of the ground. */
+  private digUp(x: number, y: number, prize: SniffPrize): void {
+    this.dust(8);
+    sfx.slide();
+    this.petSound(1);
+    const key = prize.kind === 'letter' ? `letter-${prize.ch}` : prize.kind === 'gold' ? (this.choice.species === 'cat' ? 'fish' : 'bone') : 'power-bone';
+    const img = this.art(this.add.image(x, y - 8, key).setDepth(5), prize.kind === 'gold' ? 1.6 : 1.1);
+    if (prize.kind === 'gold') img.setTint(0xffd24a);
+    this.tweens.add({ targets: img, y: y - 80, duration: 420, ease: 'Quad.easeOut', onComplete: () => this.tweens.add({ targets: img, alpha: 0, scale: img.scale * 1.4, duration: 300, onComplete: () => img.destroy() }) });
+    this.time.delayedCall(300, () => {
+      if (this.state !== 'playing') return;
+      if (prize.kind === 'letter') this.collectLetter(prize.ch, x, y - 60);
+      else if (prize.kind === 'gold') {
+        this.bonus += CLIMB.goldenBonus;
+        this.toast(`Buried treasure! +${CLIMB.goldenBonus}`, '#b8860b');
+        sfx.ding();
+      } else this.startPower(this.nextPowerKind());
+    });
+  }
+
+  // ---------- Burrow Run: deep caves, pebbles, moles, crystals ----------
+
+  /** A deeper hole in the tunnel floor: swipe down on it to dig into a dark cave full of bones. */
+  private spawnDeepSpot(x: number): void {
+    const img = this.art(this.add.image(x, this.groundAt(x) + 5, 'deep-hole').setOrigin(0.5, 1).setDepth(1.02));
+    const touch = this.sys.game.device.input.touch;
+    const label = this.add
+      .text(x, 0, touch ? 'Swipe down to dig deeper!' : 'Press ↓ to dig deeper!', {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#eaffc8',
+        backgroundColor: 'rgba(30,20,10,0.88)',
+        padding: { x: 7, y: 3 },
+        resolution: RENDER_SCALE,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(10);
+    this.deepSpot = { img, label };
+    this.lastDeepAt = this.distancePx;
+    this.hint('deep', 'A deeper hole! Dig down for more bones (it’s dark down there)');
+  }
+
+  /** Each frame underground: the deeper hole, the deep cave's end, falling pebbles and moles. */
+  private updateBurrow(dx: number): void {
+    const ds = this.deepSpot;
+    if (ds) {
+      ds.img.x -= dx;
+      ds.label.setPosition(ds.img.x, ds.img.y - 26 + Math.sin(performance.now() / 130) * 3);
+      if (!this.deep && this.sliding && this.grounded && Math.abs(ds.img.x - this.pet.x) < TUNNEL.digReach) this.enterDeep();
+      else if (ds.img.x < -90) {
+        ds.img.destroy();
+        ds.label.destroy();
+        this.deepSpot = undefined;
+      }
+    }
+    const d = this.deep;
+    if (d && d.endAt > 0 && this.distancePx >= d.endAt) this.exitDeep();
+    // pebbles let go of the ceiling when the pet is about a second away, and land on the floor ahead of it
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      if (!o.getData('pebble') || o.getData('fallen') || o.x - this.pet.x > this.speed * 0.95 + 40) return true;
+      o.setData('fallen', true);
+      this.tweens.killTweensOf(o);
+      o.setAngle(0);
+      const floor = this.groundAt(o.x) - OBSTACLES.rock.lift;
+      this.tweens.add({
+        targets: o,
+        y: floor,
+        duration: 340,
+        ease: 'Quad.easeIn',
+        onUpdate: () => (o.y = Math.min(o.y, this.groundAt(o.x) - OBSTACLES.rock.lift)),
+        onComplete: () => {
+          for (let i = 0; i < 5; i++) {
+            const puff = this.add.circle(o.x + Phaser.Math.Between(-12, 12), floor + 14, Phaser.Math.Between(3, 6), 0xc8a880, 0.8).setDepth(1.5);
+            this.tweens.add({ targets: puff, y: puff.y - Phaser.Math.Between(6, 16), scale: 2, alpha: 0, duration: 420, onComplete: () => puff.destroy() });
+          }
+        },
+      });
+      const sh = o.getData('shade') as Img | undefined;
+      if (sh?.active) this.tweens.add({ targets: sh, alpha: 0.6, scaleX: sh.scaleX * 1.4, duration: 340 });
+      return true;
+    });
+    this.moles = this.moles.filter((m) => {
+      m.x -= dx;
+      if (m.x > -60) return true;
+      this.tweens.killTweensOf(m.list);
+      m.destroy();
+      return false;
+    });
+  }
+
+  /** The tunnel's ceiling line for this pet (bigger pets get a higher one). */
+  private ceiling(): number {
+    return this.tunnel?.ceiling ?? TUNNEL_CEILING;
+  }
+
+  /** A pebble hanging from the ceiling with its shadow on the floor; it drops as the pet comes. */
+  private spawnPebble(x: number): void {
+    const o = this.addObstacle(x, this.ceiling() + 18, 'rock');
+    o.setData('pebble', true);
+    this.tweens.add({ targets: o, angle: { from: -5, to: 5 }, duration: 120, yoyo: true, repeat: -1 });
+    const w = artBox(this, 'rock').w / resOf(this, 'rock');
+    const shade = this.add.image(x, this.groundAt(x), 'shadow').setDisplaySize(w * 0.9, 7).setAlpha(0.3).setDepth(0.97);
+    this.addDecor(shade);
+    o.setData('shade', shade);
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + x + w / 2);
+    this.hint('pebble', 'Pebbles drop from the ceiling! Jump them once they land');
+  }
+
+  private enterDeep(): void {
+    const ds = this.deepSpot;
+    if (ds) {
+      ds.img.destroy();
+      ds.label.destroy();
+      this.deepSpot = undefined;
+    }
+    const k = Math.max(1, this.baseSpeed / 300);
+    // (endAt is set once the fade is done; until then the cave isn't over)
+    this.deep = { endAt: -1, golden: false };
+    this.dust(10);
+    sfx.slide();
+    const cam = this.cameras.main;
+    cam.fadeOut(150, 10, 8, 20);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      if (this.state !== 'playing' || !this.deep || !this.tunnel) return;
+      this.deep.endAt = this.distancePx + DEEP_PX * k;
+      this.leaveTreatsBehind();
+      for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
+      this.tunnel.strip.setTint(0x8a7ab0);
+      if (!this.nightLight) this.nightLight = this.add.image(0, 0, paintNightLight(this)).setDepth(3.5);
+      this.followPet();
+      this.glowworms(GAME_WIDTH * 0.3);
+      this.glowworms(GAME_WIDTH * 0.75);
+      this.nextSpawnIn = 300;
+      cam.fadeIn(220, 10, 8, 20);
+      this.toast('Down into the glow-worm cave!', '#eaffc8');
+    });
+  }
+
+  private exitDeep(): void {
+    this.deep = undefined;
+    const cam = this.cameras.main;
+    cam.fadeOut(150, 10, 8, 20);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      if (!this.tunnel) return;
+      this.leaveTreatsBehind();
+      for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
+      this.tunnel.strip.clearTint();
+      if (!this.level.dark) {
+        this.nightLight?.destroy();
+        this.nightLight = undefined;
+      }
+      this.nextSpawnIn = 300;
+      this.calmUntil = this.time.now + CALM_AFTER_MS;
+      cam.fadeIn(220, 10, 8, 20);
+      this.dust(8);
+      this.toast('Back up to the main tunnel', '#fff8e8');
+    });
+  }
+
+  /** Glow-worms on the cave ceiling, over the dark (they light themselves). */
+  private glowworms(x: number): void {
+    for (let i = 0; i < 4; i++) {
+      const g = this.art(this.add.image(x + Phaser.Math.Between(0, 380), this.ceiling() + Phaser.Math.Between(4, 40), 'glowworm').setDepth(3.6), Phaser.Math.FloatBetween(0.6, 1.1));
+      this.addDecor(g);
+      this.tweens.add({ targets: g, alpha: { from: 0.45, to: 1 }, duration: Phaser.Math.Between(500, 900), yoyo: true, repeat: -1 });
+    }
+  }
+
+  /** The crystal cave at the end of Burrow Run: crystals hanging from the ceiling and growing from the wall. */
+  private crystals(x: number): void {
+    for (let i = 0; i < 2; i++) {
+      const key = `crystal-${Phaser.Math.Between(0, 2)}`;
+      const top = i === 0;
+      const c = this.art(this.add.image(x + Phaser.Math.Between(-60, 260), top ? this.ceiling() - 4 : GROUND_Y - Phaser.Math.Between(50, 80), key).setOrigin(0.5, 1).setDepth(0.95), Phaser.Math.FloatBetween(0.7, 1.05));
+      if (top) c.setFlipY(true).setOrigin(0.5, 0);
+      this.addDecor(c);
+    }
+    this.hint('crystals', 'The crystal cave! The ball is close');
+  }
+
+  /** In Burrow Run's tunnel: a mole pops up out of the floor ahead, and the pet wants to stare. */
+  private startMole(): void {
+    const x = GAME_WIDTH + 50;
+    const gy = this.groundAt(x);
+    const hole = this.art(this.add.image(0, 3, 'mole-hole'));
+    const mole = this.art(this.add.image(0, 16, 'gopher'));
+    const crop = () => {
+      const h = Math.min(mole.displayHeight, 6 - (mole.y - mole.displayHeight / 2));
+      mole.setVisible(h > 0.5);
+      if (h > 0.5) mole.setCrop(0, 0, mole.width, h / mole.scaleY);
+    };
+    crop();
+    const m = this.add.container(x, gy, [mole, hole]).setDepth(0.98);
+    this.moles.push(m);
+    this.tweens.add({ targets: mole, y: -6, duration: 320, yoyo: true, hold: 700, repeat: -1, repeatDelay: 300, delay: 200, onUpdate: crop });
+    this.stare('A mole! Swipe up!');
+  }
+
   // ---------- Score and HUD ----------
 
   private meters(): number {
@@ -2884,11 +3632,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private score(): number {
-    return this.meters() + this.treatCount * SCORE.treat + this.bonus;
+    return this.meters() + (this.treatCount + this.extraTreats) * SCORE.treat + this.bonus;
   }
 
   private updateHud(): void {
-    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount}   Best ${this.best}`);
+    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}   Best ${this.best}`);
     this.progressFill.width = 200 * Math.min(1, this.meters() / this.level.goalMeters);
   }
 
@@ -2950,7 +3698,7 @@ export class GameScene extends Phaser.Scene {
         .text(0, 0, `+${SCORE.treat}`, { fontFamily: 'Arial, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#b8860b', resolution: RENDER_SCALE })
         .setOrigin(0.5)
         .setDepth(5);
-    label.setPosition(x, y - 10).setAlpha(1).setVisible(true);
+    label.setText(`+${SCORE.treat * (this.power?.kind === 'double' ? 2 : 1)}`).setPosition(x, y - 10).setAlpha(1).setVisible(true);
     this.tweens.add({
       targets: label,
       y: y - 50,
@@ -3028,14 +3776,27 @@ export class GameScene extends Phaser.Scene {
     return this.sys.game.device.input.touch ? touch : keys;
   }
 
-  /** Hit an obstacle: stumble while paws are left, otherwise the run ends. */
-  private bump(): void {
-    if (this.state !== 'playing' || this.paused || this.time.now < this.safeUntil) return;
+  /** Hit an obstacle: stumble while paws are left, otherwise the run ends. (Zoomies knocks it away; the bubble takes the bump.) */
+  private bump(o?: Img): boolean {
+    if (this.state !== 'playing' || this.paused) return false;
+    if (this.power?.kind === 'zoomies') {
+      // (on a run into the screen, the run knocks it away itself)
+      if (o?.active && !this.horizon) this.knockAway(o);
+      this.bonus += 5;
+      return true;
+    }
+    if (this.time.now < this.safeUntil) return false;
+    if (this.shield) {
+      this.popShield();
+      this.safeUntil = this.time.now + STUMBLE_SAFE_MS;
+      if (o?.active) o.setData('safe', true);
+      return false;
+    }
     this.paws -= 1;
     this.updatePaws();
     if (this.paws <= 0) {
       this.endRun('Bonk!');
-      return;
+      return false;
     }
     this.safeUntil = this.time.now + STUMBLE_SAFE_MS;
     sfx.bonk();
@@ -3051,6 +3812,7 @@ export class GameScene extends Phaser.Scene {
         if (this.state === 'playing' && !this.distraction?.active) this.setSpeedFactor(1, 600);
       });
     }
+    return false;
   }
 
   /** A bobbing "swipe up" arrow next to the pet while something distracts it. */

@@ -126,6 +126,7 @@ export const BRAKE = {
   stopS: 0.3, // seconds from full speed to a stop
   goS: 0.45, // seconds back up to full speed after letting go
   standSpeed: 25, // below this (px/s) the pet stands still instead of running in place
+  maxHoldS: 2, // the longest one hold keeps the pet stopped; then it runs on until the finger lifts
 };
 
 /** A neighbor by the trail holding out a treat (levels with 'person' in gawk). */
