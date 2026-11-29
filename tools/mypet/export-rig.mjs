@@ -1,6 +1,6 @@
 // Writes tools/mypet/rig.json: every look the game can draw today (each
-// breed, coat and ear or tail option, and the cat in each palette), as the
-// stack of layers the game draws, with tints. The Python prototype reads it,
+// breed, coat and ear or tail option, and each cat body in each palette and
+// coat pattern), as the stack of layers the game draws, with tints. The Python prototype reads it,
 // so the layer rules stay in one place (src/art/breeds.ts and cats.ts).
 //
 //   node tools/mypet/export-rig.mjs
@@ -18,12 +18,12 @@ writeFileSync(stub, 'export default {};\n');
 const entry = join(tmp, 'entry.ts');
 writeFileSync(entry, `
 export { BREEDS, layersFor } from ${JSON.stringify(join(root, 'src/art/breeds.ts'))};
-export { catLayersFor } from ${JSON.stringify(join(root, 'src/art/cats.ts'))};
+export { CAT_BODIES, CAT_PATTERNS, catLayersFor } from ${JSON.stringify(join(root, 'src/art/cats.ts'))};
 export { PALETTES } from ${JSON.stringify(join(root, 'src/art/pets.ts'))};
 `);
 const out = join(tmp, 'rig.mjs');
 await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: out, alias: { phaser: stub }, logLevel: 'error' });
-const { BREEDS, layersFor, catLayersFor, PALETTES } = await import(pathToFileURL(out).href);
+const { BREEDS, layersFor, CAT_BODIES, CAT_PATTERNS, catLayersFor, PALETTES } = await import(pathToFileURL(out).href);
 rmSync(tmp, { recursive: true, force: true });
 
 const hex = (n) => (n === undefined ? undefined : `#${n.toString(16).padStart(6, '0')}`);
@@ -47,8 +47,23 @@ for (const b of BREEDS) {
     }
   }
 }
-for (const [p, pal] of Object.entries(PALETTES)) {
-  looks.push({ id: `cat/${p}`, species: 'cat', label: `Cat, ${pal.label.toLowerCase()}`, dir: 'public/art/pets/cat/', choice: { palette: p }, layers: stack(catLayersFor(p)) });
+// Cats: every body in every palette plain, and each pattern over the palettes it reads best on.
+// The default body keeps its old ids (cat/<palette>, cat/<palette>/<pattern>).
+for (const [bi, body] of CAT_BODIES.entries()) {
+  const base = bi === 0 ? 'cat' : `cat-${body.id}`;
+  const bodyLabel = bi === 0 ? 'Cat' : `Cat (${body.label.toLowerCase()})`;
+  const dir = `public/art/pets/${body.dir}/`;
+  for (const [p, pal] of Object.entries(PALETTES)) {
+    const choice = { palette: p, ...(bi ? { catBody: body.id } : {}) };
+    looks.push({ id: `${base}/${p}`, species: 'cat', label: `${bodyLabel}, ${pal.label.toLowerCase()}`, dir, fit: body.fit, choice, layers: stack(catLayersFor(choice)) });
+  }
+  for (const pat of CAT_PATTERNS) {
+    if (pat.id === 'none') continue;
+    for (const p of pat.palettes) {
+      const choice = { palette: p, catPattern: pat.id, ...(bi ? { catBody: body.id } : {}) };
+      looks.push({ id: `${base}/${p}/${pat.id}`, species: 'cat', label: `${bodyLabel}, ${PALETTES[p].label.toLowerCase()}, ${pat.label.toLowerCase()}`, dir, fit: body.fit, choice, layers: stack(catLayersFor(choice)) });
+    }
+  }
 }
 
 // Every pose painted per pet (src/art/petLook.ts POSES, plus run, jump, slide).

@@ -28,6 +28,7 @@ import rig
 CHECKS = {
     'fit': 0.72,        # overlap of the repainted pet with the rig outline (IoU), at least
     'holes': 0.08,      # share of the outline the model left empty, at most
+    'holes_back': 0.12, # the same for the views from behind (Corgi, Bully and Small smooth repaints, 28 Nov: 8-10% looked fine)
     'spill': 0.28,      # share of the repainted pet outside the outline, at most
     'scale': 0.50,      # how far the model resized the pet (|scale - 1|); the line-up undoes it, so only a wild resize fails
     'drift': 28.0,      # frame's average color distance from the reference frame (0-441), at most
@@ -198,7 +199,7 @@ def finish(all_cells: dict, detail_cells: dict, steady: float) -> dict:
         m = dict(v['m'], drift=round(drift, 1), drift_before=round(drift0, 1))
         fails = []
         if m['fit'] < CHECKS['fit']: fails.append('fit')
-        if m['holes'] > CHECKS['holes']: fails.append('holes')
+        if m['holes'] > CHECKS['holes_back' if key[0].startswith('back') else 'holes']: fails.append('holes')
         if m['spill'] > CHECKS['spill']: fails.append('spill')
         if m['scale'] > CHECKS['scale']: fails.append('scale')
         if m['drift'] > CHECKS['drift']: fails.append('drift')
