@@ -4,7 +4,7 @@ import { paintProps } from '../art/props';
 import { paintCritters } from '../art/critters';
 import { paintCritters2 } from '../art/critters2';
 import { denFiles, paintDen, paintProps2 } from '../art/props2';
-import { artScale, resized, resOf } from '../art/paint';
+import { artScale, outlined, resized, resOf } from '../art/paint';
 import { artBox, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
@@ -1579,7 +1579,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.placeObstacle(x, kind);
     }
-    if (Math.random() < SPAWN.treatChance) this.spawnTreats(x);
+    if (Math.random() < SPAWN.treatChance) this.spawnTreats(x, kind);
 
     // Gaps grow with speed so the game stays fair as it speeds up
     // (and on the Moon, where a jump takes longer to come down)
@@ -1688,8 +1688,11 @@ export class GameScene extends Phaser.Scene {
    * of a second catches all four (not only one exact moment). The arc is
    * far enough past the obstacle at `x` to land from jumping it and jump again.
    */
-  private spawnTreats(x: number): void {
-    this.treatsSpawned += 4;
+  private spawnTreats(x: number, kind: ObstacleKind): void {
+    if (this.level.gravity) {
+      this.spawnFloatTreats(x, kind);
+      return;
+    }
     const high = Math.random() < 0.5;
     const g = this.physics.world.gravity.y;
     const lift = this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1;
@@ -1707,16 +1710,39 @@ export class GameScene extends Phaser.Scene {
       } else {
         y = this.groundAt(tx) - 30;
       }
-      const t = this.art(this.add.image(tx, y, this.choice.species === 'cat' ? 'fish' : 'bone').setDepth(1));
-      this.treats.add(t);
-      const body = t.body as Body;
-      body.setAllowGravity(false);
-      body.setVelocityX(-this.speed);
-      this.roomyTreat(t);
+      this.addTreat(tx, y);
     }
     // (and the next obstacle waits until after that jump comes down)
     if (high) this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + mid - (speed * v) / g);
     if (high) this.hint('high-treats', this.say('Jump for the high treats!', 'Hold Space to jump higher for the high treats!'));
+  }
+
+  /**
+   * Treats on the Moon. A floaty jump carries the pet a long way, so the
+   * usual rows (on the ground just past the obstacle, or high up after it)
+   * fell where the pet was still in the air, or needed a second, perfectly
+   * timed jump. Here they go where the pet already is: in an arc along the
+   * jump over the obstacle (a little under the top, so a full jump and a
+   * short hop both get them), or along the ground under something to slide under.
+   */
+  private spawnFloatTreats(x: number, kind: ObstacleKind): void {
+    if (OBSTACLES[kind].slide) {
+      for (let i = 0; i < 4; i++) {
+        const tx = x + (i - 1.5) * 45;
+        this.addTreat(tx, this.groundAt(tx) - 30);
+      }
+      return;
+    }
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity * 1.2 * Math.sqrt(this.level.gravity ?? 1);
+    const peak = ((v * v) / (2 * g)) * 0.85;
+    const speed = Math.max(150, this.speed);
+    const gy = this.groundAt(x);
+    for (let i = 0; i < 4; i++) {
+      const tx = x + (i - 1.5) * 70;
+      const dt = (tx - x) / speed;
+      this.addTreat(tx, gy - (peak - (g * dt * dt) / 2) - this.petH * 0.45);
+    }
   }
 
   /**
@@ -2694,7 +2720,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private addTreat(x: number, y: number, golden = false): void {
-    const t = this.art(this.add.image(x, y, this.choice.species === 'cat' ? 'fish' : 'bone').setDepth(1.1), golden ? 1.5 : 1);
+    // (outlined, so a pale bone still shows on a pale sky, like Blossom Garden's)
+    const key = outlined(this, this.choice.species === 'cat' ? 'fish' : 'bone');
+    const t = this.art(this.add.image(x, y, key).setDepth(1.1), golden ? 1.5 : 1);
     if (golden) {
       t.setTint(0xffd24a).setData('golden', TUNNEL.goldenBonus);
       this.tweens.add({ targets: t, angle: { from: -10, to: 10 }, duration: 400, yoyo: true, repeat: -1 });
