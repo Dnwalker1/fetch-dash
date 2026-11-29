@@ -374,7 +374,7 @@ export class GameScene extends Phaser.Scene {
   // Dig spots and tunnels
   private nextDigAt = Infinity;
   private digSpot?: { img: Img; label: Phaser.GameObjects.Text; done: boolean };
-  private tunnel?: { endAt: number; strip: Phaser.GameObjects.TileSprite; golden: boolean };
+  private tunnel?: { endAt: number; strip: Phaser.GameObjects.TileSprite; golden: boolean; ceiling: number };
   private fgLayer?: Phaser.GameObjects.TileSprite;
   private dens: Phaser.GameObjects.Container[] = [];
   private skyIsDark = false;
@@ -1345,8 +1345,8 @@ export class GameScene extends Phaser.Scene {
       this.grounded = false;
     }
     // In a tunnel the pet bumps its head on the ceiling instead of jumping higher
-    if (this.tunnel && b.y < TUNNEL_CEILING) {
-      b.y = TUNNEL_CEILING;
+    if (this.tunnel && b.y < this.tunnel.ceiling) {
+      b.y = this.tunnel.ceiling;
       if (b.velocity.y < 0) b.velocity.y = 0;
     }
     this.prevBottom = b.bottom;
@@ -2596,9 +2596,10 @@ export class GameScene extends Phaser.Scene {
     cam.fadeOut(150, 40, 26, 14);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       if (this.state !== 'playing') return;
-      const key = paintTunnel(this);
+      const ceiling = this.tunnelCeiling();
+      const key = paintTunnel(this, ceiling);
       const strip = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, key).setOrigin(0, 0).setDepth(0.92).setTileScale(artScale(this, key));
-      this.tunnel = { endAt: this.distancePx + TUNNEL.lengthPx * k, strip, golden: false };
+      this.tunnel = { endAt: this.distancePx + TUNNEL.lengthPx * k, strip, golden: false, ceiling };
       // what was on the trail stays up there (and its treats don't count against the treat star)
       this.treats.children.each((c) => {
         if (!(c as Img).getData('golden')) this.treatsSpawned -= 1;
@@ -2615,6 +2616,46 @@ export class GameScene extends Phaser.Scene {
       this.toast('Digging in! Bones down here', '#fff8e8');
       this.hint('tunnel', 'Jump the stones, slide under the roots');
     });
+  }
+
+  /**
+   * How high the tunnel's ceiling sits for this pet (the y its head stops at).
+   * Every pet gets the same leeway to time a jump over a stone: the ceiling
+   * goes up until the jump keeps the pet's feet above the stone long enough
+   * to carry its whole length over it (TUNNEL.jumpWindow to spare at
+   * TUNNEL.windowSpeed). Bigger pets are taller and longer, so they get more
+   * headroom, and then TUNNEL.roomPerPx more on top so it feels roomy. Never lower than TUNNEL_CEILING.
+   */
+  private tunnelCeiling(): number {
+    // the stone's hit area: its height above the ground and its width
+    const box = artBox(this, 'rock');
+    const res = resOf(this, 'rock');
+    const imgH = (this.textures.get('rock').getSourceImage() as HTMLImageElement).height / res;
+    const hitBottom = GROUND_Y - OBSTACLES.rock.lift - imgH / 2 + (box.y + box.h) / res;
+    const stoneH = GROUND_Y - (hitBottom - (box.h * HITBOX.height) / res);
+    const stoneW = (box.w * HITBOX.width) / res;
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity;
+    const top = (v * v) / (2 * g); // a full jump with nothing overhead
+    // time the feet spend above the stone when the head stops the rise at `lift`
+    const air = (lift: number): number => {
+      const t1 = (v - Math.sqrt(v * v - 2 * g * stoneH)) / g;
+      const t2 = (v - Math.sqrt(v * v - 2 * g * lift)) / g;
+      return t2 - t1 + Math.sqrt((2 * (lift - stoneH)) / g);
+    };
+    const need = TUNNEL.jumpWindow + (stoneW + this.petW) / TUNNEL.windowSpeed;
+    let lo = stoneH + 1;
+    let hi = top;
+    if (air(hi) <= need) lo = hi;
+    for (let i = 0; i < 30 && hi - lo > 0.5; i++) {
+      const mid = (lo + hi) / 2;
+      if (air(mid) < need) lo = mid;
+      else hi = mid;
+    }
+    // plus extra room for a bigger pet (a large one gets about 50 px more)
+    const extra = TUNNEL.roomPerPx * Math.max(0, this.petH - PET.height * SIZE_SCALE.small);
+    const ceiling = Math.round(GROUND_Y - this.petH - Math.max(lo, hi) - extra);
+    return Phaser.Math.Clamp(ceiling, TUNNEL.highestCeiling, TUNNEL_CEILING);
   }
 
   /** Light text over a dark background (a night sky or a tunnel), dark text over a light one. */
@@ -2658,9 +2699,9 @@ export class GameScene extends Phaser.Scene {
     if (Math.random() < 0.5) {
       this.placeObstacle(x, 'rock');
     } else {
-      const key = paintRoots(this);
+      const key = paintRoots(this, t.ceiling);
       const h = (this.textures.get(key).getSourceImage() as HTMLCanvasElement).height / resOf(this, key);
-      this.addObstacle(x, TUNNEL_CEILING - 6 + h / 2, key);
+      this.addObstacle(x, t.ceiling - 6 + h / 2, key);
       this.hint('roots', this.say('Swipe down to slide under the roots!', 'Press \u2193 to slide under the roots!'));
     }
     // a line of bones, low or in a little arc
