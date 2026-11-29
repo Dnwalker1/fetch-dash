@@ -337,3 +337,42 @@ export function grain(c: Ctx, gw: number, gh: number, amt: number, mottle = 0, s
   }
   c.putImageData(img, 0, 0);
 }
+
+/**
+ * A copy of a picture with a thin dark outline around it, so a small pale
+ * thing (a bone) still stands out on a pale sky. Made once; returns its key,
+ * or the original key if the picture isn't there.
+ */
+export function outlined(scene: Phaser.Scene, key: string, color = '#4a2e12', widthPx = 1.6, alpha = 0.9): string {
+  const out = `${key}-lined`;
+  if (scene.textures.exists(out)) return out;
+  if (!scene.textures.exists(key)) return key;
+  const src = scene.textures.get(key).getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+  const res = resOf(scene, key);
+  const pad = Math.ceil(widthPx * res) + 1;
+  const w = src.width + pad * 2;
+  const h = src.height + pad * 2;
+  // the picture's shape, filled with the outline color
+  const shape = document.createElement('canvas');
+  shape.width = w;
+  shape.height = h;
+  const s = shape.getContext('2d')!;
+  s.drawImage(src, pad, pad);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = color;
+  s.fillRect(0, 0, w, h);
+  const tex = scene.textures.createCanvas(out, w, h);
+  if (!tex) return key;
+  (tex.customData as { res?: number }).res = res;
+  const c = tex.getContext();
+  c.globalAlpha = alpha;
+  const r = widthPx * res;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    c.drawImage(shape, Math.cos(a) * r, Math.sin(a) * r);
+  }
+  c.globalAlpha = 1;
+  c.drawImage(src, pad, pad);
+  tex.refresh();
+  return out;
+}

@@ -7,7 +7,7 @@ import { petFrameUrls, petLookFor, queuePetArt, type PetLook } from '../art/petL
 import { SIZE_SCALE, loadPet, savePet, type PetChoice } from '../art/pets';
 import { paintTreats } from '../art/props';
 import * as sfx from '../audio/sfx';
-import { BONUS, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE } from '../config';
+import { BONUS, DESIGN_WIDTH, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_X } from '../config';
 import { cap, displayName, loadHero } from '../hero/store';
 import { loadProgress, saveProgress, type Progress } from '../levels';
 import { cardsOpen, closeCards, openBonusEnd, type CardHost } from '../ui/cards';
@@ -97,7 +97,15 @@ interface Bounce {
   bounces: number;
 }
 
-const CX = GAME_WIDTH / 2;
+/**
+ * The yard is drawn 960 wide (DESIGN_WIDTH) and kept in the middle of the
+ * screen. On a wider screen the sky, lawn and hedges carry on past its sides
+ * (mirrored, so the joins don't show); these are the screen's left and right
+ * edges in yard x.
+ */
+const CX = DESIGN_WIDTH / 2;
+const VIEW_L = CX - GAME_WIDTH / 2;
+const VIEW_R = CX + GAME_WIDTH / 2;
 const RING = BONUS.ring;
 /** Where the balls wait for the next throw, and where the pet sits beside them. */
 const TEE = { x: RING.x, y: RING.y + 4 };
@@ -352,13 +360,73 @@ export class BonusScene extends Phaser.Scene {
     super({ key: 'bonus', physics: { arcade: { gravity: { x: 0, y: 0 } } } });
   }
 
+  /**
+   * A screen wider than the 960 px yard: the sky and fence are mirrored out
+   * to the sides, and each garden border carries on along its slant (two more
+   * copies of it, slid down the line), with the darker grass beyond it
+   * stretched out from the border picture's own edge, so its shading lines up.
+   */
+  private widenYard(): void {
+    const s = (key: string) => artScale(this, key);
+    for (const [key, y, depth] of [['toss-sky', 0, -30], ['toss-lawn', LAWN_TOP, -25]] as const) {
+      this.add.image(0, y, key).setOrigin(1, 0).setScale(s(key)).setFlipX(true).setDepth(depth);
+      this.add.image(DESIGN_WIDTH, y, key).setOrigin(0, 0).setScale(s(key)).setFlipX(true).setDepth(depth);
+    }
+    const hs = s('toss-hedge');
+    const r = 1 / hs; // picture px per game px
+    // The border's grass-side edge (game px in its picture): from (215, 12) at the fence to (0, 240)
+    const EDGE = { top: 14, atSide: 240, slope: 228 / 215 };
+    /** Screen y of that edge, carried on past the yard's side; d = px out past the side. */
+    const edgeAt = (d: number) => LAWN_TOP + EDGE.atSide + d * EDGE.slope;
+    const side = -VIEW_L + 2;
+    for (const right of [false, true]) {
+      const x0 = right ? DESIGN_WIDTH - 1 : VIEW_L - 1; // the strip's left edge on screen
+      const mx = (d: number) => (right ? DESIGN_WIDTH + d : -d); // d px out past the side
+      // the grass, only above the border's line
+      const g = this.make.graphics({}, false).fillStyle(0xffffff);
+      g.fillPoints([
+        { x: mx(-1), y: LAWN_TOP + 10 },
+        { x: mx(side + 1), y: LAWN_TOP + 10 },
+        { x: mx(side + 1), y: edgeAt(side + 1) },
+        { x: mx(-1), y: edgeAt(-1) },
+      ], true);
+      const mask = g.createGeometryMask();
+      const grass = (from: number, to: number, y: number, h: number) => {
+        const cut = { x: 0, y: from * r, w: 10 * r, h: (to - from) * r };
+        const sx = (side + 1) / cut.w;
+        const sy = h / cut.h;
+        this.add
+          .image(x0 - cut.x * sx, y - cut.y * sy, 'toss-hedge')
+          .setOrigin(0, 0)
+          .setCrop(cut.x, cut.y, cut.w, cut.h)
+          .setScale(sx, sy)
+          .setDepth(-20.4)
+          .setMask(mask);
+      };
+      // as it is down the picture's edge, then its last stretch drawn out to the bottom
+      // (a thin column, stopping short of the border's leaves)
+      const end = EDGE.atSide - 14;
+      grass(EDGE.top, end, LAWN_TOP + EDGE.top, end - EDGE.top);
+      grass(end - 40, end, LAWN_TOP + end, GAME_HEIGHT - LAWN_TOP - end);
+      // the border runs 245 px across for 305 px down, from the fence to the screen's side
+      for (const k of [0.5, 1]) {
+        this.add
+          .image((right ? DESIGN_WIDTH : 0) + 245 * k * (right ? 1 : -1), LAWN_TOP + 305 * k, 'toss-hedge')
+          .setOrigin(right ? 1 : 0, 0)
+          .setScale(hs)
+          .setFlipX(right)
+          .setDepth(-20.5 - k / 10);
+      }
+    }
+  }
+
   preload(): void {
     queuePetArt(this, loadPet());
     queueArt(this, ['ball', ...BONUS_TEXTURES]);
   }
 
   create(data?: { after?: number }): void {
-    this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
+    this.cameras.main.setZoom(RENDER_SCALE).centerOn(CX, GAME_HEIGHT / 2);
     this.after = data?.after;
     this.progress = loadProgress();
     this.choice = loadPet();
@@ -393,7 +461,8 @@ export class BonusScene extends Phaser.Scene {
     this.add.image(0, 0, 'toss-sky').setOrigin(0, 0).setScale(artScale(this, 'toss-sky')).setDepth(-30);
     this.add.image(0, LAWN_TOP, 'toss-lawn').setOrigin(0, 0).setScale(artScale(this, 'toss-lawn')).setDepth(-25);
     this.add.image(0, LAWN_TOP, 'toss-hedge').setOrigin(0, 0).setScale(artScale(this, 'toss-hedge')).setDepth(-20);
-    this.add.image(GAME_WIDTH, LAWN_TOP, 'toss-hedge').setOrigin(1, 0).setScale(artScale(this, 'toss-hedge')).setFlipX(true).setDepth(-20);
+    this.add.image(DESIGN_WIDTH, LAWN_TOP, 'toss-hedge').setOrigin(1, 0).setScale(artScale(this, 'toss-hedge')).setFlipX(true).setDepth(-20);
+    if (VIEW_L < 0) this.widenYard();
     const rs = artScale(this, 'toss-ring');
     this.ring = this.add.image(RING.x, RING.y, 'toss-ring').setScale(rs).setDepth(-5).setAlpha(0.8);
     this.ringPulse = this.tweens.add({ targets: this.ring, alpha: 1, scale: rs * 1.06, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -1222,8 +1291,8 @@ export class BonusScene extends Phaser.Scene {
     const big = { ...FONT, fontStyle: 'bold', color: '#1d2b1f' };
     const glow = 'rgba(255,255,255,0.65)';
     this.timerText = this.add.text(CX, 8, '1:00', { ...big, fontSize: '32px' }).setOrigin(0.5, 0).setDepth(HUD).setShadow(0, 2, glow, 0);
-    this.treatText = this.add.text(64, 14, '', { ...big, fontSize: '24px' }).setDepth(HUD).setShadow(0, 2, glow, 0);
-    this.ballText = this.add.text(GAME_WIDTH - 64, 14, '', { ...big, fontSize: '24px' }).setOrigin(1, 0).setDepth(HUD).setShadow(0, 2, glow, 0);
+    this.treatText = this.add.text(VIEW_L + SAFE_X + 64, 14, '', { ...big, fontSize: '24px' }).setDepth(HUD).setShadow(0, 2, glow, 0);
+    this.ballText = this.add.text(VIEW_R - SAFE_X - 64, 14, '', { ...big, fontSize: '24px' }).setOrigin(1, 0).setDepth(HUD).setShadow(0, 2, glow, 0);
     // Hints: light letters with a heavy dark outline, so they read on the grass
     const hintStyle = { ...FONT, fontStyle: 'bold', color: '#fff8e8', stroke: INK, strokeThickness: 7, align: 'center' };
     this.hintText = this.add
@@ -1257,8 +1326,8 @@ export class BonusScene extends Phaser.Scene {
       });
       return b;
     };
-    button(30, '⏸️', () => this.togglePause());
-    button(GAME_WIDTH - 30, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', (b) => {
+    button(VIEW_L + SAFE_X + 30, '⏸️', () => this.togglePause());
+    button(VIEW_R - SAFE_X - 30, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', (b) => {
       sfx.setMuted(!sfx.isMuted());
       b.setText(sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}');
     });

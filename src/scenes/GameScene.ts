@@ -4,7 +4,7 @@ import { paintProps } from '../art/props';
 import { paintCritters } from '../art/critters';
 import { paintCritters2 } from '../art/critters2';
 import { denFiles, paintDen, paintProps2 } from '../art/props2';
-import { artScale, resized, resOf } from '../art/paint';
+import { artScale, outlined, resized, resOf } from '../art/paint';
 import { artBox, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
@@ -18,7 +18,7 @@ import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/power
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SCORE, SPAWN, SPECIES, SWIM } from '../config';
+import { BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
@@ -111,6 +111,19 @@ const TUTORIAL_OBSTACLES: ObstacleKind[] = ['fence', 'branch'];
 const TUTORIAL_STOP_PX = 95;
 
 const SWIPE_PX = 30; // screen pixels
+
+/**
+ * Makes a small emoji button easy to hit: a 46 x 46 px touch area around its
+ * middle (the buttons sit 48 px apart, so neighbors don't overlap).
+ */
+function bigTapArea(t: Phaser.GameObjects.Text): void {
+  const S = 46;
+  t.setInteractive({
+    hitArea: new Phaser.Geom.Rectangle(t.width / 2 - S / 2, t.height / 2 - S / 2, S, S),
+    hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+    useHandCursor: true,
+  });
+}
 /** Obstacle hit areas as a share of the picture (see addObstacle). */
 const HITBOX = { width: 0.72, height: 0.8 };
 /** Dens sit on the hillside just behind the trail, a little smaller (farther away). */
@@ -401,7 +414,7 @@ export class GameScene extends Phaser.Scene {
   // Dig spots and tunnels
   private nextDigAt = Infinity;
   private digSpot?: { img: Img; label: Phaser.GameObjects.Text; done: boolean };
-  private tunnel?: { endAt: number; strip: Phaser.GameObjects.TileSprite; golden: boolean };
+  private tunnel?: { endAt: number; strip: Phaser.GameObjects.TileSprite; golden: boolean; ceiling: number };
   private fgLayer?: Phaser.GameObjects.TileSprite;
   private dens: Phaser.GameObjects.Container[] = [];
   private skyIsDark = false;
@@ -679,12 +692,12 @@ export class GameScene extends Phaser.Scene {
     this.darkSky = dark;
     this.skyIsDark = dark;
     this.scoreText = this.add
-      .text(20, 16, '', { ...font, fontSize: '24px', fontStyle: 'bold', color: dark ? '#fff8e8' : '#1d2b1f' })
+      .text(SAFE_X + 20, 16, '', { ...font, fontSize: '24px', fontStyle: 'bold', color: dark ? '#fff8e8' : '#1d2b1f' })
       .setDepth(10)
       .setShadow(0, 2, dark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)', 0);
-    this.add.rectangle(GAME_WIDTH - 220, 30, 200, 14, 0xffffff, 0.7).setOrigin(0, 0.5).setDepth(10);
-    this.progressFill = this.add.rectangle(GAME_WIDTH - 220, 30, 0, 14, 0x3f7d3a).setOrigin(0, 0.5).setDepth(10);
-    this.add.circle(GAME_WIDTH - 14, 30, 10, 0xd8e65a).setStrokeStyle(2, 0x7a8a1a).setDepth(10);
+    this.add.rectangle(GAME_WIDTH - SAFE_X - 220, 30, 200, 14, 0xffffff, 0.7).setOrigin(0, 0.5).setDepth(10);
+    this.progressFill = this.add.rectangle(GAME_WIDTH - SAFE_X - 220, 30, 0, 14, 0x3f7d3a).setOrigin(0, 0.5).setDepth(10);
+    this.add.circle(GAME_WIDTH - SAFE_X - 14, 30, 10, 0xd8e65a).setStrokeStyle(2, 0x7a8a1a).setDepth(10);
     this.centerText = this.add
       .text(GAME_WIDTH / 2, 190, '', { ...font, fontSize: '30px', fontStyle: 'bold', align: 'center', color: dark ? '#fff8e8' : '#1d2b1f' })
       .setOrigin(0.5)
@@ -1057,6 +1070,12 @@ export class GameScene extends Phaser.Scene {
 
   private onSwipeUp(): void {
     if (this.state !== 'playing' || this.paused) return;
+    // With nothing to call back, a swipe up is a jump: many players swipe up
+    // to jump, and before it did nothing at all
+    if (!this.distraction && this.tut?.want !== 'up') {
+      this.onTap();
+      return;
+    }
     if (!this.tutorialMove('up')) return;
     if (this.distraction) this.callBack();
   }
@@ -1082,7 +1101,7 @@ export class GameScene extends Phaser.Scene {
     this.centerText.setText(`Level ${this.level.id}  ·  ${this.level.name}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
     this.showBoosts();
     if (this.mapBtn) return;
-    const btn = this.add.container(GAME_WIDTH - 70, 70).setDepth(20);
+    const btn = this.add.container(GAME_WIDTH - SAFE_X - 70, 70).setDepth(20);
     const bg = this.add
       .rectangle(0, 0, 110, 36, 0xfbf6ea, 0.95)
       .setStrokeStyle(2, 0xc79a3e)
@@ -1455,8 +1474,8 @@ export class GameScene extends Phaser.Scene {
       this.grounded = false;
     }
     // In a tunnel the pet bumps its head on the ceiling instead of jumping higher
-    if (this.tunnel && b.y < TUNNEL_CEILING) {
-      b.y = TUNNEL_CEILING;
+    if (this.tunnel && b.y < this.tunnel.ceiling) {
+      b.y = this.tunnel.ceiling;
       if (b.velocity.y < 0) b.velocity.y = 0;
     }
     this.prevBottom = b.bottom;
@@ -1680,7 +1699,7 @@ export class GameScene extends Phaser.Scene {
       this.placeObstacle(x, kind);
     }
     if (this.powerDue()) this.spawnPowerBone(x + 240, this.groundAt(x + 240) - 36);
-    else if (Math.random() < SPAWN.treatChance || this.lettersDue.length) this.spawnTreats(x);
+    else if (Math.random() < SPAWN.treatChance || this.lettersDue.length) this.spawnTreats(x, kind);
 
     // Gaps grow with speed so the game stays fair as it speeds up
     // (and on the Moon, where a jump takes longer to come down)
@@ -1790,8 +1809,11 @@ export class GameScene extends Phaser.Scene {
    * of a second catches all four (not only one exact moment). The arc is
    * far enough past the obstacle at `x` to land from jumping it and jump again.
    */
-  private spawnTreats(x: number): void {
-    this.treatsSpawned += 4;
+  private spawnTreats(x: number, kind: ObstacleKind): void {
+    if (this.level.gravity) {
+      this.spawnFloatTreats(x, kind);
+      return;
+    }
     const high = Math.random() < 0.5;
     const g = this.physics.world.gravity.y;
     const lift = this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1;
@@ -1810,19 +1832,45 @@ export class GameScene extends Phaser.Scene {
       } else {
         y = this.groundAt(tx) - 30;
       }
-      const t = this.art(this.add.image(tx, y, this.choice.species === 'cat' ? 'fish' : 'bone').setDepth(1));
-      this.treats.add(t);
-      const body = t.body as Body;
-      body.setAllowGravity(false);
-      body.setVelocityX(-this.speed);
-      this.roomyTreat(t);
-      made.push(t);
+      made.push(this.addTreat(tx, y));
     }
     // a letter that's due rides along: at the top of the arc, or at the end of the line
     this.letterInto(made[high ? 2 : 3]);
     // (and the next obstacle waits until after that jump comes down)
     if (high) this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + mid - (speed * v) / g);
     if (high) this.hint('high-treats', this.say('Jump for the high treats!', 'Hold Space to jump higher for the high treats!'));
+  }
+
+  /**
+   * Treats on the Moon. A floaty jump carries the pet a long way, so the
+   * usual rows (on the ground just past the obstacle, or high up after it)
+   * fell where the pet was still in the air, or needed a second, perfectly
+   * timed jump. Here they go where the pet already is: in an arc along the
+   * jump over the obstacle (a little under the top, so a full jump and a
+   * short hop both get them), or along the ground under something to slide under.
+   */
+  private spawnFloatTreats(x: number, kind: ObstacleKind): void {
+    const made: Img[] = [];
+    if (OBSTACLES[kind].slide) {
+      for (let i = 0; i < 4; i++) {
+        const tx = x + (i - 1.5) * 45;
+        made.push(this.addTreat(tx, this.groundAt(tx) - 30));
+      }
+      this.letterInto(made[3]);
+      return;
+    }
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity * 1.2 * Math.sqrt(this.level.gravity ?? 1);
+    const peak = ((v * v) / (2 * g)) * 0.85;
+    const speed = Math.max(150, this.speed);
+    const gy = this.groundAt(x);
+    for (let i = 0; i < 4; i++) {
+      const tx = x + (i - 1.5) * 70;
+      const dt = (tx - x) / speed;
+      made.push(this.addTreat(tx, gy - (peak - (g * dt * dt) / 2) - this.petH * 0.45));
+    }
+    // a letter that's due rides along, near the top of the arc
+    this.letterInto(made[2]);
   }
 
   /**
@@ -1931,7 +1979,9 @@ export class GameScene extends Phaser.Scene {
 
   private scheduleDistraction(delayMs: number): void {
     this.scheduleTimer?.remove();
-    this.scheduleTimer = this.time.delayedCall(delayMs, () => {
+    // (the first levels space them out more: see EASY_START; quick retries stay quick)
+    const ease = delayMs > DISTRACTION.retryMs ? (EASY_START.distractionGap[this.level.id - 1] ?? 1) : 1;
+    this.scheduleTimer = this.time.delayedCall(delayMs * ease, () => {
       if (this.state !== 'playing') return;
       // (a chase needs the trail clear for longer: the pet runs back toward what's coming)
       const chase = Math.random() < DISTRACTION.chaseChance;
@@ -2738,11 +2788,12 @@ export class GameScene extends Phaser.Scene {
     cam.fadeOut(150, 40, 26, 14);
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       if (this.state !== 'playing') return;
-      const key = paintTunnel(this);
+      const ceiling = this.tunnelCeiling();
+      const key = paintTunnel(this, ceiling);
       const strip = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, key).setOrigin(0, 0).setDepth(0.92).setTileScale(artScale(this, key));
       // (Burrow Run's tunnel goes all the way to the ball)
       const burrow = this.level.dig?.burrow;
-      this.tunnel = { endAt: burrow ? Infinity : this.distancePx + TUNNEL.lengthPx * k, strip, golden: false };
+      this.tunnel = { endAt: burrow ? Infinity : this.distancePx + TUNNEL.lengthPx * k, strip, golden: false, ceiling };
       // what was on the trail stays up there (and its treats don't count against the treat star)
       this.leaveTreatsBehind();
       for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
@@ -2759,6 +2810,46 @@ export class GameScene extends Phaser.Scene {
       this.digSpot?.img.destroy();
       this.digSpot = undefined;
     });
+  }
+
+  /**
+   * How high the tunnel's ceiling sits for this pet (the y its head stops at).
+   * Every pet gets the same leeway to time a jump over a stone: the ceiling
+   * goes up until the jump keeps the pet's feet above the stone long enough
+   * to carry its whole length over it (TUNNEL.jumpWindow to spare at
+   * TUNNEL.windowSpeed). Bigger pets are taller and longer, so they get more
+   * headroom, and then TUNNEL.roomPerPx more on top so it feels roomy. Never lower than TUNNEL_CEILING.
+   */
+  private tunnelCeiling(): number {
+    // the stone's hit area: its height above the ground and its width
+    const box = artBox(this, 'rock');
+    const res = resOf(this, 'rock');
+    const imgH = (this.textures.get('rock').getSourceImage() as HTMLImageElement).height / res;
+    const hitBottom = GROUND_Y - OBSTACLES.rock.lift - imgH / 2 + (box.y + box.h) / res;
+    const stoneH = GROUND_Y - (hitBottom - (box.h * HITBOX.height) / res);
+    const stoneW = (box.w * HITBOX.width) / res;
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity;
+    const top = (v * v) / (2 * g); // a full jump with nothing overhead
+    // time the feet spend above the stone when the head stops the rise at `lift`
+    const air = (lift: number): number => {
+      const t1 = (v - Math.sqrt(v * v - 2 * g * stoneH)) / g;
+      const t2 = (v - Math.sqrt(v * v - 2 * g * lift)) / g;
+      return t2 - t1 + Math.sqrt((2 * (lift - stoneH)) / g);
+    };
+    const need = TUNNEL.jumpWindow + (stoneW + this.petW) / TUNNEL.windowSpeed;
+    let lo = stoneH + 1;
+    let hi = top;
+    if (air(hi) <= need) lo = hi;
+    for (let i = 0; i < 30 && hi - lo > 0.5; i++) {
+      const mid = (lo + hi) / 2;
+      if (air(mid) < need) lo = mid;
+      else hi = mid;
+    }
+    // plus extra room for a bigger pet (a large one gets about 50 px more)
+    const extra = TUNNEL.roomPerPx * Math.max(0, this.petH - PET.height * SIZE_SCALE.small);
+    const ceiling = Math.round(GROUND_Y - this.petH - Math.max(lo, hi) - extra);
+    return Phaser.Math.Clamp(ceiling, TUNNEL.highestCeiling, TUNNEL_CEILING);
   }
 
   /** Light text over a dark background (a night sky or a tunnel), dark text over a light one. */
@@ -2827,9 +2918,9 @@ export class GameScene extends Phaser.Scene {
     } else if (Math.random() < 0.5) {
       this.placeObstacle(x, 'rock');
     } else {
-      const key = paintRoots(this);
+      const key = paintRoots(this, t.ceiling);
       const h = (this.textures.get(key).getSourceImage() as HTMLCanvasElement).height / resOf(this, key);
-      this.addObstacle(x, TUNNEL_CEILING - 6 + h / 2, key);
+      this.addObstacle(x, t.ceiling - 6 + h / 2, key);
       this.hint('roots', this.say('Swipe down to slide under the roots!', 'Press \u2193 to slide under the roots!'));
     }
     if (this.powerDue()) {
@@ -2851,7 +2942,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private addTreat(x: number, y: number, golden = false): Img {
-    const t = this.art(this.add.image(x, y, this.choice.species === 'cat' ? 'fish' : 'bone').setDepth(1.1), golden ? 1.5 : 1);
+    // (outlined, so a pale bone still shows on a pale sky, like Blossom Garden's)
+    const key = outlined(this, this.choice.species === 'cat' ? 'fish' : 'bone');
+    const t = this.art(this.add.image(x, y, key).setDepth(1.1), golden ? 1.5 : 1);
     if (golden) {
       t.setTint(0xffd24a).setData('golden', TUNNEL.goldenBonus);
       this.tweens.add({ targets: t, angle: { from: -10, to: 10 }, duration: 400, yoyo: true, repeat: -1 });
@@ -3090,7 +3183,7 @@ export class GameScene extends Phaser.Scene {
   /** A badge in the corner while a bonus is on: its picture, its name and (if it runs out) a bar. */
   private makeBadge(kind: PowerKind, y: number): Phaser.GameObjects.Container {
     const def = POWERS[kind];
-    const c = this.add.container(22, y).setDepth(20);
+    const c = this.add.container(SAFE_X + 22, y).setDepth(20);
     const bg = this.add.rectangle(0, 0, 150, 32, 0x16202a, 0.55).setOrigin(0, 0.5);
     const icon = this.art(this.add.image(16, 0, `pw-${kind}`), 0.8);
     const name = this.add.text(36, def.ms ? -7 : 0, def.name, { fontFamily: 'Arial, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#fff8e8', resolution: RENDER_SCALE }).setOrigin(0, 0.5);
@@ -3210,7 +3303,7 @@ export class GameScene extends Phaser.Scene {
   private addLetterHud(): void {
     this.letterIcons = [...LETTERS].map((ch, i) =>
       this.add
-        .text(232 + i * 25, 70, ch, { fontFamily: 'Arial, sans-serif', fontSize: '16px', fontStyle: 'bold', padding: { x: 5, y: 2 }, resolution: RENDER_SCALE })
+        .text(SAFE_X + 232 + i * 25, 70, ch, { fontFamily: 'Arial, sans-serif', fontSize: '16px', fontStyle: 'bold', padding: { x: 5, y: 2 }, resolution: RENDER_SCALE })
         .setOrigin(0.5)
         .setDepth(20),
     );
@@ -3424,9 +3517,14 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** The tunnel's ceiling line for this pet (bigger pets get a higher one). */
+  private ceiling(): number {
+    return this.tunnel?.ceiling ?? TUNNEL_CEILING;
+  }
+
   /** A pebble hanging from the ceiling with its shadow on the floor; it drops as the pet comes. */
   private spawnPebble(x: number): void {
-    const o = this.addObstacle(x, TUNNEL_CEILING + 18, 'rock');
+    const o = this.addObstacle(x, this.ceiling() + 18, 'rock');
     o.setData('pebble', true);
     this.tweens.add({ targets: o, angle: { from: -5, to: 5 }, duration: 120, yoyo: true, repeat: -1 });
     const w = artBox(this, 'rock').w / resOf(this, 'rock');
@@ -3491,7 +3589,7 @@ export class GameScene extends Phaser.Scene {
   /** Glow-worms on the cave ceiling, over the dark (they light themselves). */
   private glowworms(x: number): void {
     for (let i = 0; i < 4; i++) {
-      const g = this.art(this.add.image(x + Phaser.Math.Between(0, 380), TUNNEL_CEILING + Phaser.Math.Between(4, 40), 'glowworm').setDepth(3.6), Phaser.Math.FloatBetween(0.6, 1.1));
+      const g = this.art(this.add.image(x + Phaser.Math.Between(0, 380), this.ceiling() + Phaser.Math.Between(4, 40), 'glowworm').setDepth(3.6), Phaser.Math.FloatBetween(0.6, 1.1));
       this.addDecor(g);
       this.tweens.add({ targets: g, alpha: { from: 0.45, to: 1 }, duration: Phaser.Math.Between(500, 900), yoyo: true, repeat: -1 });
     }
@@ -3502,7 +3600,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < 2; i++) {
       const key = `crystal-${Phaser.Math.Between(0, 2)}`;
       const top = i === 0;
-      const c = this.art(this.add.image(x + Phaser.Math.Between(-60, 260), top ? TUNNEL_CEILING - 4 : GROUND_Y - Phaser.Math.Between(50, 80), key).setOrigin(0.5, 1).setDepth(0.95), Phaser.Math.FloatBetween(0.7, 1.05));
+      const c = this.art(this.add.image(x + Phaser.Math.Between(-60, 260), top ? this.ceiling() - 4 : GROUND_Y - Phaser.Math.Between(50, 80), key).setOrigin(0.5, 1).setDepth(0.95), Phaser.Math.FloatBetween(0.7, 1.05));
       if (top) c.setFlipY(true).setOrigin(0.5, 0);
       this.addDecor(c);
     }
@@ -3757,15 +3855,15 @@ export class GameScene extends Phaser.Scene {
   private addPauseAndPaws(): void {
     this.pawIcons = [];
     for (let i = 0; i < PAWS; i++) {
-      this.pawIcons.push(this.add.text(132 + i * 30, 70, '\u{1F43E}', { fontSize: '22px', resolution: RENDER_SCALE }).setOrigin(0.5).setDepth(20));
+      this.pawIcons.push(this.add.text(SAFE_X + 132 + i * 30, 70, '\u{1F43E}', { fontSize: '22px', resolution: RENDER_SCALE }).setOrigin(0.5).setDepth(20));
     }
     this.updatePaws();
     const btn = this.add
-      .text(84, 70, '\u23F8\uFE0F', { fontSize: '24px', resolution: RENDER_SCALE })
+      .text(SAFE_X + 84, 70, '\u23F8\uFE0F', { fontSize: '24px', resolution: RENDER_SCALE })
       .setOrigin(0.5)
       .setDepth(20)
-      .setInteractive({ useHandCursor: true })
       .setVisible(false);
+    bigTapArea(btn);
     btn.on('pointerdown', () => {
       this.uiTap = true;
       this.togglePause();
@@ -3808,10 +3906,10 @@ export class GameScene extends Phaser.Scene {
   /** Small speaker button in the top-left corner, under the score. */
   private addMuteButton(): void {
     const btn = this.add
-      .text(36, 70, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', { fontSize: '26px', resolution: RENDER_SCALE })
+      .text(SAFE_X + 36, 70, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', { fontSize: '26px', resolution: RENDER_SCALE })
       .setOrigin(0.5)
-      .setDepth(20)
-      .setInteractive({ useHandCursor: true });
+      .setDepth(20);
+    bigTapArea(btn);
     btn.on('pointerdown', () => {
       this.uiTap = true;
       sfx.unlock();
@@ -3971,8 +4069,8 @@ export class GameScene extends Phaser.Scene {
     if (t.skyImage && this.textures.exists(`sky-${this.level.art}`)) {
       // A painted sky already has its sun and clouds
       const sky = this.add.image(0, 0, `sky-${this.level.art}`).setOrigin(0, 0);
-      if (t.skyFit) sky.setPosition(t.skyFit.x, t.skyFit.y).setScale(t.skyFit.scale * (1280 / sky.width));
-      else sky.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+      const at = skyPlacement(sky.width, sky.height, t.skyFit, GROUND_Y);
+      sky.setPosition(at.x, at.y).setScale(at.scaleX, at.scaleY);
     } else {
       this.drawSky();
     }

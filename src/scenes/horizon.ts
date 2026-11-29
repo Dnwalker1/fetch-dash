@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { artBox } from '../art/artFiles';
 import { artScale, resOf } from '../art/paint';
 import * as sfx from '../audio/sfx';
-import { GAME_HEIGHT, GAME_WIDTH, HORIZON } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH, HORIZON, skyPlacement } from '../config';
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 
@@ -282,7 +282,9 @@ export class HorizonRun {
     };
     const skyKey = `sky-${this.host.level.art}`;
     if (sc.textures.exists(skyKey)) {
-      add(sc.add.image(0, 0, skyKey).setOrigin(0, 0).setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(DEPTH_BACK));
+      const sky = add(sc.add.image(0, 0, skyKey).setOrigin(0, 0).setDepth(DEPTH_BACK));
+      const at = skyPlacement(sky.width, sky.height, undefined, HORIZON.horizonY);
+      sky.setPosition(at.x, at.y).setScale(at.scaleX, at.scaleY);
     } else {
       const g = add(sc.add.graphics().setDepth(DEPTH_BACK));
       g.fillGradientStyle(t.skyTop, t.skyTop, t.skyBottom, t.skyBottom, 1);
