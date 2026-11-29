@@ -2624,7 +2624,7 @@ export class GameScene extends Phaser.Scene {
    * goes up until the jump keeps the pet's feet above the stone long enough
    * to carry its whole length over it (TUNNEL.jumpWindow to spare at
    * TUNNEL.windowSpeed). Bigger pets are taller and longer, so they get more
-   * headroom. Never lower than TUNNEL_CEILING.
+   * headroom, and then TUNNEL.roomPerPx more on top so it feels roomy. Never lower than TUNNEL_CEILING.
    */
   private tunnelCeiling(): number {
     // the stone's hit area: its height above the ground and its width
@@ -2652,7 +2652,9 @@ export class GameScene extends Phaser.Scene {
       if (air(mid) < need) lo = mid;
       else hi = mid;
     }
-    const ceiling = Math.round(GROUND_Y - this.petH - Math.max(lo, hi));
+    // plus extra room for a bigger pet (a large one gets about 50 px more)
+    const extra = TUNNEL.roomPerPx * Math.max(0, this.petH - PET.height * SIZE_SCALE.small);
+    const ceiling = Math.round(GROUND_Y - this.petH - Math.max(lo, hi) - extra);
     return Phaser.Math.Clamp(ceiling, TUNNEL.highestCeiling, TUNNEL_CEILING);
   }
 

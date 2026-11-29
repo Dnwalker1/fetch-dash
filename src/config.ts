@@ -119,7 +119,10 @@ export const TUNNEL = {
   // more time in the air), so it gets a roomier tunnel than a small one.
   jumpWindow: 0.22, // s: how early or late a jump can start and still clear a stone
   windowSpeed: 450, // px/s the leeway is worked out at (about the speed when the tunnels come)
-  highestCeiling: 220, // never higher than this (the score and buttons sit above)
+  // ...and then extra headroom on top of that for bigger pets, so a big dog's
+  // tunnel looks and feels roomy, not just fair (Don, after playing it)
+  roomPerPx: 2.2, // px of extra ceiling per px a pet stands taller than a small one
+  highestCeiling: 200, // never higher than this (the score and buttons sit above)
 };
 
 export const SCORE = {
