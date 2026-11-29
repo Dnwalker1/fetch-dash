@@ -381,6 +381,9 @@ export class GameScene extends Phaser.Scene {
   // Hold to stop: a finger held down (or the left arrow) puts the brakes on
   private braking = false;
   private brakeFactor = 1;
+  /** when this hold started (scene time), and whether it ran out (no stopping again until the finger lifts) */
+  private brakeAt = 0;
+  private brakeSpent = false;
   private holdTimer?: Phaser.Time.TimerEvent;
   private greet?: Greet;
   private standing = false;
@@ -564,6 +567,7 @@ export class GameScene extends Phaser.Scene {
     this.safeUntil = 0;
     this.paused = false;
     this.braking = false;
+    this.brakeSpent = false;
     this.brakeFactor = 1;
     this.holdTimer = undefined;
     this.greet = undefined;
@@ -1059,10 +1063,12 @@ export class GameScene extends Phaser.Scene {
 
   /** Hold to stop: the pet skids to a stop while the finger (or left arrow) is held, and runs on when it lifts. */
   private setBrake(on: boolean): void {
-    if (on && (this.state !== 'playing' || this.paused || this.horizon)) return;
+    if (!on) this.brakeSpent = false;
+    if (on && (this.state !== 'playing' || this.paused || this.horizon || this.brakeSpent)) return;
     if (on === this.braking) return;
     this.braking = on;
     if (on) {
+      this.brakeAt = this.time.now;
       this.stopSlide();
       if (this.grounded && !this.chasing) this.dust(4);
     }
@@ -1329,6 +1335,12 @@ export class GameScene extends Phaser.Scene {
     const dt = deltaMs / 1000;
     if (!this.horizon) this.steerJump(dt);
 
+    // A hold only stops the pet for so long: then it runs on, even with the finger still down
+    if (this.braking && this.time.now - this.brakeAt > BRAKE.maxHoldS * 1000) {
+      this.braking = false;
+      this.brakeSpent = true;
+      this.toast('Off we go!', this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
     // The brakes: down to a stop quickly, back up to speed a little slower
     const wantStop = this.braking && !this.chasing;
     // Stopped a little short of a neighbor with a treat: walk up to them

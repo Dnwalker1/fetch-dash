@@ -81,3 +81,12 @@ one for all tunnels), the mole itself (today it's the gopher), and the
 back-view pets for the runs into the screen.
 
 Each one adds a few KB to the download; the whole list is well under 0.5 MB.
+
+## Hold-to-stop limit
+
+Don asked (29 November) to limit how long a player can stop by holding a
+finger down or the left arrow. One hold now stops the pet for at most 2
+seconds (BRAKE.maxHoldS in src/config.ts). Then "Off we go!" shows and the pet
+runs on, and it can't stop again until the finger lifts. Neighbors and sniff
+spots only need a moment's stop, so they still work. The pause button is not
+affected.
