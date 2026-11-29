@@ -41,6 +41,10 @@ export interface PetChoice {
   markings?: string[];
   /** a layered breed dog (see breeds.ts); when set, it's drawn instead of look */
   dog?: DogChoice;
+  /** the painted cat's coat pattern (see CAT_PATTERNS in cats.ts); none = plain */
+  catPattern?: string;
+  /** the painted cat's body (see CAT_BODIES in cats.ts); none = the default shorthair */
+  catBody?: string;
   /** save format version */
   v?: 1;
 }
@@ -416,6 +420,10 @@ export function loadPet(): PetChoice {
         delete c.look;
       }
       if (Array.isArray(raw.markings)) c.markings = raw.markings.filter((m: unknown) => typeof m === 'string');
+      // cat pattern and body ids: cats.ts falls back to plain / the default body for any id it doesn't know
+      const id = (v: unknown) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v);
+      if (id(raw.catPattern)) c.catPattern = raw.catPattern;
+      if (id(raw.catBody)) c.catBody = raw.catBody;
       return c;
     }
   } catch {
