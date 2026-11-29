@@ -69,3 +69,17 @@ the lip covering the seam.
 
 To add or replace a picture, drop the webp in its folder and make sure its key
 is listed in `artFiles.ts`.
+
+## Keeping the download small
+
+Every picture ships inside the phone app, so its size is the game's download
+size. Before committing new art (new breeds, coats, wardrobe items, levels),
+run:
+
+    python3 tools/shrink-art.py public/art
+
+It re-saves lossless webp as quality-90 lossy webp with the transparency kept
+exactly, which halves pet sheets with no visible change (outline `detail-*`
+layers stay lossless). Files that are already lossy are skipped, so it is safe
+to run any time. `--check` reports without changing anything. On 2026-11-29
+this took the game's art from 38.8 MB to 22.8 MB.
