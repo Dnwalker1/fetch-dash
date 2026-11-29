@@ -17,7 +17,7 @@ import { HorizonRun } from './horizon';
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SCORE, SPAWN, SPECIES, SWIM } from '../config';
+import { BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { groundYAt, levelById, loadProgress, saveProgress, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
@@ -110,6 +110,19 @@ const TUTORIAL_OBSTACLES: ObstacleKind[] = ['fence', 'branch'];
 const TUTORIAL_STOP_PX = 95;
 
 const SWIPE_PX = 30; // screen pixels
+
+/**
+ * Makes a small emoji button easy to hit: a 46 x 46 px touch area around its
+ * middle (the buttons sit 48 px apart, so neighbors don't overlap).
+ */
+function bigTapArea(t: Phaser.GameObjects.Text): void {
+  const S = 46;
+  t.setInteractive({
+    hitArea: new Phaser.Geom.Rectangle(t.width / 2 - S / 2, t.height / 2 - S / 2, S, S),
+    hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+    useHandCursor: true,
+  });
+}
 /** Obstacle hit areas as a share of the picture (see addObstacle). */
 const HITBOX = { width: 0.72, height: 0.8 };
 /** Dens sit on the hillside just behind the trail, a little smaller (farther away). */
@@ -600,12 +613,12 @@ export class GameScene extends Phaser.Scene {
     this.darkSky = dark;
     this.skyIsDark = dark;
     this.scoreText = this.add
-      .text(20, 16, '', { ...font, fontSize: '24px', fontStyle: 'bold', color: dark ? '#fff8e8' : '#1d2b1f' })
+      .text(SAFE_X + 20, 16, '', { ...font, fontSize: '24px', fontStyle: 'bold', color: dark ? '#fff8e8' : '#1d2b1f' })
       .setDepth(10)
       .setShadow(0, 2, dark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)', 0);
-    this.add.rectangle(GAME_WIDTH - 220, 30, 200, 14, 0xffffff, 0.7).setOrigin(0, 0.5).setDepth(10);
-    this.progressFill = this.add.rectangle(GAME_WIDTH - 220, 30, 0, 14, 0x3f7d3a).setOrigin(0, 0.5).setDepth(10);
-    this.add.circle(GAME_WIDTH - 14, 30, 10, 0xd8e65a).setStrokeStyle(2, 0x7a8a1a).setDepth(10);
+    this.add.rectangle(GAME_WIDTH - SAFE_X - 220, 30, 200, 14, 0xffffff, 0.7).setOrigin(0, 0.5).setDepth(10);
+    this.progressFill = this.add.rectangle(GAME_WIDTH - SAFE_X - 220, 30, 0, 14, 0x3f7d3a).setOrigin(0, 0.5).setDepth(10);
+    this.add.circle(GAME_WIDTH - SAFE_X - 14, 30, 10, 0xd8e65a).setStrokeStyle(2, 0x7a8a1a).setDepth(10);
     this.centerText = this.add
       .text(GAME_WIDTH / 2, 190, '', { ...font, fontSize: '30px', fontStyle: 'bold', align: 'center', color: dark ? '#fff8e8' : '#1d2b1f' })
       .setOrigin(0.5)
@@ -973,6 +986,12 @@ export class GameScene extends Phaser.Scene {
 
   private onSwipeUp(): void {
     if (this.state !== 'playing' || this.paused) return;
+    // With nothing to call back, a swipe up is a jump: many players swipe up
+    // to jump, and before it did nothing at all
+    if (!this.distraction && this.tut?.want !== 'up') {
+      this.onTap();
+      return;
+    }
     if (!this.tutorialMove('up')) return;
     if (this.distraction) this.callBack();
   }
@@ -995,7 +1014,7 @@ export class GameScene extends Phaser.Scene {
     this.centerText.setFontSize(30);
     this.centerText.setText(`Level ${this.level.id}  ·  ${this.level.name}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
     if (this.mapBtn) return;
-    const btn = this.add.container(GAME_WIDTH - 70, 70).setDepth(20);
+    const btn = this.add.container(GAME_WIDTH - SAFE_X - 70, 70).setDepth(20);
     const bg = this.add
       .rectangle(0, 0, 110, 36, 0xfbf6ea, 0.95)
       .setStrokeStyle(2, 0xc79a3e)
@@ -1805,7 +1824,9 @@ export class GameScene extends Phaser.Scene {
 
   private scheduleDistraction(delayMs: number): void {
     this.scheduleTimer?.remove();
-    this.scheduleTimer = this.time.delayedCall(delayMs, () => {
+    // (the first levels space them out more: see EASY_START; quick retries stay quick)
+    const ease = delayMs > DISTRACTION.retryMs ? (EASY_START.distractionGap[this.level.id - 1] ?? 1) : 1;
+    this.scheduleTimer = this.time.delayedCall(delayMs * ease, () => {
       if (this.state !== 'playing') return;
       // (a chase needs the trail clear for longer: the pet runs back toward what's coming)
       const chase = Math.random() < DISTRACTION.chaseChance;
@@ -3003,15 +3024,15 @@ export class GameScene extends Phaser.Scene {
   private addPauseAndPaws(): void {
     this.pawIcons = [];
     for (let i = 0; i < PAWS; i++) {
-      this.pawIcons.push(this.add.text(132 + i * 30, 70, '\u{1F43E}', { fontSize: '22px', resolution: RENDER_SCALE }).setOrigin(0.5).setDepth(20));
+      this.pawIcons.push(this.add.text(SAFE_X + 132 + i * 30, 70, '\u{1F43E}', { fontSize: '22px', resolution: RENDER_SCALE }).setOrigin(0.5).setDepth(20));
     }
     this.updatePaws();
     const btn = this.add
-      .text(84, 70, '\u23F8\uFE0F', { fontSize: '24px', resolution: RENDER_SCALE })
+      .text(SAFE_X + 84, 70, '\u23F8\uFE0F', { fontSize: '24px', resolution: RENDER_SCALE })
       .setOrigin(0.5)
       .setDepth(20)
-      .setInteractive({ useHandCursor: true })
       .setVisible(false);
+    bigTapArea(btn);
     btn.on('pointerdown', () => {
       this.uiTap = true;
       this.togglePause();
@@ -3054,10 +3075,10 @@ export class GameScene extends Phaser.Scene {
   /** Small speaker button in the top-left corner, under the score. */
   private addMuteButton(): void {
     const btn = this.add
-      .text(36, 70, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', { fontSize: '26px', resolution: RENDER_SCALE })
+      .text(SAFE_X + 36, 70, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', { fontSize: '26px', resolution: RENDER_SCALE })
       .setOrigin(0.5)
-      .setDepth(20)
-      .setInteractive({ useHandCursor: true });
+      .setDepth(20);
+    bigTapArea(btn);
     btn.on('pointerdown', () => {
       this.uiTap = true;
       sfx.unlock();
@@ -3217,8 +3238,8 @@ export class GameScene extends Phaser.Scene {
     if (t.skyImage && this.textures.exists(`sky-${this.level.art}`)) {
       // A painted sky already has its sun and clouds
       const sky = this.add.image(0, 0, `sky-${this.level.art}`).setOrigin(0, 0);
-      if (t.skyFit) sky.setPosition(t.skyFit.x, t.skyFit.y).setScale(t.skyFit.scale * (1280 / sky.width));
-      else sky.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+      const at = skyPlacement(sky.width, sky.height, t.skyFit, GROUND_Y);
+      sky.setPosition(at.x, at.y).setScale(at.scaleX, at.scaleY);
     } else {
       this.drawSky();
     }

@@ -1,4 +1,4 @@
-import { GROUND_Y } from './config';
+import { EASY_START, GROUND_Y } from './config';
 import type { LedgeStyle } from './art/ledges';
 
 /**
@@ -757,7 +757,7 @@ function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
     speed: {
       start: Math.round(300 + (n - 1) * 5),
       max: Math.round(750 + (n - 1) * 7.5),
-      gainPerSecond: Math.round((6 + (n - 1) * 0.18) * 10) / 10,
+      gainPerSecond: Math.round((6 + (n - 1) * 0.18) * (EASY_START.speedGain[n - 1] ?? 1) * 10) / 10,
     },
   };
 }

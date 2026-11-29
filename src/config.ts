@@ -1,8 +1,49 @@
 // All the numbers that shape how the game feels live here,
 // so they are easy to tune while play-testing.
 
-export const GAME_WIDTH = 960;
 export const GAME_HEIGHT = 540;
+/** The width the scenery and the bonus round were drawn for (16:9). */
+export const DESIGN_WIDTH = 960;
+
+/**
+ * How wide the game world is. The height is always 540; the width follows the
+ * screen's shape, so a tall phone (a Pixel 8 is 20:9) is filled edge to edge
+ * instead of showing bars down the sides. A wider screen just shows more of
+ * the trail ahead. Never narrower than 16:9 (a tablet gets bars top and
+ * bottom, as before) and never wider than 1280 (21:9 and up get thin bars).
+ * Worked out once, when the game loads: the app only turns between the two
+ * landscape sides, which doesn't change the shape. ?w=960 forces a width while testing.
+ */
+export const GAME_WIDTH = ((): number => {
+  if (typeof window === 'undefined') return DESIGN_WIDTH;
+  const forced = Number(new URLSearchParams(window.location.search).get('w'));
+  if (forced >= DESIGN_WIDTH && forced <= 1280) return Math.round(forced);
+  const w = Math.max(window.innerWidth, window.innerHeight);
+  const h = Math.min(window.innerWidth, window.innerHeight);
+  if (!w || !h) return DESIGN_WIDTH;
+  // (even, so the middle of the screen falls on a whole pixel)
+  return Math.min(1280, Math.max(DESIGN_WIDTH, Math.round((GAME_HEIGHT * w) / h / 2) * 2));
+})();
+
+/**
+ * How far in from each side (game px) buttons and the score keep, so the
+ * phone's camera hole can't cover them. The app tells the page the screen's
+ * safe area (window.__fdSafeArea, in page px); the bigger side is used on both
+ * sides, since the phone can be turned either way round. SAFE_SIDE_PX is the
+ * same in page px, for the cards (the CSS variable --fd-safe-x).
+ */
+export const SAFE_SIDE_PX = ((): number => {
+  if (typeof window === 'undefined') return 0;
+  const s = (window as unknown as { __fdSafeArea?: { left?: number; right?: number } }).__fdSafeArea;
+  return Math.min(60, Math.max(Number(s?.left) || 0, Number(s?.right) || 0));
+})();
+export const SAFE_X = ((): number => {
+  const side = SAFE_SIDE_PX;
+  const h = typeof window === 'undefined' ? 0 : Math.min(window.innerWidth, window.innerHeight);
+  if (!side || !h) return 0;
+  // page px to game px, as the canvas is scaled to fit the screen's height
+  return Math.min(80, Math.round((side * GAME_HEIGHT) / h));
+})();
 export const GROUND_Y = 440; // top of the ground
 
 /**
@@ -66,9 +107,22 @@ export const DISTRACTION = {
   gawkMaxMs: 5000, // after this the pet loses interest on its own (no bonus)
 };
 
+/**
+ * The first levels ease the player in (a tester found the start hectic: hard
+ * to keep up with). Entry 0 is Level 1; levels past the list play as usual.
+ */
+export const EASY_START = {
+  // share of the usual speed-up: Level 1 now ends at about 530 px/s, not 610
+  speedGain: [0.6, 0.7, 0.8, 0.9],
+  // more time between squirrels, birds and the like (and before the first)
+  distractionGap: [1.5, 1.3, 1.15],
+};
+
 /** Hold to stop: a finger held down (or the left arrow) brings the pet to a stop. */
 export const BRAKE = {
-  holdMs: 220, // a press held this long without swiping is a hold, not a tap (a tap jumps)
+  // a press held this long without swiping is a hold, not a tap (a tap jumps).
+  // Was 220 ms: a slightly slow tap braked instead of jumping.
+  holdMs: 320,
   stopS: 0.3, // seconds from full speed to a stop
   goS: 0.45, // seconds back up to full speed after letting go
   standSpeed: 25, // below this (px/s) the pet stands still instead of running in place
@@ -200,10 +254,11 @@ export const SWIM = {
  */
 export const HORIZON = {
   horizonY: 232, // where the land meets the sky
-  vanishX: 560, // the vanishing point, a little right of center, so the side-view pet reads as running away
+  // (on a screen wider than 960 the whole view moves right, to stay in the middle)
+  vanishX: 560 + (GAME_WIDTH - DESIGN_WIDTH) / 2, // the vanishing point, a little right of center, so the side-view pet reads as running away
   nearY: 500, // the pet's feet
   laneGap: 170, // between lanes at the pet's distance
-  petX: 430, // the middle lane at the pet's distance
+  petX: 430 + (GAME_WIDTH - DESIGN_WIDTH) / 2, // the middle lane at the pet's distance
   focal: 420, // bigger = flatter (things shrink more slowly with distance)
   spawnZ: 2300, // how far ahead things appear
   gap: [520, 820] as [number, number], // between rows of obstacles
@@ -231,3 +286,24 @@ export const NIGHT = {
   ahead: 440, // the light reaches this far in front of the pet
   radius: 120, // the glow around the pet itself
 };
+
+/**
+ * Where a painted sky goes. Skies were placed for the 960 px wide screen
+ * (filling it, or by a level's skyFit, which is in 1280 px picture units);
+ * on a wider screen the sky is scaled up by the same share and kept in step
+ * at anchorY (the ground line), so it still covers the screen and its
+ * horizon stays put. Only the very top of the sky is trimmed.
+ */
+export function skyPlacement(
+  w: number,
+  h: number,
+  fit: { scale: number; x: number; y: number } | undefined,
+  anchorY: number,
+): { x: number; y: number; scaleX: number; scaleY: number } {
+  const sx = fit ? fit.scale * (1280 / w) : DESIGN_WIDTH / w;
+  const sy = fit ? sx : GAME_HEIGHT / h;
+  const x = fit ? fit.x : 0;
+  const y = fit ? fit.y : 0;
+  const f = GAME_WIDTH / DESIGN_WIDTH;
+  return { x: x * f, y: anchorY - (anchorY - y) * f, scaleX: sx * f, scaleY: sy * f };
+}

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BONUS, GAME_WIDTH } from '../config';
+import { BONUS, DESIGN_WIDTH } from '../config';
 import { blade, circle, css, ellipse, fillOut, grain, lin, line, paint, rad, roundX, roundY, rrect, seeded, shade, type Ctx } from './paint';
 import { crown } from './props';
 
@@ -10,7 +10,7 @@ import { crown } from './props';
  */
 
 const TAU = Math.PI * 2;
-const CX = GAME_WIDTH / 2;
+const CX = DESIGN_WIDTH / 2;
 /** Where the lawn texture starts on screen. */
 export const LAWN_TOP = 118;
 const LAWN_H = 540 - LAWN_TOP;
@@ -41,7 +41,7 @@ export function paintBonusArt(scene: Phaser.Scene): void {
 // ---------- Sky, far trees and the back fence ----------
 
 function paintSky(scene: Phaser.Scene): void {
-  const W = GAME_WIDTH;
+  const W = DESIGN_WIDTH;
   const H = 140;
   paint(scene, 'toss-sky', W, H, (c) => {
     c.fillStyle = lin(c, 0, 0, 0, BONUS.horizonY, [[0, 0x6fb8ef], [1, 0xd4efff]]);
@@ -108,7 +108,7 @@ function paintSky(scene: Phaser.Scene): void {
 // ---------- The lawn ----------
 
 function paintLawn(scene: Phaser.Scene): void {
-  const W = GAME_WIDTH;
+  const W = DESIGN_WIDTH;
   const H = LAWN_H;
   paint(scene, 'toss-lawn', W, H, (c) => {
     const top = BONUS.fenceY - LAWN_TOP;

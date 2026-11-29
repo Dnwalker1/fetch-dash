@@ -16,6 +16,9 @@
 #ui {
   position: fixed;
   inset: 0;
+  /* kept clear of the phone's camera hole (set by main.ts in the app) */
+  box-sizing: border-box;
+  padding: 0 var(--fd-safe-x, 0px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -34,7 +37,7 @@
 
 #ui .card {
   box-sizing: border-box;
-  width: min(900px, 94vw);
+  width: min(900px, calc(94vw - 2 * var(--fd-safe-x, 0px)));
   max-height: 94vh;
   overflow: auto;
   background: var(--paper);
@@ -676,7 +679,7 @@
 #ui .homescr {
   --u: min(1vh, 0.462vw);
   position: absolute;
-  inset: 0;
+  inset: 0 var(--fd-safe-x, 0px);
   font-size: calc(3.8 * var(--u));
   animation: pop 0.25s ease-out;
 }

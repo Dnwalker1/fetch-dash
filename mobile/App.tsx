@@ -1,8 +1,9 @@
 import { useKeepAwake } from 'expo-keep-awake';
+import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { type EdgeInsets, initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { adStatusScript, ads, type AdStatus } from './ads';
@@ -21,7 +22,8 @@ type State =
 
 export default function App() {
   return (
-    <SafeAreaProvider>
+    // (initialWindowMetrics: the safe area is known on the first frame, before the game loads)
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <Game />
     </SafeAreaProvider>
   );
@@ -59,6 +61,7 @@ function Game() {
   const adStatus = useRef<AdStatus>({ privacy: false });
   const frame = useRef<ViewHandle>(null);
   const keyboard = useKeyboardCover(frame);
+  const insets = useSafeAreaInsets();
 
   // Ads: Google's consent form (where required) shows over the loading
   // screen on first launch, then the first ad loads in the background.
@@ -83,11 +86,15 @@ function Game() {
   }, [attempt]);
 
   return (
-    // Kept clear of the navigation bar and the camera cutout (the app draws
-    // under them), and lifted above the keyboard so the field being typed in
-    // stays in view.
-    <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
+    // The game fills the whole screen, under the camera cutout too (testers
+    // on tall phones saw bars down the sides). The status and navigation bars
+    // are hidden (a swipe from the edge brings them back for a moment), and
+    // the game keeps its buttons clear of the cutout itself, from the safe
+    // area it's given (safeAreaScript). The view is lifted above the keyboard
+    // so the field being typed in stays in view.
+    <View style={styles.root}>
       <StatusBar hidden />
+      <NavigationBar hidden />
       <View ref={frame} style={[styles.root, keyboard ? { paddingBottom: keyboard } : null]}>
       {state.kind === 'ready' ? (
         <WebView<object>
@@ -105,7 +112,7 @@ function Game() {
           domStorageEnabled
           // The ID goodwookie.com counts free hero portraits against (playerId.ts).
           // Given twice, in case a phone skips the early one; the game reads it late.
-          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current)}
+          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + safeAreaScript(insets)}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
           // shows an ad if one is due, then tells the game to carry on.
@@ -150,8 +157,14 @@ function Game() {
         </View>
       )}
       </View>
-    </SafeAreaView>
+    </View>
   );
+}
+
+/** The screen's safe area (camera cutout, rounded corners) for the game, in page px (src/config.ts SAFE_X). */
+function safeAreaScript(i: EdgeInsets): string {
+  const r = (n: number) => Math.round(n);
+  return `window.__fdSafeArea = ${JSON.stringify({ left: r(i.left), right: r(i.right), top: r(i.top), bottom: r(i.bottom) })}; true;`;
 }
 
 function joinUri(dir: string, name: string) {
