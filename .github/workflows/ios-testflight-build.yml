@@ -88,6 +88,11 @@ jobs:
           eas build --profile testflight --platform ios --non-interactive --json $wait_flag $submit_flag > build.json
           id=$(jq -r '.[0].id' build.json)
           status=$(jq -r '.[0].status' build.json)
+          # with --auto-submit the printed JSON can be from before the build ran
+          # (it said IN_QUEUE on a build that finished), so ask EAS again
+          if [ "$WAIT" = "true" ] && [ "$status" != "FINISHED" ] && eas build:view "$id" --json > view.json 2>/dev/null; then
+            status=$(jq -r '.status' view.json)
+          fi
           build_no=$(jq -r '.[0].appBuildVersion // empty' build.json)
           version=$(jq -r '.[0].appVersion // empty' build.json)
           page="https://expo.dev/accounts/goodwookies-team/projects/fetch-dash/builds/$id"
