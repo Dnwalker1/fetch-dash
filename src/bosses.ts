@@ -39,6 +39,10 @@ export interface BossDef {
   intro: string;
   /** said when it gets dizzy */
   dizzy: string;
+  /** what the flying throw is called in the hint ("Press ↓ to slide under the lid!") */
+  flyName: string;
+  /** how the game talks about it: 'he' or 'it' */
+  he: 'he' | 'it';
   /** one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws */
   phases: { throws: BossThrow[]; gapMs: [number, number] }[];
   /** the trail's speed in the chase (px per second); it doesn't speed up */
@@ -63,6 +67,8 @@ export const BOSSES: BossDef[] = [
     things: { roll: 'boss-lid', drop: 'boss-peel', fly: 'boss-lid-fly' },
     intro: 'Bandit stole the ball! Dodge his junk',
     dizzy: 'Bandit hit a pothole! Jump to tag him!',
+    flyName: 'the lid',
+    he: 'he',
     phases: [
       { throws: ['roll', 'drop', 'roll', 'fly'], gapMs: [1700, 2100] },
       { throws: ['fly', 'roll', 'drop', 'fly', 'roll'], gapMs: [1450, 1800] },
@@ -70,6 +76,72 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 340,
     chest: 250,
+  },
+  {
+    id: 'honk',
+    name: 'Big Honk the Goose',
+    short: 'Big Honk',
+    icon: '\u{1F9A2}',
+    after: 10,
+    world: 'Wild Trails',
+    blurb: 'Big Honk grabbed the ball! Dodge what he throws, then jump to tag him 3 times',
+    art: { ride: 'honk-ride', throw: 'honk-throw', dizzy: 'honk-dizzy', run: 'honk-run' },
+    things: { roll: 'boss-melon', drop: 'boss-duckie', fly: 'boss-bread' },
+    intro: 'Big Honk grabbed the ball! Dodge his snacks',
+    dizzy: 'Big Honk wobbled off balance! Jump to tag him!',
+    flyName: 'the bread',
+    he: 'he',
+    phases: [
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly'], gapMs: [1600, 2000] },
+      { throws: ['fly', 'drop', 'roll', 'fly', 'roll'], gapMs: [1400, 1700] },
+      { throws: ['roll', 'fly', 'drop', 'fly', 'roll', 'drop'], gapMs: [1200, 1500] },
+    ],
+    speed: 360,
+    chest: 300,
+  },
+  {
+    id: 'billy',
+    name: 'Billy the Mountain Goat',
+    short: 'Billy',
+    icon: '\u{1F410}',
+    after: 15,
+    world: 'Farm and Mountains',
+    blurb: 'Billy took the ball for a ride! Dodge his junk, then jump to tag him 3 times',
+    art: { ride: 'billy-ride', throw: 'billy-throw', dizzy: 'billy-dizzy', run: 'billy-run' },
+    things: { roll: 'boss-can', drop: 'boss-hay', fly: 'boss-boot' },
+    intro: 'Billy took the ball for a ride! Dodge his junk',
+    dizzy: 'Billy\u2019s kart hit a bump! Jump to tag him!',
+    flyName: 'the boot',
+    he: 'he',
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1500, 1900] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1300, 1600] },
+      { throws: ['roll', 'fly', 'roll', 'drop', 'fly', 'roll'], gapMs: [1150, 1400] },
+    ],
+    speed: 380,
+    chest: 350,
+  },
+  {
+    id: 'vroom',
+    name: 'Vroom-9000',
+    short: 'Vroom-9000',
+    icon: '\u{1F916}',
+    after: 21,
+    world: 'Far Out',
+    blurb: 'A runaway robot vacuum gobbled up the ball! Dodge what it spits out, then jump to tag it 3 times',
+    art: { ride: 'vroom-ride', throw: 'vroom-throw', dizzy: 'vroom-dizzy', run: 'vroom-run' },
+    things: { roll: 'boss-fluff', drop: 'boss-sock', fly: 'boss-slipper' },
+    intro: 'Vroom-9000 gobbled up the ball! Dodge what it spits out',
+    dizzy: 'Vroom-9000\u2019s battery is low! Jump to tag it!',
+    flyName: 'the slipper',
+    he: 'it',
+    phases: [
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly'], gapMs: [1450, 1800] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1250, 1550] },
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'drop', 'roll'], gapMs: [1100, 1350] },
+    ],
+    speed: 400,
+    chest: 500,
   },
 ];
 

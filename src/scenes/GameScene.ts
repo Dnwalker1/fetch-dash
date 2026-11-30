@@ -4700,7 +4700,7 @@ export class GameScene extends Phaser.Scene {
       // (shown once the chase starts: the Home button sits there before)
       .setVisible(false);
     this.boss = { def, img, shadow, homeX, mode: 'wait', tags: 0, plan: [], t: 0, nextAt: Infinity, lastArrive: 0, until: 0, hop: 0, label, goalPx: Infinity };
-    // rocking in the cart
+    // rocking on its ride
     this.tweens.add({ targets: img, angle: { from: -2, to: 2 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.updateHud();
     this.bossLabel();
@@ -4811,7 +4811,7 @@ export class GameScene extends Phaser.Scene {
         o.setData('vx', BOSS_VX[kind]);
         if (kind === 'roll') this.tweens.add({ targets: o, angle: { from: -8, to: 8 }, duration: 160, yoyo: true, repeat: -1 });
         if (kind === 'fly') this.tweens.add({ targets: o, scaleY: o.scaleY * 0.8, duration: 120, yoyo: true, repeat: -1 });
-        if (kind === 'fly') this.hint('boss-fly', this.say('Swipe down to slide under the lid!', 'Press ↓ to slide under the lid!'));
+        if (kind === 'fly') this.hint('boss-fly', this.say(`Swipe down to slide under ${def.flyName}!`, `Press ↓ to slide under ${def.flyName}!`));
         else this.hint('boss-jump', this.say('Tap to jump it!', 'Press Space to jump it!'));
       },
     });
@@ -4830,7 +4830,7 @@ export class GameScene extends Phaser.Scene {
     b.mode = 'dizzy';
     b.img.setTexture(b.def.art.dizzy);
     sfx.bonk();
-    this.toast(b.def.dizzy, '#1f6f2a');
+    this.toast(b.def.dizzy, this.darkSky ? '#fff8e8' : '#1f6f2a');
     this.tweens.add({ targets: b, hop: 26, duration: 170, yoyo: true, ease: 'Quad.easeOut' });
     const drift = 1500;
     b.move?.stop();
@@ -4871,7 +4871,7 @@ export class GameScene extends Phaser.Scene {
       this.bossDropsBall();
       return;
     }
-    this.toast(`Tag! ${b.tags} of ${BOSS_TAGS}`, '#1f6f2a');
+    this.toast(`Tag! ${b.tags} of ${BOSS_TAGS}`, this.darkSky ? '#fff8e8' : '#1f6f2a');
     b.img.setTexture(b.def.art.ride);
     // knocked spinning, then back to its spot
     this.tweens.add({ targets: b, hop: 34, duration: 220, yoyo: true, ease: 'Quad.easeOut' });
@@ -4883,7 +4883,7 @@ export class GameScene extends Phaser.Scene {
   private bossRecover(): void {
     const b = this.boss!;
     b.img.setTexture(b.def.art.ride);
-    this.toast(`${b.def.short} shook it off! Next time, jump into him`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    this.toast(`${b.def.short} shook it off! Next time, jump into ${b.def.he === 'it' ? 'it' : 'him'}`, this.darkSky ? '#fff8e8' : '#1d2b1f');
     b.move?.stop();
     b.move = this.tweens.add({ targets: b.img, x: b.homeX, duration: 900, ease: 'Sine.easeInOut' });
     this.bossRound(1400, true);
@@ -4894,7 +4894,7 @@ export class GameScene extends Phaser.Scene {
     const b = this.boss!;
     b.mode = 'away';
     b.img.setTexture(b.def.art.dizzy);
-    this.toast(`${b.def.short} dropped the ball!`, '#1f6f2a');
+    this.toast(`${b.def.short} dropped the ball!`, this.darkSky ? '#fff8e8' : '#1f6f2a');
     const ball = (this.ball = this.art(this.add.image(b.img.x, b.img.y - b.img.displayHeight * 0.6, this.ballKey()).setDepth(1.7)));
     const from = { x: ball.x, y: ball.y };
     const toX = this.pet.x + 430;
@@ -4912,7 +4912,7 @@ export class GameScene extends Phaser.Scene {
         if (!this.boss || this.state !== 'playing') return;
         this.addDecor(ball);
         this.boss.goalPx = this.distancePx + toX - (PET.homeX + this.petW / 2);
-        this.toast('Go get the ball!', '#1f6f2a');
+        this.toast('Go get the ball!', this.darkSky ? '#fff8e8' : '#1f6f2a');
       },
     });
     b.move?.stop();

@@ -1458,7 +1458,7 @@ export function openMap(host: CardHost): void {
     const info = r.querySelector('.info');
     if (info) {
       info.innerHTML = `<b>${b.icon} Boss chase · ${esc(b.name)}</b>
-        <small>${esc(b.blurb)} · ${beaten ? 'Beaten!' : `Beat him to open Level ${b.after + 1}`}</small>`;
+        <small>${esc(b.blurb)} · ${beaten ? 'Beaten!' : `Beat ${b.he === 'it' ? 'it' : 'him'} to open Level ${b.after + 1}`}</small>`;
     }
     const play = r.querySelector('.play');
     if (play) play.textContent = `Chase ${b.short} ▶`;
@@ -1709,7 +1709,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   const title = res.won ? `${esc(cap(name))} beat ${esc(b.short)}!` : `${esc(b.short)} got away!`;
   const lead = res.won
     ? `${esc(b.name)} dropped the ball and ran off${next ? ` · Level ${next.id} is open` : ''}`
-    : `${esc(b.name)} · ${tags ? 'So close! ' : ''}Dodge what he throws, then jump into him while he's dizzy`;
+    : `${esc(b.name)} · ${tags ? 'So close! ' : ''}Dodge what ${b.he} throws, then jump into ${b.he === 'it' ? 'it' : 'him'} while ${b.he}\'s dizzy`;
   const primary = res.won ? (next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶') : 'Chase again ▶';
   const go = () => adBreak(() => (!res.won ? host.playBoss!(b.id) : next ? host.play(next.id) : openHome(host)));
   const r = show(

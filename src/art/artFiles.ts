@@ -51,7 +51,12 @@ const BONUS_ART = [
   'toss-pile', 'toss-pile-cat', 'toss-yarn', 'toss-sprinkler', 'toss-drop', 'toss-shadow',
 ];
 /** Boss chases (bosses.ts), in public/art/boss/: painted with OpenAI, 29 November. */
-const BOSS_ART = ['bandit-ride', 'bandit-throw', 'bandit-dizzy', 'bandit-run', 'boss-lid', 'boss-lid-fly', 'boss-peel'];
+const BOSS_ART = [
+  'bandit-ride', 'bandit-throw', 'bandit-dizzy', 'bandit-run', 'boss-lid', 'boss-lid-fly', 'boss-peel',
+  'honk-ride', 'honk-throw', 'honk-dizzy', 'honk-run', 'boss-melon', 'boss-duckie', 'boss-bread',
+  'billy-ride', 'billy-throw', 'billy-dizzy', 'billy-run', 'boss-can', 'boss-hay', 'boss-boot',
+  'vroom-ride', 'vroom-throw', 'vroom-dizzy', 'vroom-run', 'boss-fluff', 'boss-sock', 'boss-slipper',
+];
 const FILES = new Map<string, string>([
   ...PROPS.map((k): [string, string] => [k, 'props']),
   ...CRITTERS.map((k): [string, string] => [k, 'critters']),

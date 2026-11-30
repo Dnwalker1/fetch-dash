@@ -62,7 +62,11 @@ a trail from the ones the player has opened, and a free bonus to start with (Zoo
 
 ### Still to come
 
-- Big Honk the Goose (after 10), Billy the Mountain Goat (after 15), Vroom-9000 (after 21): a new entry in `BOSSES` each, plus art.
+- Built Nov 30 (art painted with OpenAI, about $1.05):
+  - Big Honk the Goose (after 10, on his skateboard): rolls watermelons, drops rubber ducks, flings bread. Chest 300.
+  - Billy the Mountain Goat (after 15, in his soapbox kart): rolls tin cans, drops hay bales, flings an old boot. Chest 350.
+  - Vroom-9000 the robot vacuum (after 21, the finale before space): rolls dust bunnies, drops socks, flings a slipper. Chest 500.
+  Each is a bit faster with shorter gaps than the one before. `flyName` and `he` in BossDef give the hint and card wording.
 
 ## Space helmet and rocket pack pickup (Don's notes, Nov 30)
 
