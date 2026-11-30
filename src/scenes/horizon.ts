@@ -71,6 +71,9 @@ export interface HorizonHost {
 
 /** How long a duck under an arch lasts (ms). */
 const DUCK_MS = 620;
+/** The crouch from behind (until a back-view slide is painted): which step of the run, and how much it squashes. */
+const DUCK_FRAME = 3;
+const DUCK_SQUASH = { x: 1.12, y: 0.6 };
 
 interface Thing {
   img: Img;
@@ -389,6 +392,12 @@ export class HorizonRun {
     if (h > 0) {
       sp.anims.stop();
       sp.setTexture(back?.jump ?? this.host.jumpTexture);
+    } else if (this.ducking && back) {
+      // No slide is painted from behind yet, so the pet crouches: one gathered
+      // step of the run from behind, squashed low to the ground (its feet
+      // stay put, as the picture's origin is at the bottom).
+      sp.anims.stop();
+      sp.setTexture(back.anim, DUCK_FRAME).setScale(sp.scaleX * DUCK_SQUASH.x, sp.scaleY * DUCK_SQUASH.y);
     } else if (this.ducking) {
       sp.anims.stop();
       sp.setTexture(this.host.slideTexture);
