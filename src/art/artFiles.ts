@@ -48,10 +48,13 @@ const BONUS_ART = [
   'toss-sky', 'toss-lawn', 'toss-hedge', 'toss-ring',
   'toss-pile', 'toss-pile-cat', 'toss-yarn', 'toss-sprinkler', 'toss-drop', 'toss-shadow',
 ];
+/** Boss chases (bosses.ts), in public/art/boss/: painted with OpenAI, 29 November. */
+const BOSS_ART = ['bandit-ride', 'bandit-throw', 'bandit-dizzy', 'bandit-run', 'boss-lid', 'boss-lid-fly', 'boss-peel'];
 const FILES = new Map<string, string>([
   ...PROPS.map((k): [string, string] => [k, 'props']),
   ...CRITTERS.map((k): [string, string] => [k, 'critters']),
   ...BONUS_ART.map((k): [string, string] => [k, 'bonus']),
+  ...BOSS_ART.map((k): [string, string] => [k, 'boss']),
 ]);
 
 /** Picture pixels per game pixel in a painted file. */

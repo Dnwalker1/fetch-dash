@@ -872,3 +872,29 @@
 @media (prefers-reduced-motion: reduce) {
   #ui .petpic.home, #ui .homescr .play { animation: none; }
 }
+
+/* Boss stops on the trail map (bosses.ts) and the boss end card */
+#ui .bstop.boss {
+  width: clamp(24px, 6vh, 36px);
+  border: 3px solid #b8432f;
+  background: #fff1e6;
+  font-size: clamp(13px, 3.3vh, 21px);
+  z-index: 3;
+}
+#ui .bstop.boss.on { box-shadow: 0 0 0 4px rgba(184, 67, 47, 0.4), 0 2px 0 rgba(0, 0, 0, 0.2); }
+#ui .bstop.boss.beaten { border-color: #3f7d3a; }
+#ui .bstop.boss em {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  font-style: normal;
+  font-size: 0.6em;
+  color: #fff;
+  background: #3f7d3a;
+  border-radius: 50%;
+  width: 1.4em;
+  line-height: 1.4em;
+}
+#ui .bosshead { display: flex; align-items: center; gap: 12px; }
+#ui .bosshead img { width: clamp(56px, 14vh, 96px); height: auto; flex: none; }
+#ui .bosshead h1 { margin-bottom: 0.1em; }

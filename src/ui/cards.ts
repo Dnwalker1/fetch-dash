@@ -37,6 +37,7 @@ import {
   type LimitReason,
 } from '../hero/store';
 import { adBreak, addPrivacyButton } from '../ads';
+import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, type BossDef } from '../bosses';
 
 /**
  * The cards shown over the game: make your hero (start), meet your hero
@@ -55,6 +56,8 @@ export interface CardHost {
   play(level: number): void;
   /** Starts the Backyard Toss bonus round that follows this level. */
   playBonus?(after: number): void;
+  /** Starts a boss chase (bosses.ts). */
+  playBoss?(id: string): void;
 }
 
 export interface BonusResult {
@@ -84,6 +87,19 @@ export interface RunResult {
   goals: { finish: boolean; treats: boolean; clean: boolean };
   stars: number;
   bestStars: number;
+  /** a boss chase: which boss, the tags made, and the treat chest for a first win */
+  boss?: { id: string; tags: number; chest: number };
+}
+
+/**
+ * What comes after a level: its boss, while the boss isn't beaten, or else the
+ * next level. `gated` when the boss stands in the way (the next level isn't open yet).
+ */
+function stepAfter(host: CardHost, level: number): { boss?: BossDef; gated: boolean } {
+  const p = host.progress();
+  const b = bossAfter(level);
+  if (!b || bossBeaten(p, b) || !host.playBoss) return { gated: false };
+  return { boss: b, gated: p.unlocked <= level };
 }
 
 function starRow(n: number): string {
@@ -1040,14 +1056,16 @@ const STYLE_LABEL: Record<PlayStyle, string> = {
 };
 
 /** The middle of the trail's curve from pts[i] to pts[i + 1] (the same curve trailPath draws). */
-function curveMid(pts: { x: number; y: number }[], i: number): { x: number; y: number } {
+function curveMid(pts: { x: number; y: number }[], i: number, t = 0.5): { x: number; y: number } {
   const p0 = pts[Math.max(0, i - 1)];
   const p1 = pts[i];
   const p2 = pts[i + 1];
   const p3 = pts[Math.min(pts.length - 1, i + 2)];
   const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
   const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-  return { x: (p1.x + 3 * c1.x + 3 * c2.x + p2.x) / 8, y: (p1.y + 3 * c1.y + 3 * c2.y + p2.y) / 8 };
+  const u = 1 - t;
+  const [a, b, c, d] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+  return { x: a * p1.x + b * c1.x + c * c2.x + d * p2.x, y: a * p1.y + b * c1.y + c * c2.y + d * p2.y };
 }
 
 /** A smooth trail through the points (Catmull-Rom turned into curves). */
@@ -1118,6 +1136,10 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   const c = host.choice();
   const name = displayName(hero, c.species);
   const l = levelById(p.current);
+  // The boss that stands in the way is what Play starts (the map still has every open level)
+  const due = bossDue(p);
+  const boss = due && due.after === p.current && host.playBoss ? due : undefined;
+  const play = () => (boss ? host.playBoss!(boss.id) : host.play(host.progress().current));
   const r = show(
     `<div class="homescr${opts.reveal ? ' reveal' : ''}">
       <img class="logo" src="./art/logo.webp" alt="Fetch Dash" />
@@ -1132,7 +1154,11 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       ${opts.reveal ? `<div class="meet"><b>Meet ${esc(cap(name))}!</b> Your hero is ready.${hero?.portrait ? ' <button class="link portrait">See the portrait</button>' : ''}</div>` : ''}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
-        <button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>
+        ${
+          boss
+            ? `<button class="lvlribbon" data-open="map">${boss.icon} Boss · ${esc(boss.name)}</button>`
+            : `<button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>`
+        }
         <button class="btn primary play">Play ▶</button>
       </div>
       <nav class="dock" aria-label="Menu">
@@ -1143,13 +1169,13 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="tile" data-open="merch"><i>${ICON.shirt}</i><span>Merch</span></button>
       </nav>
     </div>`,
-    () => host.play(host.progress().current),
+    play,
   );
   r.classList.add('home');
   setHomeShowing(true);
   startRunner(r, host);
   seatSloths(r);
-  r.querySelector('.play')?.addEventListener('click', () => host.play(host.progress().current));
+  r.querySelector('.play')?.addEventListener('click', play);
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
   r.querySelector('.portrait')?.addEventListener('click', () => {
@@ -1340,11 +1366,22 @@ export function openMap(host: CardHost): void {
   }).join('');
   // Backyard Toss bonus stops on the trail after the levels in BONUS_AFTER, open once that level is done
   const cat = host.choice().species === 'cat';
-  const bonusAt = new Map(BONUS_AFTER.filter((a) => a < LEVELS.length).map((a) => [a, curveMid(full, at(a))]));
+  // (a bonus stop and a boss stop after the same level share the stretch of trail)
+  const bossOn = (a: number) => BOSSES.some((b) => b.after === a);
+  const bonusAt = new Map(BONUS_AFTER.filter((a) => a < LEVELS.length).map((a) => [a, curveMid(full, at(a), bossOn(a) ? 0.32 : 0.5)]));
   const bonusStops = [...bonusAt].map(([a, { x, y }]) => {
     const open = p.done.includes(a);
     return `<button class="bstop${open ? '' : ' locked'}" data-after="${a}" style="left:${x / 10}%; top:${y / 2.6}%" ${open ? '' : 'disabled'}
         title="${open ? 'Bonus round' : `Bonus round: finish level ${a} first`}" aria-label="Bonus round after level ${a}">${cat ? '🧶' : '🎾'}</button>`;
+  }).join('');
+  // Boss stops: open once the level before is done, with a tick once beaten
+  const bossAt = new Map(BOSSES.filter((b) => b.after < LEVELS.length).map((b) => [b.id, curveMid(full, at(b.after), BONUS_AFTER.includes(b.after) ? 0.68 : 0.5)]));
+  const bossStops = BOSSES.filter((b) => bossAt.has(b.id)).map((b) => {
+    const { x, y } = bossAt.get(b.id)!;
+    const open = p.done.includes(b.after);
+    const beaten = bossBeaten(p, b);
+    return `<button class="bstop boss${open ? '' : ' locked'}${beaten ? ' beaten' : ''}" data-boss="${b.id}" style="left:${x / 10}%; top:${y / 2.6}%" ${open ? '' : 'disabled'}
+        title="${open ? esc(b.name) : `${esc(b.name)}: finish level ${b.after} first`}" aria-label="Boss after level ${b.after}: ${esc(b.name)}">${b.icon}${beaten ? '<em>✓</em>' : ''}</button>`;
   }).join('');
 
   const r = show(
@@ -1369,6 +1406,7 @@ export function openMap(host: CardHost): void {
         </svg>
         ${stops}
         ${bonusStops}
+        ${bossStops}
         <span class="jar" title="Treats from bonus rounds">${cat ? '🐟' : '🦴'} Treat jar: ${p.bonusTreats}</span>
         <span class="ball" style="left:${ballPt.x / 10}%; top:${ballPt.y / 2.6}%">🎾</span>
         <span class="compass">🧭</span>
@@ -1384,7 +1422,9 @@ export function openMap(host: CardHost): void {
 
   // The bonus round picked on the map, if one is
   let bonusPick: number | undefined;
-  const go = () => (bonusPick && host.playBonus ? host.playBonus(bonusPick) : host.play(host.progress().current));
+  let bossPick: string | undefined;
+  const go = () =>
+    bossPick && host.playBoss ? host.playBoss(bossPick) : bonusPick && host.playBonus ? host.playBonus(bonusPick) : host.play(host.progress().current);
   const standPet = (at: { x: number; y: number }) => {
     const pet = r.querySelector<HTMLElement>('.mappet');
     if (pet) {
@@ -1392,11 +1432,31 @@ export function openMap(host: CardHost): void {
       pet.style.top = `${at.y / 2.6}%`;
     }
   };
-  const highlight = (level?: number, after?: number) => {
+  const highlight = (level?: number, after?: number, boss?: string) => {
     r.querySelectorAll('.stop').forEach((b) => b.classList.toggle('on', Number((b as HTMLElement).dataset.level) === level));
-    r.querySelectorAll('.bstop').forEach((b) => b.classList.toggle('on', Number((b as HTMLElement).dataset.after) === after));
+    r.querySelectorAll('.bstop').forEach((b) => {
+      const d = (b as HTMLElement).dataset;
+      b.classList.toggle('on', d.boss ? d.boss === boss : Number(d.after) === after);
+    });
+  };
+  const pickBoss = (id: string) => {
+    const b = bossById(id);
+    if (!b) return;
+    bossPick = id;
+    bonusPick = undefined;
+    highlight(undefined, undefined, id);
+    standPet(bossAt.get(id)!);
+    const beaten = bossBeaten(host.progress(), b);
+    const info = r.querySelector('.info');
+    if (info) {
+      info.innerHTML = `<b>${b.icon} Boss chase · ${esc(b.name)}</b>
+        <small>${esc(b.blurb)} · ${beaten ? 'Beaten!' : `Beat him to open Level ${b.after + 1}`}</small>`;
+    }
+    const play = r.querySelector('.play');
+    if (play) play.textContent = `Chase ${b.short} ▶`;
   };
   const pickBonus = (after: number) => {
+    bossPick = undefined;
     bonusPick = after;
     highlight(undefined, after);
     standPet(bonusAt.get(after)!);
@@ -1412,6 +1472,7 @@ export function openMap(host: CardHost): void {
   // Show the picked level's name, stars and best score, and stand the pet on its stop
   const pick = (id: number) => {
     bonusPick = undefined;
+    bossPick = undefined;
     const prog = host.progress();
     prog.current = id;
     const l = levelById(id);
@@ -1428,10 +1489,15 @@ export function openMap(host: CardHost): void {
     const play = r.querySelector('.play');
     if (play) play.textContent = `Play Level ${id} ▶`;
   };
-  pick(p.current);
+  // (the boss that's next stands out: the pet waits at its stop)
+  const due = bossDue(p);
+  if (due && p.current === due.after && bossAt.has(due.id)) pickBoss(due.id);
+  else pick(p.current);
   startRunner(r, host);
   r.querySelectorAll<HTMLButtonElement>('.stop').forEach((b) => b.addEventListener('click', () => pick(Number(b.dataset.level))));
-  r.querySelectorAll<HTMLButtonElement>('.bstop').forEach((b) => b.addEventListener('click', () => pickBonus(Number(b.dataset.after))));
+  r.querySelectorAll<HTMLButtonElement>('.bstop').forEach((b) =>
+    b.addEventListener('click', () => (b.dataset.boss ? pickBoss(b.dataset.boss) : pickBonus(Number(b.dataset.after)))),
+  );
   r.querySelector('.play')?.addEventListener('click', go);
   setHomeShowing(true);
   r.querySelector('.homebtn')?.addEventListener('click', () => openHome(host));
@@ -1461,20 +1527,30 @@ function plate(name: string): string {
 }
 
 export function openEnd(host: CardHost, res: RunResult): void {
+  if (res.boss) {
+    openBossEnd(host, res);
+    return;
+  }
   const hero = loadHero();
   const level = levelById(res.level);
   const next = LEVELS.find((l) => l.id === res.level + 1);
+  // a boss after this level comes next until it's beaten
+  const step = res.won ? stepAfter(host, res.level) : { gated: false };
   const name = displayName(hero, host.choice().species);
   const ribbon = res.won ? `Level ${level.id} complete!` : `${Math.min(res.meters, level.goalMeters)} of ${level.goalMeters} m`;
   const title = res.won
     ? `${esc(cap(name))} caught the ball!`
     : esc(res.reason.replace('!', '')) + '!';
-  const primary = res.won && next ? `Level ${next.id}: ${next.name} ▶` : res.won ? 'Play again ▶' : 'Run again ▶';
-  const primaryLevel = res.won && next ? next.id : res.level;
+  const boss = step.boss;
+  const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : res.won && next ? `Level ${next.id}: ${next.name} ▶` : res.won ? 'Play again ▶' : 'Run again ▶';
+  // (with the boss in the way, the next level isn't open yet: the map stays on this one)
+  const primaryLevel = res.won && next && !step.gated ? next.id : res.level;
   // After the levels in BONUS_AFTER the bonus round comes next (it can be skipped)
   const bonus = res.won && BONUS_AFTER.includes(res.level) && host.playBonus ? () => host.playBonus!(res.level) : undefined;
   // Leaving this card is a natural break, where the phone app may show an ad (ads.ts)
-  const go = () => adBreak(() => (bonus ? bonus() : host.play(primaryLevel)));
+  const go = () => adBreak(() => (bonus ? bonus() : boss ? host.playBoss!(boss.id) : host.play(primaryLevel)));
+  // the skip button: past the bonus round (to the boss, if one's next), or past a boss the player doesn't have to beat
+  const skipTo = bonus ? (boss ? `the boss` : next ? `Level ${next.id}` : 'the map') : boss && !step.gated && next ? `Level ${next.id}` : undefined;
 
   const r = show(
     `<div class="card end${res.won ? ' won' : ''}">
@@ -1499,7 +1575,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="actions">
             <button class="btn ghost levels-btn">Levels</button>
-            ${bonus ? `<button class="btn ghost skip">Skip to ${next ? `Level ${next.id}` : 'the map'}</button>` : ''}
+            ${skipTo ? `<button class="btn ghost skip">Skip to ${skipTo}</button>` : ''}
             <button class="btn primary again">${bonus ? '\u{1F3BE} Bonus round ▶' : primary}</button>
           </div>
           <div class="shop">
@@ -1515,7 +1591,9 @@ export function openEnd(host: CardHost, res: RunResult): void {
   );
   startRunner(r, host);
   r.querySelector('.again')?.addEventListener('click', go);
-  r.querySelector('.skip')?.addEventListener('click', () => adBreak(() => (next ? host.play(primaryLevel) : openHome(host))));
+  r.querySelector('.skip')?.addEventListener('click', () =>
+    adBreak(() => (bonus && boss ? host.playBoss!(boss.id) : next && !step.gated ? host.play(next.id) : openHome(host))),
+  );
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
     adBreak(() => {
       host.progress().current = primaryLevel;
@@ -1533,12 +1611,85 @@ export function openEnd(host: CardHost, res: RunResult): void {
 }
 
 // ---------------------------------------------------------------------------
+// End of a boss chase
+// ---------------------------------------------------------------------------
+
+function openBossEnd(host: CardHost, res: RunResult): void {
+  const b = bossById(res.boss!.id)!;
+  const { tags, chest } = res.boss!;
+  const hero = loadHero();
+  const cat = host.choice().species === 'cat';
+  const name = displayName(hero, host.choice().species);
+  const next = LEVELS.find((l) => l.id === b.after + 1);
+  const ribbon = res.won ? 'Boss beaten!' : `${tags} of ${BOSS_TAGS} tags`;
+  const title = res.won ? `${esc(cap(name))} beat ${esc(b.short)}!` : `${esc(b.short)} got away!`;
+  const lead = res.won
+    ? `${esc(b.name)} dropped the ball and ran off${next ? ` · Level ${next.id} is open` : ''}`
+    : `${esc(b.name)} · ${tags ? 'So close! ' : ''}Dodge what he throws, then jump into him while he's dizzy`;
+  const primary = res.won ? (next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶') : 'Chase again ▶';
+  const go = () => adBreak(() => (!res.won ? host.playBoss!(b.id) : next ? host.play(next.id) : openHome(host)));
+  const r = show(
+    `<div class="card end bossend${res.won ? ' won' : ''}">
+      <div class="cols">
+        <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
+        <div class="col right">
+          <div class="bosshead">
+            <img src="./art/boss/${b.art[res.won ? 'run' : 'ride']}.webp" alt="${esc(b.name)}" />
+            <div>
+              <h1>${title}</h1>
+              <p class="lead">${lead}</p>
+            </div>
+          </div>
+          <div class="goals">
+            <div class="bigstars">${starRow(res.stars)}</div>
+            <ul>
+              <li class="${res.won ? 'ok' : ''}">Tag ${esc(b.short)} ${BOSS_TAGS} times (${tags} of ${BOSS_TAGS})</li>
+              ${res.treatsTotal ? `<li class="${res.goals.treats ? 'ok' : ''}">Grab most of the treats (${res.treats} of ${res.treatsTotal})</li>` : ''}
+              <li class="${res.goals.clean ? 'ok' : ''}">No bumps</li>
+            </ul>
+          </div>
+          ${chest ? `<p class="jarline">First win! Treat chest <b>+${chest}</b> ${cat ? '🐟' : '🦴'} in the jar</p>` : ''}
+          <div class="stats">
+            <div><b>${res.score}</b><span>Score</span></div>
+            <div><b>${tags} of ${BOSS_TAGS}</b><span>Tags</span></div>
+            <div><b>${res.treats}</b><span>Treats</span></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost levels-btn">Levels</button>
+            ${res.won ? '<button class="btn ghost rematch">Chase again</button>' : ''}
+            <button class="btn primary again">${primary}</button>
+          </div>
+          <div class="shop">
+            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+            <a class="btn gold" href="${shopUrl(res.won ? 'boss-won' : 'boss')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+          </div>
+        </div>
+      </div>
+    </div>`,
+    go,
+  );
+  startRunner(r, host);
+  r.querySelector('.again')?.addEventListener('click', go);
+  r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => host.playBoss!(b.id)));
+  r.querySelector('.levels-btn')?.addEventListener('click', () =>
+    adBreak(() => {
+      host.progress().current = res.won && next ? next.id : b.after;
+      openHome(host);
+    }),
+  );
+  r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
+}
+
+// ---------------------------------------------------------------------------
 // End of a bonus round
 // ---------------------------------------------------------------------------
 
 export function openBonusEnd(host: CardHost, res: BonusResult): void {
   const hero = loadHero();
   const next = res.after ? LEVELS.find((l) => l.id === res.after! + 1) : undefined;
+  const step = res.after ? stepAfter(host, res.after) : { gated: false };
+  const boss = step.boss;
   const cat = res.species === 'cat';
   const treat = cat ? '🐟' : '🦴';
   const n = res.returned;
@@ -1550,8 +1701,8 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     ['Golden treats', res.golden],
     [`Streak bonus (${res.streaks} × ${BONUS.streak.bonus})`, res.streaks * BONUS.streak.bonus],
   ];
-  const primary = next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶';
-  const go = () => adBreak(() => (next ? host.play(next.id) : openHome(host)));
+  const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶';
+  const go = () => adBreak(() => (boss ? host.playBoss!(boss.id) : next ? host.play(next.id) : openHome(host)));
   const r = show(
     `<div class="card end won bonusend">
       <div class="cols">
@@ -1583,7 +1734,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
   r.querySelector('.toss')?.addEventListener('click', () => adBreak(() => host.playBonus?.(res.after ?? 0)));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
     adBreak(() => {
-      if (next) host.progress().current = next.id;
+      if (next && !step.gated) host.progress().current = next.id;
       openHome(host);
     }),
   );

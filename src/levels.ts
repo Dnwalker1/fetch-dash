@@ -922,6 +922,8 @@ export interface Progress {
   bonusTreats: number; // the treat jar: every treat caught, on the trail and in bonus rounds
   /** The F-E-T-C-H letters found on each level (they stay found between runs). */
   letters: Record<number, string>;
+  /** The bosses beaten (see bosses.ts) */
+  bosses: string[];
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -944,7 +946,7 @@ function moved(oldId: number): number {
 }
 
 export function loadProgress(): Progress {
-  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {} };
+  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {}, bosses: [] };
   try {
     const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null');
     if (raw && typeof raw.unlocked === 'number') {
@@ -957,6 +959,7 @@ export function loadProgress(): Progress {
         stars: raw.stars ?? {},
         bonusTreats: Math.max(0, Math.floor(Number(raw.bonusTreats) || 0)),
         letters: raw.letters && typeof raw.letters === 'object' ? raw.letters : {},
+        bosses: Array.isArray(raw.bosses) ? raw.bosses.filter((b: unknown) => typeof b === 'string') : [],
       };
       if (raw.v !== PROGRESS_V) {
         // From the old order: move each level's results to its new place, and

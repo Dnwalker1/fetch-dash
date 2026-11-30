@@ -25,6 +25,7 @@ import { loadHero, slothWanted } from '../hero/store';
 import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
+import { BOSS_TAGS, bossAfter, bossArt, bossBeaten, bossById, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
 type State = 'ready' | 'playing' | 'finish' | 'over';
@@ -96,6 +97,44 @@ interface Greet {
   zone: Phaser.GameObjects.Ellipse;
   done: boolean;
 }
+
+/** A boss chase (bosses.ts): the boss on the trail ahead, and how the chase is going. */
+interface BossFight {
+  def: BossDef;
+  img: Img;
+  shadow: Img;
+  /** where it rides (screen x) while throwing */
+  homeX: number;
+  /** waiting (before the start, or between rounds), throwing, dizzy (tag it now), or gone with the ball dropped */
+  mode: 'wait' | 'throwing' | 'dizzy' | 'away';
+  tags: number;
+  /** the throws still to come this round */
+  plan: BossThrow[];
+  /** the chase's own clock (ms, only runs while playing), when the next throw goes, and when the last one reaches the pet */
+  t: number;
+  nextAt: number;
+  lastArrive: number;
+  /** dizzy until then: a jump into it before then is a tag */
+  until: number;
+  /** a hop over the pothole, in px above the ground */
+  hop: number;
+  move?: Phaser.Tweens.Tween;
+  label: Phaser.GameObjects.Text;
+  /** the trail px where the dropped ball waits (Infinity until it's dropped) */
+  goalPx: number;
+}
+/** The boss is drawn at this share of its painted size. */
+const BOSS_SCALE = 0.85;
+/** How much faster than the trail a rolling or flying thing comes at the pet (px per second). */
+const BOSS_VX: Record<BossThrow, number> = { roll: 170, drop: 0, fly: 230 };
+/** The bottom of a flying thing, this many px above the ground (a sliding pet fits under, a standing one doesn't). */
+const BOSS_FLY_BOTTOM = 42;
+/** A dizzy boss drifts back to this far ahead of the pet (screen px, its middle). */
+const BOSS_REACH = 70;
+/** And stays dizzy there this long before shaking it off (ms). */
+const BOSS_DIZZY_MS = 1700;
+/** Points for each tag. */
+const BOSS_TAG_BONUS = 100;
 
 /** The first-run tutorial on Level 1: what the player has to do at each stop. */
 type TutorialMove = 'tap' | 'down' | 'up';
@@ -464,6 +503,8 @@ export class GameScene extends Phaser.Scene {
   /** moles popping up out of the tunnel floor */
   private moles: Phaser.GameObjects.Container[] = [];
   private powerTween?: Phaser.Tweens.Tween;
+  // Boss chases (bosses.ts)
+  private boss?: BossFight;
 
   private distraction?: Distraction;
   private returning = false;
@@ -492,9 +533,11 @@ export class GameScene extends Phaser.Scene {
 
   /** The painted pictures for the level about to start (each fetched only once). */
   preload(): void {
-    const data = this.scene.settings.data as { level?: number } | undefined;
+    const data = this.scene.settings.data as { level?: number; boss?: string } | undefined;
     const l = levelById(data?.level ?? loadProgress().current);
     queueLevel(this, l, loadPet());
+    const boss = bossById(data?.boss);
+    if (boss) queueArt(this, bossArt(boss));
     // A sign while the pictures come, so a slow connection doesn't look like
     // a blank screen. (A file that doesn't come gives up after a while, see
     // loader.timeout in main.ts, and the level is drawn without it.)
@@ -546,7 +589,7 @@ export class GameScene extends Phaser.Scene {
     if (this.load.list.size > 0) this.load.start();
   }
 
-  create(data?: { level?: number; auto?: boolean }): void {
+  create(data?: { level?: number; auto?: boolean; boss?: string }): void {
     this.hideLoading();
     // The canvas is RENDER_SCALE times the world's size; zoom in so the world fills it
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
@@ -621,6 +664,7 @@ export class GameScene extends Phaser.Scene {
     this.lastDeepAt = -Infinity;
     this.moles = [];
     this.powerTween = undefined;
+    this.boss = undefined;
     this.planSecrets();
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
@@ -722,6 +766,8 @@ export class GameScene extends Phaser.Scene {
     this.addMuteButton();
     this.addPauseAndPaws();
     this.addLetterHud();
+    const bossDef = bossById(data?.boss);
+    if (bossDef) this.setupBoss(bossDef);
     this.swipeArrow = this.makeSwipeArrow();
     this.setupInput();
     addDebugOverlay(this, () => `speed ${this.speed.toFixed(0)} px/s  x${(this.speedFactor * this.brakeFactor).toFixed(2)} (distraction ${this.speedFactor.toFixed(2)}, brake ${this.brakeFactor.toFixed(2)})${this.braking ? ' BRAKING' : ''}${this.onLedge ? ' on-ledge' : ''}`);
@@ -791,7 +837,7 @@ export class GameScene extends Phaser.Scene {
         this.progress.current = lvl;
         saveProgress(this.progress);
         savePet(this.choice);
-        if (lvl === this.level.id && this.state === 'ready') {
+        if (lvl === this.level.id && this.state === 'ready' && !this.boss) {
           this.startedAt = this.time.now;
           this.showReady();
         } else {
@@ -803,6 +849,15 @@ export class GameScene extends Phaser.Scene {
         saveProgress(this.progress);
         savePet(this.choice);
         this.scene.start('bonus', { after });
+      },
+      playBoss: (id) => {
+        const b = bossById(id);
+        if (!b) return;
+        closeCards();
+        this.progress.current = b.after;
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.restart({ level: b.after, boss: id, auto: true });
       },
     };
   }
@@ -1098,8 +1153,10 @@ export class GameScene extends Phaser.Scene {
   /** "Tap to run" with the level name, plus a small Map button (opens the trail map). */
   private showReady(): void {
     this.centerText.setFontSize(30);
-    this.centerText.setText(`Level ${this.level.id}  ·  ${this.level.name}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
-    this.showBoosts();
+    const b = this.boss;
+    const title = b ? `${b.def.icon} Boss chase  ·  ${b.def.name}` : `Level ${this.level.id}  ·  ${this.level.name}`;
+    this.centerText.setText(`${title}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
+    if (!b) this.showBoosts();
     if (this.mapBtn) return;
     const btn = this.add.container(GAME_WIDTH - SAFE_X - 70, 70).setDepth(20);
     const bg = this.add
@@ -1140,6 +1197,8 @@ export class GameScene extends Phaser.Scene {
       // First run: the game stops at a fence, a branch and a squirrel to show each move
       this.tut = { step: 0, since: 0 };
       this.obstacleQueue = [...TUTORIAL_OBSTACLES];
+    } else if (this.boss) {
+      this.startBoss();
     } else {
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
@@ -1152,7 +1211,7 @@ export class GameScene extends Phaser.Scene {
       saveProgress(this.progress);
       this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
     }
-    this.letterIcons.forEach((l) => l.setVisible(!this.tut));
+    this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
   }
 
   private endRun(reason: string, won = false): void {
@@ -1191,6 +1250,10 @@ export class GameScene extends Phaser.Scene {
       this.shake(250, 8);
     }
 
+    if (this.boss) {
+      this.endBoss(reason, won, finished);
+      return;
+    }
     const score = this.score();
     const newBest = score > this.best;
     const id = this.level.id;
@@ -1209,7 +1272,10 @@ export class GameScene extends Phaser.Scene {
     this.progress.bonusTreats += this.treatCount + this.extraTreats;
     if (won) {
       if (!this.progress.done.includes(id)) this.progress.done.push(id);
-      this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, id + 1));
+      // a boss after this level opens the next one when it's beaten (players already past it keep their levels)
+      const gate = bossAfter(id);
+      const opens = gate && !bossBeaten(this.progress, gate) ? id : id + 1;
+      this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, opens));
     }
     saveProgress(this.progress);
     this.updateHud();
@@ -1324,7 +1390,8 @@ export class GameScene extends Phaser.Scene {
     for (const g of [this.obstacles, this.treats, this.decor]) {
       g.children.each((c) => {
         const r = c as Img;
-        (r.body as Body).setVelocityX(-this.speed);
+        // (a boss's rolling and flying things come at the pet faster than the trail)
+        (r.body as Body).setVelocityX(-this.speed - ((r.getData('vx') as number | undefined) ?? 0));
         if (r.x < -140) r.destroy();
         return true;
       });
@@ -1371,7 +1438,7 @@ export class GameScene extends Phaser.Scene {
     this.brakeFactor = wantStop ? Math.max(creep, this.brakeFactor - dt / BRAKE.stopS) : Math.min(1, this.brakeFactor + dt / BRAKE.goS);
 
     const sp = this.level.speed;
-    if (!this.braking) this.baseSpeed = Math.min(sp.max, this.baseSpeed + sp.gainPerSecond * dt);
+    if (!this.braking && !this.boss) this.baseSpeed = Math.min(sp.max, this.baseSpeed + sp.gainPerSecond * dt);
     const dx = this.speed * dt;
     this.distancePx += dx;
     this.updateGreet(dx);
@@ -1381,10 +1448,11 @@ export class GameScene extends Phaser.Scene {
     this.updateDig(dx);
     this.updateWater(dt);
     this.updateHorizon(dt);
+    this.updateBoss(deltaMs);
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
 
-    const remainingPx = this.level.goalMeters * SCORE.pixelsPerMeter - this.distancePx;
+    const remainingPx = this.goalPx() - this.distancePx;
     if (remainingPx <= 0) {
       this.startFinish();
       return;
@@ -1393,7 +1461,7 @@ export class GameScene extends Phaser.Scene {
 
     // No new obstacles in the final stretch, so the finish stays clear
     this.nextSpawnIn -= dx;
-    if (this.nextSpawnIn <= 0 && remainingPx > this.finishClearPx() && this.distraction?.kind !== 'chase') this.spawnNext();
+    if (this.nextSpawnIn <= 0 && !this.boss && remainingPx > this.finishClearPx() && this.distraction?.kind !== 'chase') this.spawnNext();
 
     if (this.sliding) {
       this.slideLeftPx -= dx;
@@ -3636,8 +3704,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateHud(): void {
-    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}   Best ${this.best}`);
-    this.progressFill.width = 200 * Math.min(1, this.meters() / this.level.goalMeters);
+    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}${this.boss ? '' : `   Best ${this.best}`}`);
+    this.progressFill.width = 200 * (this.boss ? this.boss.tags / BOSS_TAGS : Math.min(1, this.meters() / this.level.goalMeters));
   }
 
   /** Shows a one-time tip the first time each thing appears in a run. */
@@ -4238,6 +4306,303 @@ export class GameScene extends Phaser.Scene {
         },
       });
     }
+  }
+
+  // ---------- Boss chases (bosses.ts) ----------
+
+  /** Where the ball waits on this run (trail px): the level's end, or on a boss chase wherever the boss dropped it. */
+  private goalPx(): number {
+    return this.boss ? this.boss.goalPx : this.level.goalMeters * SCORE.pixelsPerMeter;
+  }
+
+  /** Makes this run a boss chase: the boss waits ahead with the ball, and the level's own extras are off. */
+  private setupBoss(def: BossDef): void {
+    this.baseSpeed = def.speed;
+    // just the boss and what it throws: no tunnels, climbs, water, runs into the screen, bonuses or secrets
+    this.nextDigAt = Infinity;
+    this.nextClimbAt = Infinity;
+    this.nextSwimAt = Infinity;
+    this.nextHorizonAt = Infinity;
+    this.nextPowerAt = Infinity;
+    this.letterPlan = [];
+    this.sniffPlan = [];
+    this.letterIcons.forEach((l) => l.setVisible(false));
+    // the boss has the ball
+    this.ballSpawned = true;
+    for (const k of bossArt(def)) if (!this.textures.exists(k)) this.paintBossStandIn(k);
+    const homeX = GAME_WIDTH - SAFE_X - 190;
+    const gy = this.groundAt(homeX);
+    const img = this.art(this.add.image(homeX, gy + 4, def.art.ride).setOrigin(0.5, 1).setDepth(1.6), BOSS_SCALE);
+    const shadow = this.add.image(homeX, gy + 2, 'shadow').setDisplaySize(img.displayWidth * 0.8, 12).setDepth(1.55);
+    const label = this.add
+      .text(GAME_WIDTH - SAFE_X - 120, 44, '', { fontFamily: 'Arial, sans-serif', fontSize: '15px', fontStyle: 'bold', color: this.darkSky ? '#fff8e8' : '#1d2b1f', resolution: RENDER_SCALE })
+      .setOrigin(0.5, 0)
+      .setDepth(10)
+      .setShadow(0, 1, this.darkSky ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.6)', 0)
+      // (shown once the chase starts: the Home button sits there before)
+      .setVisible(false);
+    this.boss = { def, img, shadow, homeX, mode: 'wait', tags: 0, plan: [], t: 0, nextAt: Infinity, lastArrive: 0, until: 0, hop: 0, label, goalPx: Infinity };
+    // rocking in the cart
+    this.tweens.add({ targets: img, angle: { from: -2, to: 2 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.updateHud();
+    this.bossLabel();
+  }
+
+  /** A plain stand-in for a boss picture whose file didn't come (a slow or broken connection). */
+  private paintBossStandIn(key: string): void {
+    const g = this.add.graphics();
+    if (key.startsWith('boss-')) {
+      const fly = key.endsWith('-fly');
+      const [w, h] = key === 'boss-peel' ? [52, 30] : fly ? [48, 30] : [40, 48];
+      g.fillStyle(key === 'boss-peel' ? 0xf2d23c : 0xa9adb3, 1).fillEllipse(w / 2, h / 2, w, h);
+      g.generateTexture(key, w, h);
+    } else {
+      g.fillStyle(0xd6402b, 1).fillRect(10, 110, 150, 60);
+      g.fillStyle(0x6f6a66, 1).fillEllipse(90, 80, 90, 110);
+      g.fillStyle(0x2b2b2b, 1).fillCircle(40, 182, 10).fillCircle(140, 182, 10);
+      g.generateTexture(key, 174, 192);
+    }
+    g.destroy();
+  }
+
+  private bossLabel(): void {
+    const b = this.boss;
+    if (b) b.label.setText(`${b.def.icon} Tag ${b.def.short}: ${b.tags} of ${BOSS_TAGS}`);
+  }
+
+  private startBoss(): void {
+    const b = this.boss!;
+    b.label.setVisible(true);
+    this.toast(b.def.intro, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    this.bossRound(1700);
+  }
+
+  /** The next round of throws for the tags so far (a short one after a missed tag). */
+  private bossRound(delayMs: number, short = false): void {
+    const b = this.boss!;
+    const ph = b.def.phases[Math.min(b.tags, b.def.phases.length - 1)];
+    b.plan = short ? ph.throws.slice(0, 2) : [...ph.throws];
+    b.mode = 'throwing';
+    b.nextAt = b.t + delayMs;
+    b.lastArrive = 0;
+  }
+
+  /** Each frame of a chase: the boss's throws, its dizzy spell and the tags. */
+  private updateBoss(deltaMs: number): void {
+    const b = this.boss;
+    if (!b) return;
+    b.t += deltaMs;
+    const gy = this.groundAt(b.img.x);
+    b.img.y = gy + 4 - b.hop;
+    b.shadow.setPosition(b.img.x, gy + 2).setAlpha(Math.max(0.3, 1 - b.hop / 60));
+    if (b.mode === 'throwing') {
+      if (b.plan.length && b.t >= b.nextAt) this.bossThrow(b.plan.shift()!);
+      // the last throw has gone by: time for the dizzy spell
+      else if (!b.plan.length && b.t >= b.lastArrive + 650) this.bossDizzy();
+    } else if (b.mode === 'dizzy') {
+      if (!this.grounded && this.bossTouch()) this.bossTagged();
+      else if (b.t >= b.until) this.bossRecover();
+    }
+  }
+
+  /** How long (ms) a throw of this kind takes to reach the pet from where it lands. */
+  private bossTravel(kind: BossThrow): number {
+    const land = this.bossLandX(kind);
+    return 320 + ((land - (this.pet.x + this.petW / 2)) / Math.max(120, this.speed + BOSS_VX[kind])) * 1000;
+  }
+
+  private bossLandX(kind: BossThrow): number {
+    const b = this.boss!;
+    return b.img.x - b.img.displayWidth * 0.55 - (kind === 'fly' ? 0 : 20);
+  }
+
+  /** The boss throws one thing: it arcs out of its paw onto the trail (or straight at the pet's head). */
+  private bossThrow(kind: BossThrow): void {
+    const b = this.boss!;
+    const def = b.def;
+    b.img.setTexture(def.art.throw);
+    this.time.delayedCall(360, () => {
+      if (b.mode === 'throwing' && b.img.active) b.img.setTexture(def.art.ride);
+    });
+    sfx.whistle();
+    const key = def.things[kind];
+    const landX = this.bossLandX(kind);
+    const gy = this.groundAt(landX);
+    // (its painted part's bottom on the ground, or BOSS_FLY_BOTTOM above it; lower over a small pet)
+    const res = resOf(this, key);
+    const box = artBox(this, key);
+    const h = this.textures.get(key).getSourceImage().height / res;
+    const bottom = (box.y + box.h) / res - h / 2;
+    const y = kind === 'fly' ? gy - BOSS_FLY_BOTTOM + this.overheadDrop() - bottom : gy + 2 - bottom;
+    const from = { x: b.img.x - b.img.displayWidth * 0.3, y: b.img.y - b.img.displayHeight * 0.72 };
+    const flying = this.art(this.add.image(from.x, from.y, key).setDepth(1.7));
+    const k = { t: 0 };
+    this.tweens.add({
+      targets: k,
+      t: 1,
+      duration: 320,
+      onUpdate: () => {
+        const t = k.t;
+        flying.setPosition(from.x + (landX - from.x) * t, from.y + (y - from.y) * t - (kind === 'fly' ? 20 : 70) * 4 * t * (1 - t));
+        if (kind !== 'fly') flying.setAngle(-300 * t);
+      },
+      onComplete: () => {
+        flying.destroy();
+        if (this.state !== 'playing' || !this.boss) return;
+        const o = this.addObstacle(landX, y, key, kind === 'fly');
+        o.setData('vx', BOSS_VX[kind]);
+        if (kind === 'roll') this.tweens.add({ targets: o, angle: { from: -8, to: 8 }, duration: 160, yoyo: true, repeat: -1 });
+        if (kind === 'fly') this.tweens.add({ targets: o, scaleY: o.scaleY * 0.8, duration: 120, yoyo: true, repeat: -1 });
+        if (kind === 'fly') this.hint('boss-fly', this.say('Swipe down to slide under the lid!', 'Press ↓ to slide under the lid!'));
+        else this.hint('boss-jump', this.say('Tap to jump it!', 'Press Space to jump it!'));
+      },
+    });
+    // when it gets to the pet, and when the next throw goes so the one after comes a fair while later
+    b.lastArrive = b.t + this.bossTravel(kind);
+    const next = b.plan[0];
+    if (next) {
+      const [lo, hi] = def.phases[Math.min(b.tags, def.phases.length - 1)].gapMs;
+      b.nextAt = Math.max(b.t + 450, b.lastArrive + Phaser.Math.Between(lo, hi) - this.bossTravel(next));
+    }
+  }
+
+  /** The boss hits a pothole and gets dizzy, and drifts back to the pet: a jump into it now is a tag. */
+  private bossDizzy(): void {
+    const b = this.boss!;
+    b.mode = 'dizzy';
+    b.img.setTexture(b.def.art.dizzy);
+    sfx.bonk();
+    this.toast(b.def.dizzy, '#1f6f2a');
+    this.tweens.add({ targets: b, hop: 26, duration: 170, yoyo: true, ease: 'Quad.easeOut' });
+    const drift = 1500;
+    b.move?.stop();
+    b.move = this.tweens.add({ targets: b.img, x: this.pet.x + BOSS_REACH, duration: drift, delay: 250, ease: 'Sine.easeInOut' });
+    b.until = b.t + 250 + drift + BOSS_DIZZY_MS;
+  }
+
+  /** Whether the pet (in the air) is touching the boss's body (not the wheels). */
+  private bossTouch(): boolean {
+    const i = this.boss!.img;
+    const w = i.displayWidth;
+    const h = i.displayHeight;
+    const left = i.x - w / 2;
+    const top = i.y - h;
+    const pb = this.petBody;
+    return pb.right > left + w * 0.1 && pb.left < left + w * 0.85 && pb.bottom > top + h * 0.1 && pb.top < top + h * 0.62;
+  }
+
+  /** Tagged! A bounce off the boss, points and a few treats, then it's back to its spot (or it drops the ball). */
+  private bossTagged(): void {
+    const b = this.boss!;
+    b.tags += 1;
+    b.mode = 'wait';
+    b.move?.stop();
+    this.bonus += BOSS_TAG_BONUS;
+    sfx.ding();
+    this.petSound(2);
+    this.petBody.setVelocityY(-560);
+    this.treatPop(b.img.x, b.img.y - b.img.displayHeight * 0.6);
+    this.shake(160, 4);
+    for (let i = 0; i < 5; i++) {
+      const x = this.pet.x + 190 + i * 44;
+      this.addTreat(x, this.groundAt(x) - 30 - (i % 2) * 22);
+    }
+    this.bossLabel();
+    this.updateHud();
+    if (b.tags >= BOSS_TAGS) {
+      this.bossDropsBall();
+      return;
+    }
+    this.toast(`Tag! ${b.tags} of ${BOSS_TAGS}`, '#1f6f2a');
+    b.img.setTexture(b.def.art.ride);
+    // knocked spinning, then back to its spot
+    this.tweens.add({ targets: b, hop: 34, duration: 220, yoyo: true, ease: 'Quad.easeOut' });
+    b.move = this.tweens.add({ targets: b.img, x: b.homeX, duration: 1200, ease: 'Sine.easeInOut' });
+    this.bossRound(2000);
+  }
+
+  /** Not tagged in time: the boss shakes it off and goes back to throwing (a short round, then dizzy again). */
+  private bossRecover(): void {
+    const b = this.boss!;
+    b.img.setTexture(b.def.art.ride);
+    this.toast(`${b.def.short} shook it off! Next time, jump into him`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    b.move?.stop();
+    b.move = this.tweens.add({ targets: b.img, x: b.homeX, duration: 900, ease: 'Sine.easeInOut' });
+    this.bossRound(1400, true);
+  }
+
+  /** The last tag: the ball pops out onto the trail ahead and the boss rolls off, still dizzy. */
+  private bossDropsBall(): void {
+    const b = this.boss!;
+    b.mode = 'away';
+    b.img.setTexture(b.def.art.dizzy);
+    this.toast(`${b.def.short} dropped the ball!`, '#1f6f2a');
+    const ball = (this.ball = this.art(this.add.image(b.img.x, b.img.y - b.img.displayHeight * 0.6, this.ballKey()).setDepth(1.7)));
+    const from = { x: ball.x, y: ball.y };
+    const toX = this.pet.x + 430;
+    const k = { t: 0 };
+    this.tweens.add({
+      targets: k,
+      t: 1,
+      duration: 750,
+      onUpdate: () => {
+        const t = k.t;
+        const toY = this.groundAt(toX) - 14;
+        ball.setPosition(from.x + (toX - from.x) * t, from.y + (toY - from.y) * t - 130 * 4 * t * (1 - t));
+      },
+      onComplete: () => {
+        if (!this.boss || this.state !== 'playing') return;
+        this.addDecor(ball);
+        this.boss.goalPx = this.distancePx + toX - (PET.homeX + this.petW / 2);
+        this.toast('Go get the ball!', '#1f6f2a');
+      },
+    });
+    b.move?.stop();
+    b.move = this.tweens.add({ targets: b.img, x: GAME_WIDTH + 280, duration: 2400, delay: 400, ease: 'Quad.easeIn' });
+  }
+
+  /** The end of a chase: a win opens the next level (and the first one fills the treat jar); no level scores are touched. */
+  private endBoss(reason: string, won: boolean, finished: boolean): void {
+    const b = this.boss!;
+    const def = b.def;
+    const p = this.progress;
+    let chest = 0;
+    if (won) {
+      if (!bossBeaten(p, def)) {
+        p.bosses.push(def.id);
+        chest = def.chest;
+        p.bonusTreats += chest;
+      }
+      p.unlocked = Math.max(p.unlocked, Math.min(LEVELS.length, def.after + 1));
+    }
+    p.bonusTreats += this.treatCount + this.extraTreats;
+    saveProgress(p);
+    this.updateHud();
+    if (won) this.prefetch(def.after + 1);
+    const score = this.score();
+    const goals = {
+      finish: won,
+      treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
+      clean: this.paws === PAWS,
+    };
+    const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
+    this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {
+      openEnd(this.cardHost(), {
+        level: def.after,
+        won,
+        reason: won ? reason : `${def.short} got away!`,
+        score,
+        best: score,
+        newBest: false,
+        meters: this.meters(),
+        treats: this.treatCount,
+        treatsTotal: this.treatsSpawned,
+        goals,
+        stars,
+        bestStars: stars,
+        boss: { id: def.id, tags: b.tags, chest },
+      });
+    });
   }
 
   /** Sizes a picture painted in code (which holds RENDER_SCALE pixels per game pixel) to `scale` times its game size. */
