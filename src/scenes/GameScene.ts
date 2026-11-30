@@ -98,6 +98,12 @@ interface Greet {
   done: boolean;
 }
 
+/**
+ * The rocket pack (LevelDef.rocket): hold to fly up, let go to drift down.
+ * `lift` is the push up (px/s/s) on top of cancelling the level's gravity.
+ */
+const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
+
 /** A boss chase (bosses.ts): the boss on the trail ahead, and how the chase is going. */
 interface BossFight {
   def: BossDef;
@@ -334,6 +340,10 @@ const OBSTACLES: Record<ObstacleKind, ObstacleDef> = {
   crater: { lift: -8, slide: false, flat: true },
   'moon-flag': { lift: 30, slide: false, hit: { width: 0.4, height: 0.85 } },
   'space-arch': { lift: 64, slide: true, decor: { poles: [-60, 60], tint: 0xffffff, width: 6, height: 88, pole: 'space-pole' } },
+  'mars-rock': { lift: 18, slide: false },
+  'mars-crater': { lift: -8, slide: false, flat: true },
+  'ice-rock': { lift: 18, slide: false },
+  'ice-crater': { lift: -8, slide: false, flat: true },
 };
 
 /**
@@ -505,6 +515,11 @@ export class GameScene extends Phaser.Scene {
   private powerTween?: Phaser.Tweens.Tween;
   // Boss chases (bosses.ts)
   private boss?: BossFight;
+  // Rocket pack stretches (Mars Dash, Ring Planet)
+  private rocket?: { endAt: number; pack: Img; flames: Phaser.GameObjects.Ellipse[]; out: boolean; fuel: Phaser.GameObjects.Container; bar: Rect };
+  private nextRocketAt = Infinity;
+  private rocketPickup?: Img;
+  private upKey?: Phaser.Input.Keyboard.Key;
 
   private distraction?: Distraction;
   private returning = false;
@@ -665,6 +680,9 @@ export class GameScene extends Phaser.Scene {
     this.moles = [];
     this.powerTween = undefined;
     this.boss = undefined;
+    this.rocket = undefined;
+    this.rocketPickup = undefined;
+    this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
     this.planSecrets();
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
@@ -880,6 +898,7 @@ export class GameScene extends Phaser.Scene {
     });
     keys?.on('keyup-SPACE', () => (this.spaceDown = false));
     this.downKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN, false);
+    this.upKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.UP, false);
     keys?.on('keydown-DOWN', (e: KeyboardEvent) => {
       if (cardsOpen()) return;
       // Holding the key fires it over and over. Those repeats only keep a
@@ -924,6 +943,11 @@ export class GameScene extends Phaser.Scene {
       this.pointerStart = start;
       // Held in place instead of tapped or swiped: put the brakes on until it lifts
       this.holdTimer?.remove();
+      // (with a rocket pack on, a finger down is the rocket: no tap or swipe when it lifts)
+      if (this.rocket && this.state === 'playing') {
+        start.handled = true;
+        return;
+      }
       if (this.state === 'playing' && !this.paused) {
         this.holdTimer = this.time.delayedCall(BRAKE.holdMs, () => {
           if (this.pointerStart !== start || start.handled) return;
@@ -1020,6 +1044,8 @@ export class GameScene extends Phaser.Scene {
     if (this.time.now - this.startedAt < 300) return; // the tap that pressed Start
     if (this.state === 'over' || this.state === 'finish') return;
     if (!this.tutorialMove('tap')) return;
+    // (the rocket pack flies while Space or a finger is held: see updateRocket)
+    if (this.rocket) return;
     if (this.horizon) {
       this.horizon.jump();
       return;
@@ -1081,7 +1107,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onSwipeDown(): void {
-    if (this.state !== 'playing' || this.paused) return;
+    if (this.state !== 'playing' || this.paused || this.rocket) return;
     if (this.horizon) {
       this.horizon.duck();
       return;
@@ -1124,7 +1150,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onSwipeUp(): void {
-    if (this.state !== 'playing' || this.paused) return;
+    if (this.state !== 'playing' || this.paused || this.rocket) return;
     // With nothing to call back, a swipe up is a jump: many players swipe up
     // to jump, and before it did nothing at all
     if (!this.distraction && this.tut?.want !== 'up') {
@@ -1138,7 +1164,7 @@ export class GameScene extends Phaser.Scene {
   /** Hold to stop: the pet skids to a stop while the finger (or left arrow) is held, and runs on when it lifts. */
   private setBrake(on: boolean): void {
     if (!on) this.brakeSpent = false;
-    if (on && (this.state !== 'playing' || this.paused || this.horizon || this.brakeSpent)) return;
+    if (on && (this.state !== 'playing' || this.paused || this.horizon || this.rocket || this.brakeSpent)) return;
     if (on === this.braking) return;
     this.braking = on;
     if (on) {
@@ -1202,7 +1228,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
-    if (this.level.gravity) this.toast('Touchdown on the Moon! Jumps float up here', '#fff8e8');
+    if (this.level.gravity) this.toast(this.level.arrive ?? 'Touchdown on the Moon! Jumps float up here', '#fff8e8');
     // a bonus bought on the start screen comes on once the pet is off and running
     const boost = this.boost;
     this.boost = undefined;
@@ -1419,7 +1445,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.state !== 'playing' || this.paused) return;
     const dt = deltaMs / 1000;
-    if (!this.horizon) this.steerJump(dt);
+    if (!this.horizon && !this.rocket) this.steerJump(dt);
 
     // A hold only stops the pet for so long: then it runs on, even with the finger still down
     if (this.braking && this.time.now - this.brakeAt > BRAKE.maxHoldS * 1000) {
@@ -1449,6 +1475,7 @@ export class GameScene extends Phaser.Scene {
     this.updateWater(dt);
     this.updateHorizon(dt);
     this.updateBoss(deltaMs);
+    this.updateRocket(dt);
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
 
@@ -1719,6 +1746,16 @@ export class GameScene extends Phaser.Scene {
     const sw = this.level.swim;
     if (sw && this.distancePx >= this.nextSwimAt && remainingPx > SWIM.clearEndPx + sw.lengthM[0] * SCORE.pixelsPerMeter) {
       this.spawnWater(x, Math.min(Phaser.Math.Between(sw.lengthM[0], sw.lengthM[1]) * SCORE.pixelsPerMeter, remainingPx - SWIM.clearEndPx));
+      return;
+    }
+    // Rocket pack: floating rocks and treat trails while flying, and a new pack on the trail when one's due
+    if (this.rocket) {
+      this.spawnInSky(x);
+      return;
+    }
+    const rk = this.level.rocket;
+    if (rk && !this.rocketPickup && this.distancePx >= this.nextRocketAt && remainingPx > rk.lengthM * SCORE.pixelsPerMeter + 3200 && !this.tut) {
+      this.spawnRocketPack(x + 120);
       return;
     }
     // (climbs and tunnels stretch with the run's speed, so the room they need at the end does too)
@@ -2055,7 +2092,7 @@ export class GameScene extends Phaser.Scene {
       const chase = Math.random() < DISTRACTION.chaseChance;
       // (in Burrow Run's tunnel, a mole pops up now and then instead)
       const moleOk = this.tunnel && this.level.dig?.burrow && !this.deep && !this.deepSpot;
-      if (!this.distraction && (this.time.now < this.calmUntil || this.obstacleAhead(moleOk ? false : chase) || this.greet || this.sniff || this.power?.kind === 'zoomies' || this.ledges.length || this.braking || this.digSpot || (this.tunnel && !moleOk) || this.waters.length || this.horizon || this.horizonAt < Infinity)) {
+      if (!this.distraction && (this.time.now < this.calmUntil || this.obstacleAhead(moleOk ? false : chase) || this.greet || this.sniff || this.power?.kind === 'zoomies' || this.ledges.length || this.braking || this.digSpot || (this.tunnel && !moleOk) || this.waters.length || this.horizon || this.horizonAt < Infinity || this.rocket || this.rocketPickup)) {
         // Wait until the pet has cleared what's coming, so a distraction
         // never lands right on top of a fence or branch.
         this.scheduleDistraction(DISTRACTION.retryMs);
@@ -3164,6 +3201,12 @@ export class GameScene extends Phaser.Scene {
     if (ch) {
       this.collectLetter(ch, t.x, t.y);
       t.destroy();
+      return true;
+    }
+    if (t.getData('rocket')) {
+      t.destroy();
+      this.rocketPickup = undefined;
+      this.startRocket();
       return true;
     }
     const kind = t.getData('power') as PowerKind | undefined;
@@ -4313,6 +4356,145 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  // ---------- Rocket pack (Mars Dash, Ring Planet) ----------
+
+  /** A rocket pack waiting on the trail, glowing: run into it to put it on. */
+  private spawnRocketPack(x: number): void {
+    const y = this.groundAt(x) - 34;
+    const t = this.art(this.add.image(x, y, 'rocket-pack').setDepth(1.1), 0.9);
+    t.setData('rocket', true);
+    this.treats.add(t);
+    const body = t.body as Body;
+    body.setAllowGravity(false);
+    body.setVelocityX(-this.speed);
+    this.roomyTreat(t);
+    this.tweens.add({ targets: t, angle: { from: -6, to: 6 }, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const glow = this.add.circle(x, y, 30, 0xfff2b0, 0.35).setDepth(1.05);
+    this.decor.add(glow);
+    (glow.body as Body).setVelocityX(-this.speed);
+    this.tweens.add({ targets: glow, scale: { from: 0.8, to: 1.25 }, alpha: { from: 0.45, to: 0.15 }, duration: 600, yoyo: true, repeat: -1 });
+    this.rocketPickup = t;
+    this.nextRocketAt = Infinity;
+    this.nextSpawnIn = 700;
+    this.hint('rocket-pack', 'A rocket pack! Run into it');
+  }
+
+  /** The pack goes on: a fuel gauge in the corner, and holding now flies. */
+  private startRocket(): void {
+    const rk = this.level.rocket;
+    if (!rk || this.state !== 'playing') return;
+    if (this.distraction) this.clearDistraction();
+    this.stopSlide();
+    this.braking = false;
+    const pack = this.art(this.add.image(0, 0, 'rocket-pack').setDepth(1.95), ROCKET.packScale);
+    const flames = [this.add.ellipse(0, 0, 9, 24, 0xff8a3d, 0.95), this.add.ellipse(0, 0, 9, 24, 0xff8a3d, 0.95), this.add.ellipse(0, 0, 4, 14, 0xfff0a0), this.add.ellipse(0, 0, 4, 14, 0xfff0a0)];
+    flames.forEach((f) => f.setOrigin(0.5, 0).setDepth(1.94));
+    const fuel = this.add.container(SAFE_X + 22, 142).setDepth(20);
+    fuel.add(this.add.rectangle(0, 0, 150, 32, 0x16202a, 0.55).setOrigin(0, 0.5));
+    fuel.add(this.art(this.add.image(17, 0, 'rocket-pack'), 0.32));
+    fuel.add(this.add.text(36, -7, 'Rocket fuel', { fontFamily: 'Arial, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#fff8e8', resolution: RENDER_SCALE }).setOrigin(0, 0.5));
+    fuel.add(this.add.rectangle(36, 8, 104, 6, 0xffffff, 0.3).setOrigin(0, 0.5));
+    const bar = this.add.rectangle(36, 8, 104, 6, 0xff8a3d).setOrigin(0, 0.5);
+    fuel.add(bar);
+    this.rocket = { endAt: this.distancePx + rk.lengthM * SCORE.pixelsPerMeter, pack, flames, out: false, fuel, bar };
+    sfx.ding();
+    this.petSound(1);
+    this.toast(this.say('Rocket pack! Hold your finger down to fly up', 'Rocket pack! Hold Space to fly up'), '#fff8e8');
+    this.nextSpawnIn = 520;
+    this.followRocket(false);
+  }
+
+  /** Each frame with the pack on: the push up while held, the ceiling, the flames and the fuel. */
+  private updateRocket(dt: number): void {
+    const pk = this.rocketPickup;
+    if (pk && !pk.active) {
+      // ran past it: another one a little later
+      this.rocketPickup = undefined;
+      this.nextRocketAt = this.distancePx + 1600;
+    }
+    const r = this.rocket;
+    if (!r) return;
+    const b = this.petBody;
+    const hold = !r.out && (this.spaceDown || !!this.upKey?.isDown || !!this.pointerStart);
+    if (hold) b.setVelocityY(Math.max(ROCKET.maxUp, b.velocity.y - (this.physics.world.gravity.y + ROCKET.lift) * dt));
+    else if (b.velocity.y > ROCKET.maxFall) b.setVelocityY(ROCKET.maxFall);
+    if (b.y < ROCKET.topY) {
+      b.y = ROCKET.topY;
+      if (b.velocity.y < 0) b.setVelocityY(0);
+    }
+    const left = Math.max(0, r.endAt - this.distancePx) / (this.level.rocket!.lengthM * SCORE.pixelsPerMeter);
+    r.bar.width = 104 * left;
+    this.followRocket(hold);
+    if (!r.out && left <= 0) {
+      r.out = true;
+      r.fuel.destroy();
+      this.toast('Out of fuel! Coming in to land', '#fff8e8');
+    }
+    if (r.out && this.grounded) this.dropPack();
+  }
+
+  /** The pack on the pet's back, and its flames (long while flying up, a flicker otherwise). */
+  private followRocket(hold: boolean): void {
+    const r = this.rocket;
+    if (!r) return;
+    const sp = this.petSprite;
+    const x = sp.x - sp.displayWidth * 0.2;
+    const y = sp.y - sp.displayHeight * 0.58;
+    r.pack.setPosition(x, y).setAngle(sp.angle);
+    const by = y + r.pack.displayHeight * 0.42;
+    const dx = r.pack.displayWidth * 0.12;
+    const k = r.out ? 0 : hold ? Phaser.Math.FloatBetween(0.85, 1.25) : Phaser.Math.FloatBetween(0.2, 0.35);
+    r.flames.forEach((f, i) => f.setPosition(x - dx + (i % 2) * dx * 2 + dx * 0.4, by).setScale(1, k).setVisible(k > 0));
+  }
+
+  /** Landed with an empty pack: it drops off behind, and the next one comes later. */
+  private dropPack(): void {
+    const r = this.rocket!;
+    this.rocket = undefined;
+    r.flames.forEach((f) => f.destroy());
+    this.tweens.add({ targets: r.pack, x: r.pack.x - 160, y: r.pack.y + 30, angle: -120, alpha: 0, duration: 700, ease: 'Quad.easeIn', onComplete: () => r.pack.destroy() });
+    const rk = this.level.rocket!;
+    this.nextRocketAt = this.distancePx + Phaser.Math.Between(rk.everyM[0], rk.everyM[1]) * SCORE.pixelsPerMeter;
+    this.nextSpawnIn = Math.max(this.nextSpawnIn, 420);
+    this.calmUntil = this.time.now + 2500;
+  }
+
+  /** While flying: a floating rock at some height, with a trail of treats along another, and clear sky at the end to land in. */
+  private spawnInSky(x: number): void {
+    const r = this.rocket!;
+    const rk = this.level.rocket!;
+    const scale = this.baseSpeed / this.level.speed.start;
+    if (r.out || this.distancePx + x - this.pet.x > r.endAt - 500) {
+      this.nextSpawnIn = 300;
+      return;
+    }
+    const gy = this.groundAt(x);
+    const top = ROCKET.topY + 50;
+    const bottom = gy - 64;
+    const rock = (rx: number, ry: number) => {
+      const o = this.addObstacle(rx, ry, rk.rock);
+      o.setScale(o.scaleX * 1.35);
+      this.tweens.add({ targets: o, y: ry - 12, duration: Phaser.Math.Between(900, 1300), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: o, angle: Phaser.Math.Between(-20, 20), duration: 1600, yoyo: true, repeat: -1 });
+    };
+    const ry = Phaser.Math.Between(top, bottom);
+    rock(x, ry);
+    // treats along the part of the sky away from the rock
+    const mid = (top + bottom) / 2;
+    const ty = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 120)) : Phaser.Math.Between(Math.min(bottom, ry + 120), bottom);
+    for (let i = 0; i < 6; i++) this.addTreat(x + 70 + i * 42, ty + Math.sin(i * 0.9) * 22);
+    // now and then a second rock a little later, at another height
+    // (a second rock only on later packs, and never so close it can't be flown round)
+    if (this.distancePx > 1600 * SCORE.pixelsPerMeter / 4 && Math.random() < 0.3) {
+      const ry2 = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 170)) : Phaser.Math.Between(Math.min(bottom, ry + 170), bottom);
+      rock(x + 380 * scale, ry2);
+      this.nextSpawnIn = Phaser.Math.Between(820, 940) * scale;
+    } else {
+      this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
+    }
+    this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+  }
+
   // ---------- Boss chases (bosses.ts) ----------
 
   /** Where the ball waits on this run (trail px): the level's end, or on a boss chase wherever the boss dropped it. */
@@ -4329,6 +4511,7 @@ export class GameScene extends Phaser.Scene {
     this.nextSwimAt = Infinity;
     this.nextHorizonAt = Infinity;
     this.nextPowerAt = Infinity;
+    this.nextRocketAt = Infinity;
     this.letterPlan = [];
     this.sniffPlan = [];
     this.letterIcons.forEach((l) => l.setVisible(false));
@@ -4677,6 +4860,7 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice): void {
     ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post'] : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
+    ...(l.rocket ? ['rocket-pack', l.rocket.rock] : []),
     ...(l.ball ? [l.ball] : []),
     // (a cat chases a ball of yarn)
     ...(pet.species === 'cat' ? ['toss-yarn'] : []),

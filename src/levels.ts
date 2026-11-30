@@ -19,7 +19,8 @@ export type ObstacleKind =
   | 'trashcan' | 'hydrant' | 'sign' | 'awning' | 'stump' | 'creek' | 'snowman' | 'sled' | 'snowbranch'
   | 'haybale' | 'pumpkin' | 'autumnbranch' | 'cactus' | 'tumbleweed' | 'arch' | 'trough' | 'clothesline'
   | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner'
-  | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch';
+  | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch'
+  | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater';
 
 export type ChaserKind =
   | 'squirrel' | 'rabbit' | 'crab' | 'bird' | 'cat' | 'dog' | 'frog' | 'fox' | 'cardinal'
@@ -82,7 +83,7 @@ export interface Theme {
 }
 
 /** The ways a level can play, shown on the trail map. */
-export type PlayStyle = 'run' | 'climb' | 'dig' | 'swim' | 'horizon' | 'dark' | 'space';
+export type PlayStyle = 'run' | 'climb' | 'dig' | 'swim' | 'horizon' | 'dark' | 'space' | 'rocket';
 
 export interface LevelDef {
   /** Its place on the trail map (1 = first). Worked out from ORDER. */
@@ -148,6 +149,15 @@ export interface LevelDef {
   gravity?: number;
   /** What the thrown ball is here (a moon-cheese ball on the Moon). */
   ball?: string;
+  /** Said as the run starts on a low-gravity level (the Moon's line if not given). */
+  arrive?: string;
+  /**
+   * Rocket pack stretches (Mars Dash, Ring Planet): a rocket pack waits on the
+   * trail after `firstM` meters; run into it and hold to fly up, let go to come
+   * down, for `lengthM` meters, past floating `rock`s and treat trails. The next
+   * pack comes `everyM` after landing.
+   */
+  rocket?: { firstM: number; everyM: [number, number]; lengthM: number; rock: ObstacleKind };
   theme: Theme;
 }
 
@@ -829,13 +839,79 @@ const SPECS: LevelSpec[] = [
       tufts: 'sand',
     },
   },
+  {
+    art: 22,
+    name: 'Mars Dash',
+    tagline: 'Red dust, two moons and a rocket pack',
+    icon: '\u{1F534}',
+    obstacles: { 'mars-rock': 3, 'mars-crater': 3, 'moon-flag': 1, 'space-arch': 2 },
+    hills: { height: 30, length: 1600 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.6,
+    ball: 'moon-ball',
+    arrive: 'Welcome to Mars! Find the rocket pack',
+    rocket: { firstM: 110, everyM: [260, 340], lengthM: 150, rock: 'mars-rock' },
+    theme: {
+      skyTop: 0x5d3a62,
+      skyBottom: 0xe9a777,
+      // painted with OpenAI (30 November); the hills are the Moon's, recolored
+      skyImage: 'art/l22/sky.webp',
+      layers: [
+        { key: 'l22-far', src: 'art/l22/far.webp', scale: 0.8, factor: 0.12 },
+        { key: 'l22-mid', src: 'art/l22/mid.webp', scale: 0.6, factor: 0.4 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      grass: 0xc4744a,
+      grassDark: 0x94502e,
+      dirt: 0xb0613a,
+      dirtDark: 0x7e3d22,
+      haze: 0xe9a777,
+      tufts: 'moon',
+    },
+  },
+  {
+    art: 23,
+    name: 'Ring Planet',
+    tagline: 'Fly over an icy moon under the rings',
+    icon: '\u{1FA90}',
+    obstacles: { 'ice-rock': 3, 'ice-crater': 3, 'moon-flag': 1, 'space-arch': 2 },
+    hills: { height: 34, length: 1400 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.5,
+    ball: 'moon-ball',
+    arrive: 'Ring Planet! Jumps float, and rocket packs are about',
+    rocket: { firstM: 90, everyM: [220, 300], lengthM: 180, rock: 'ice-rock' },
+    theme: {
+      skyTop: 0x0b0d26,
+      skyBottom: 0x2a2552,
+      skyImage: 'art/l23/sky.webp',
+      layers: [
+        { key: 'l23-far', src: 'art/l23/far.webp', scale: 0.8, factor: 0.12 },
+        { key: 'l23-mid', src: 'art/l23/mid.webp', scale: 0.6, factor: 0.4 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      night: true,
+      grass: 0xa9b6e6,
+      grassDark: 0x7584c2,
+      dirt: 0x8e9bd6,
+      dirtDark: 0x5d6aa8,
+      haze: 0x2a2552,
+      tufts: 'moon',
+    },
+  },
 ];
 
 /**
  * The play order, by art number: the same way of playing never comes twice
  * in a row (run, climb, dig, swim, horizon, dark, space).
  */
-const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21];
+const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21, 22, 23];
 
 /** How long a level is, and how fast it runs, from its place (1 = first) in the order. */
 function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
@@ -858,6 +934,7 @@ export const LEVELS: LevelDef[] = ORDER.map((art, i) => {
 
 /** How a level plays, for the map's labels. */
 export function playStyle(l: LevelDef): PlayStyle {
+  if (l.rocket) return 'rocket';
   if (l.gravity) return 'space';
   if (l.horizon) return 'horizon';
   if (l.swim && !l.climb && !l.dig && l.art !== 11) return 'swim';

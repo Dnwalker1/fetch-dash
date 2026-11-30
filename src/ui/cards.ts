@@ -1053,6 +1053,7 @@ const STYLE_LABEL: Record<PlayStyle, string> = {
   horizon: 'Run to the horizon',
   dark: 'Night run',
   space: 'Low gravity',
+  rocket: 'Rocket pack',
 };
 
 /** The middle of the trail's curve from pts[i] to pts[i + 1] (the same curve trailPath draws). */

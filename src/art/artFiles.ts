@@ -25,6 +25,8 @@ const PROPS = [
   // playtest fixes (Elon, 26 November): the lake's far side, the dock, floating things, splashes
   'water-far', 'water-far-cap', 'water-cap-blend', 'footbridge-post', 'footbridge-gap', 'post-ripple',
   'log-float', 'crate-float', 'ripple-ring', 'splash-burst', 'bubbles',
+  // round 3b (30 November): Mars and Ring Planet rocks (the Moon's, recolored) and the rocket pack (OpenAI)
+  'mars-rock', 'mars-crater', 'ice-rock', 'ice-crater', 'rocket-pack',
 ];
 /** Props painted as a strip of frames (2x frame size), loaded as spritesheets. */
 const STRIPS: Record<string, { frameWidth: number; frameHeight: number }> = {

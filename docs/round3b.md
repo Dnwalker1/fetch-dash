@@ -34,8 +34,23 @@ Art in `public/art/boss/` (painted with OpenAI gpt-image-2 from a sheet of our p
 `bandit-ride`, `bandit-throw`, `bandit-dizzy` (same size, so they swap in place), `bandit-run`
 (end card), `boss-lid`, `boss-lid-fly`, `boss-peel`. If a file doesn't load, a plain stand-in is drawn.
 
+## Rocket pack: Mars Dash (Level 22) and Ring Planet (Level 23)
+
+Two low-gravity levels added after Canyon Highway (appended, so no level ids move). Their
+`LevelDef.rocket` sets when a rocket pack waits on the trail and how long a flight lasts.
+
+- Run into the glowing pack to put it on. Then hold (finger down, Space or Up) to fly up and let go to drift down.
+  Taps, swipes and hold-to-stop are off while it's on. A fuel gauge sits under the paws.
+- In the air: floating rocks at random heights (bobbing) with a trail of treats in another part of the sky.
+  A second rock now and then on later packs. The last stretch of a flight is clear sky to land in.
+- Out of fuel: the pet drifts down, the pack drops off on landing, and the next one comes `everyM` later.
+- No distractions during a flight. Bumps use the usual paws.
+- Code: the "Rocket pack" section of GameScene (`ROCKET` sets the push, top speed and ceiling).
+
+Art: the skies (`art/l22/sky.webp`, `art/l23/sky.webp`) and `props/rocket-pack.webp` were painted with OpenAI
+gpt-image-2. The hills, rocks and craters are the Moon's, recolored (Mars red, Ring Planet ice blue).
+
 ### Still to come
 
 - Big Honk the Goose (after 10), Billy the Mountain Goat (after 15), Vroom-9000 (after 21): a new entry in `BOSSES` each, plus art.
-- Rocket Pack with Mars Dash and Ring Planet.
 - Daily Trail.
