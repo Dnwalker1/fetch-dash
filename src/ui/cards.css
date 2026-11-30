@@ -898,3 +898,12 @@
 #ui .bosshead { display: flex; align-items: center; gap: 12px; }
 #ui .bosshead img { width: clamp(56px, 14vh, 96px); height: auto; flex: none; }
 #ui .bosshead h1 { margin-bottom: 0.1em; }
+
+/* Daily Trail button under Play on the home screen (daily.ts) */
+#ui .dailybtn {
+  font: bold calc(3.2 * var(--u)) inherit; color: #16202a; cursor: pointer;
+  background: #fbf6ea; border: 2px solid var(--gold); border-radius: 999px; padding: 0.35em 1.2em;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+#ui .dailybtn.done { background: #e7f1e2; border-color: #3f7d3a; }
+#ui .dailybtn.locked { opacity: 0.6; cursor: default; }

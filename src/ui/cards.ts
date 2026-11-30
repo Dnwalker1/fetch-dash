@@ -37,6 +37,7 @@ import {
   type LimitReason,
 } from '../hero/store';
 import { adBreak, addPrivacyButton } from '../ads';
+import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, type BossDef } from '../bosses';
 
 /**
@@ -58,6 +59,8 @@ export interface CardHost {
   playBonus?(after: number): void;
   /** Starts a boss chase (bosses.ts). */
   playBoss?(id: string): void;
+  /** Starts today's Daily Trail (daily.ts). */
+  playDaily?(): void;
 }
 
 export interface BonusResult {
@@ -89,6 +92,8 @@ export interface RunResult {
   bestStars: number;
   /** a boss chase: which boss, the tags made, and the treat chest for a first win */
   boss?: { id: string; tags: number; chest: number };
+  /** a Daily Trail: its length, the treats it paid (0 if already done today), and the streak now */
+  daily?: { goalMeters: number; reward: number; streak: number };
 }
 
 /**
@@ -1161,6 +1166,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
             : `<button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>`
         }
         <button class="btn primary play">Play ▶</button>
+        ${dailyButton(host)}
       </div>
       <nav class="dock" aria-label="Menu">
         <button class="tile" data-open="pet"><i>${ICON.paw}</i><span>My Pet</span></button>
@@ -1177,6 +1183,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   startRunner(r, host);
   seatSloths(r);
   r.querySelector('.play')?.addEventListener('click', play);
+  r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
   r.querySelector('.portrait')?.addEventListener('click', () => {
@@ -1532,6 +1539,10 @@ export function openEnd(host: CardHost, res: RunResult): void {
     openBossEnd(host, res);
     return;
   }
+  if (res.daily) {
+    openDailyEnd(host, res);
+    return;
+  }
   const hero = loadHero();
   const level = levelById(res.level);
   const next = LEVELS.find((l) => l.id === res.level + 1);
@@ -1609,6 +1620,78 @@ export function openEnd(host: CardHost, res: RunResult): void {
     await reportDesign(hero!.designId!, 'other').catch(() => undefined);
     b.textContent = 'Reported. Thank you.';
   });
+}
+
+// ---------------------------------------------------------------------------
+// Daily Trail
+// ---------------------------------------------------------------------------
+
+/** The Daily Trail button under Play on the home screen (once it's open), with the streak. */
+function dailyButton(host: CardHost): string {
+  const p = host.progress();
+  if (!host.playDaily) return '';
+  if (!dailyOpen(p)) return `<button class="dailybtn locked" disabled>📅 Daily Trail opens after Level ${DAILY_AFTER}</button>`;
+  const streak = dailyStreak(p);
+  const fire = streak ? ` · 🔥 ${streak} day${streak === 1 ? '' : 's'}` : '';
+  return dailyDone(p)
+    ? `<button class="dailybtn done">📅 Daily Trail ✓ done today${fire}</button>`
+    : `<button class="dailybtn">📅 Daily Trail${fire || ' · new every day'}</button>`;
+}
+
+function openDailyEnd(host: CardHost, res: RunResult): void {
+  const d = res.daily!;
+  const hero = loadHero();
+  const cat = host.choice().species === 'cat';
+  const name = displayName(hero, host.choice().species);
+  const level = levelById(res.level);
+  const ribbon = res.won ? `🔥 ${d.streak} day${d.streak === 1 ? '' : 's'} in a row` : `${Math.min(res.meters, d.goalMeters)} of ${d.goalMeters} m`;
+  const title = res.won ? (d.reward ? `Daily Trail done! +${d.reward} treats` : 'Daily Trail done again!') : esc(res.reason.replace('!', '')) + '!';
+  const lead = res.won
+    ? d.reward
+      ? `${esc(level.name)} · Come back tomorrow to keep the streak going`
+      : `${esc(level.name)} · Today's treats are already in the jar. New trail tomorrow!`
+    : `${esc(level.name)} · Today's Daily Trail is ${d.goalMeters} m`;
+  const go = () => adBreak(() => (res.won ? openHome(host) : host.playDaily!()));
+  const r = show(
+    `<div class="card end dailyend${res.won ? ' won' : ''}">
+      <div class="cols">
+        <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
+        <div class="col right">
+          <h1>📅 ${title}</h1>
+          <p class="lead">${lead}</p>
+          <div class="goals">
+            <div class="bigstars">${starRow(res.stars)}</div>
+            <ul>
+              <li class="${res.goals.finish ? 'ok' : ''}">Catch the ball</li>
+              ${res.treatsTotal ? `<li class="${res.goals.treats ? 'ok' : ''}">Grab most of the treats (${res.treats} of ${res.treatsTotal})</li>` : ''}
+              <li class="${res.goals.clean ? 'ok' : ''}">No bumps</li>
+            </ul>
+          </div>
+          ${d.reward ? `<p class="jarline">Streak reward <b>+${d.reward}</b> ${cat ? '🐟' : '🦴'} in the jar (more for each day in a row, up to 5)</p>` : ''}
+          <div class="stats">
+            <div><b>${res.score}</b><span>Score</span></div>
+            <div><b>${Math.min(res.meters, d.goalMeters)} m</b><span>Distance</span></div>
+            <div><b>${res.treats}</b><span>Treats</span></div>
+            <div><b>🔥 ${d.streak}</b><span>Streak</span></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost levels-btn">Levels</button>
+            ${res.won ? '<button class="btn ghost rerun">Run it again</button>' : ''}
+            <button class="btn primary again">${res.won ? 'Home ▶' : 'Run again ▶'}</button>
+          </div>
+          <div class="shop">
+            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+            <a class="btn gold" href="${shopUrl('daily')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+          </div>
+        </div>
+      </div>
+    </div>`,
+    go,
+  );
+  startRunner(r, host);
+  r.querySelector('.again')?.addEventListener('click', go);
+  r.querySelector('.rerun')?.addEventListener('click', () => adBreak(() => host.playDaily!()));
+  r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openHome(host)));
 }
 
 // ---------------------------------------------------------------------------

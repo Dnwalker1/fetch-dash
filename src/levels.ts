@@ -1001,6 +1001,8 @@ export interface Progress {
   letters: Record<number, string>;
   /** The bosses beaten (see bosses.ts) */
   bosses: string[];
+  /** Daily Trail (daily.ts): the last day it was finished, the days in a row, and the longest run of days */
+  daily?: { last: string; streak: number; best: number };
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1037,6 +1039,7 @@ export function loadProgress(): Progress {
         bonusTreats: Math.max(0, Math.floor(Number(raw.bonusTreats) || 0)),
         letters: raw.letters && typeof raw.letters === 'object' ? raw.letters : {},
         bosses: Array.isArray(raw.bosses) ? raw.bosses.filter((b: unknown) => typeof b === 'string') : [],
+        daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
       };
       if (raw.v !== PROGRESS_V) {
         // From the old order: move each level's results to its new place, and

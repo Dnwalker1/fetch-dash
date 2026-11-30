@@ -25,6 +25,7 @@ import { loadHero, slothWanted } from '../hero/store';
 import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
+import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
 import { BOSS_TAGS, bossAfter, bossArt, bossBeaten, bossById, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
@@ -515,6 +516,8 @@ export class GameScene extends Phaser.Scene {
   private powerTween?: Phaser.Tweens.Tween;
   // Boss chases (bosses.ts)
   private boss?: BossFight;
+  // Daily Trail (daily.ts): today's run, when this is one
+  private daily?: DailyRun;
   // Rocket pack stretches (Mars Dash, Ring Planet)
   private rocket?: { endAt: number; pack: Img; flames: Phaser.GameObjects.Ellipse[]; out: boolean; fuel: Phaser.GameObjects.Container; bar: Rect };
   private nextRocketAt = Infinity;
@@ -604,15 +607,19 @@ export class GameScene extends Phaser.Scene {
     if (this.load.list.size > 0) this.load.start();
   }
 
-  create(data?: { level?: number; auto?: boolean; boss?: string }): void {
+  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean }): void {
     this.hideLoading();
     // The canvas is RENDER_SCALE times the world's size; zoom in so the world fills it
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     this.popPool = [];
     this.progress = loadProgress();
     this.level = levelById(data?.level ?? this.progress.current);
-    this.progress.current = this.level.id;
+    // (a Daily Trail leaves the player's place on the trail map where it was)
+    if (!data?.daily) this.progress.current = this.level.id;
     this.best = this.progress.best[this.level.id] ?? 0;
+    // Daily Trail: today's trail, shorter (a copy of the level, so its own length is untouched)
+    this.daily = data?.daily ? todaysRun(this.progress) : undefined;
+    if (this.daily) this.level = { ...levelById(this.daily.level), goalMeters: this.daily.goalMeters };
     this.state = 'ready';
     this.baseSpeed = this.level.speed.start;
     this.speedFactor = 1;
@@ -681,6 +688,7 @@ export class GameScene extends Phaser.Scene {
     this.powerTween = undefined;
     this.boss = undefined;
     this.rocket = undefined;
+    if (this.daily) this.letterPlan = [];
     this.rocketPickup = undefined;
     this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
     this.planSecrets();
@@ -784,6 +792,7 @@ export class GameScene extends Phaser.Scene {
     this.addMuteButton();
     this.addPauseAndPaws();
     this.addLetterHud();
+    if (this.daily) this.letterIcons.forEach((l) => l.setVisible(false));
     const bossDef = bossById(data?.boss);
     if (bossDef) this.setupBoss(bossDef);
     this.swipeArrow = this.makeSwipeArrow();
@@ -855,7 +864,7 @@ export class GameScene extends Phaser.Scene {
         this.progress.current = lvl;
         saveProgress(this.progress);
         savePet(this.choice);
-        if (lvl === this.level.id && this.state === 'ready' && !this.boss) {
+        if (lvl === this.level.id && this.state === 'ready' && !this.boss && !this.daily) {
           this.startedAt = this.time.now;
           this.showReady();
         } else {
@@ -867,6 +876,12 @@ export class GameScene extends Phaser.Scene {
         saveProgress(this.progress);
         savePet(this.choice);
         this.scene.start('bonus', { after });
+      },
+      playDaily: () => {
+        closeCards();
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.restart({ level: todaysRun(this.progress).level, daily: true, auto: true });
       },
       playBoss: (id) => {
         const b = bossById(id);
@@ -1180,9 +1195,14 @@ export class GameScene extends Phaser.Scene {
   private showReady(): void {
     this.centerText.setFontSize(30);
     const b = this.boss;
-    const title = b ? `${b.def.icon} Boss chase  ·  ${b.def.name}` : `Level ${this.level.id}  ·  ${this.level.name}`;
+    const d = this.daily;
+    const title = b
+      ? `${b.def.icon} Boss chase  ·  ${b.def.name}`
+      : d
+        ? `\u{1F4C5} Daily Trail  ·  ${this.level.name}\nStarts with ${POWERS[d.power].name}  ·  ${d.goalMeters} m`
+        : `Level ${this.level.id}  ·  ${this.level.name}`;
     this.centerText.setText(`${title}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
-    if (!b) this.showBoosts();
+    if (!b && !d) this.showBoosts();
     if (this.mapBtn) return;
     const btn = this.add.container(GAME_WIDTH - SAFE_X - 70, 70).setDepth(20);
     const bg = this.add
@@ -1229,6 +1249,11 @@ export class GameScene extends Phaser.Scene {
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
     if (this.level.gravity) this.toast(this.level.arrive ?? 'Touchdown on the Moon! Jumps float up here', '#fff8e8');
+    // the Daily Trail's free bonus
+    if (this.daily) {
+      const kind = this.daily.power;
+      this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(kind));
+    }
     // a bonus bought on the start screen comes on once the pet is off and running
     const boost = this.boost;
     this.boost = undefined;
@@ -1278,6 +1303,10 @@ export class GameScene extends Phaser.Scene {
 
     if (this.boss) {
       this.endBoss(reason, won, finished);
+      return;
+    }
+    if (this.daily) {
+      this.endDaily(reason, won, finished);
       return;
     }
     const score = this.score();
@@ -3748,7 +3777,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateHud(): void {
-    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}${this.boss ? '' : `   Best ${this.best}`}`);
+    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}${this.boss || this.daily ? '' : `   Best ${this.best}`}`);
     this.progressFill.width = 200 * (this.boss ? this.boss.tags / BOSS_TAGS : Math.min(1, this.meters() / this.level.goalMeters));
   }
 
@@ -4493,6 +4522,41 @@ export class GameScene extends Phaser.Scene {
       this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
     }
     this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+  }
+
+  // ---------- Daily Trail (daily.ts) ----------
+
+  /** The end of a Daily Trail: the first finish today pays the streak reward; the trail's own scores aren't touched. */
+  private endDaily(reason: string, won: boolean, finished: boolean): void {
+    const p = this.progress;
+    const reward = won ? finishDaily(p) : 0;
+    p.bonusTreats += this.treatCount + this.extraTreats;
+    saveProgress(p);
+    this.updateHud();
+    const score = this.score();
+    const goals = {
+      finish: won,
+      treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
+      clean: this.paws === PAWS,
+    };
+    const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
+    this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {
+      openEnd(this.cardHost(), {
+        level: this.level.id,
+        won,
+        reason,
+        score,
+        best: score,
+        newBest: false,
+        meters: this.meters(),
+        treats: this.treatCount,
+        treatsTotal: this.treatsSpawned,
+        goals,
+        stars,
+        bestStars: stars,
+        daily: { goalMeters: this.level.goalMeters, reward, streak: dailyStreak(p) },
+      });
+    });
   }
 
   // ---------- Boss chases (bosses.ts) ----------

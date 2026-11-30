@@ -50,7 +50,16 @@ Two low-gravity levels added after Canyon Highway (appended, so no level ids mov
 Art: the skies (`art/l22/sky.webp`, `art/l23/sky.webp`) and `props/rocket-pack.webp` were painted with OpenAI
 gpt-image-2. The hills, rocks and craters are the Moon's, recolored (Mars red, Ring Planet ice blue).
 
+## Daily Trail
+
+`src/daily.ts`. One short run a day (450 to 600 m), the same for everyone on the same date: the date picks
+a trail from the ones the player has opened, and a free bonus to start with (Zoomies, Magnet, Bubble or Double).
+- Opens once 3 levels are done; a button under Play on the home screen shows the streak (🔥 days in a row).
+- The first finish each day pays 40 + 20 per streak day (up to 5 days, so 140 at most) into the treat jar.
+  Missing a day starts the streak again. It can be replayed the same day for fun (no second payout).
+- A Daily Trail never changes the trail's own best score, stars, letters or the player's place on the map.
+- Saved in `progress.daily` (last day finished, streak, best streak).
+
 ### Still to come
 
 - Big Honk the Goose (after 10), Billy the Mountain Goat (after 15), Vroom-9000 (after 21): a new entry in `BOSSES` each, plus art.
-- Daily Trail.
