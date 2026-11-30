@@ -344,7 +344,23 @@ export function paintMoonArt(scene: Phaser.Scene): void {
     c.fillStyle = css(0xffffff, 0.5);
     c.fill();
   });
-  // The pet's space helmet: a glass bubble with a rim
+  // The sloth's own little space helmet: a glass bubble, no collar
+  paint(scene, 'sloth-bubble', 48, 48, (c) => {
+    circle(c, 24, 24, 21);
+    c.fillStyle = rad(c, 18, 16, 2, 24, 24, 21, [[0, 0xffffff, 0.1], [0.8, 0xbfe6ff, 0.12], [1, 0xbfe6ff, 0.4]]);
+    c.fill();
+    c.beginPath();
+    c.arc(24, 24, 21, 0, TAU);
+    c.strokeStyle = css(0xe8f6ff, 0.85);
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.beginPath();
+    c.arc(24, 24, 16, Math.PI * 1.05, Math.PI * 1.45);
+    c.strokeStyle = css(0xffffff, 0.85);
+    c.lineWidth = 2.4;
+    c.stroke();
+  });
+  // The pet's space helmet when its painted picture (art/props/helmet.webp) didn't load: a glass bubble with a rim
   paint(scene, 'helmet', 64, 64, (c) => {
     circle(c, 32, 30, 28);
     c.fillStyle = rad(c, 24, 20, 2, 32, 30, 28, [[0, 0xffffff, 0.12], [0.8, 0xbfe6ff, 0.1], [1, 0xbfe6ff, 0.35]]);

@@ -104,6 +104,16 @@ interface Greet {
  * `lift` is the push up (px/s/s) on top of cancelling the level's gravity.
  */
 const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
+/**
+ * The space helmet (low-gravity levels): a padded pet helmet with ear
+ * pockets, seen from the side (art/props/helmet.webp). Like the sloth, it sits
+ * on the top of the pet's head, found from each frame's outline.
+ * seat: the spot in the picture that goes on the top of the head (share of width, height).
+ * size: its height as a share of the standing pet's height.
+ * chewyDrop: Chewy is painted with the sloth on his head, so his own head top is this much lower (share of his height).
+ * slothLift: with a helmet on, the sloth sits up on top of it (share of the helmet's height above the head top).
+ */
+const HELMET = { seat: { x: 0.59, y: 0.2 }, size: { dog: 0.78, cat: 0.82 }, chewyDrop: 0.2, slothLift: 0.17 };
 
 /** A boss chase (bosses.ts): the boss on the trail ahead, and how the chase is going. */
 interface BossFight {
@@ -481,6 +491,12 @@ export class GameScene extends Phaser.Scene {
   private nightLight?: Img;
   // The Moon: the pet's space helmet
   private helmet?: Img;
+  /** the standing pet's height in its picture's pixels, which sizes the helmet */
+  private helmetBaseH = 0;
+  /** a little glass bubble on the sloth's head, when the pet wears a helmet */
+  private slothBubble?: Img;
+  /** Chewy's painted sloth, drawn again over his helmet so it rides on top of it */
+  private chewyTop?: Phaser.GameObjects.Image;
 
   // Power bonuses (see art/powers.ts): the one that's on, and the bubble shield
   private power?: { kind: PowerKind; leftMs: number; badge: Phaser.GameObjects.Container; bar: Rect };
@@ -670,6 +686,8 @@ export class GameScene extends Phaser.Scene {
     this.nextHorizonAt = this.level.horizon ? this.level.horizon.firstM * SCORE.pixelsPerMeter : Infinity;
     this.nightLight = undefined;
     this.helmet = undefined;
+    this.slothBubble = undefined;
+    this.chewyTop = undefined;
     this.power = undefined;
     this.shield = undefined;
     this.powerFactor = 1;
@@ -2835,7 +2853,15 @@ export class GameScene extends Phaser.Scene {
       };
       this.time.delayedCall(3000, strike);
     }
-    if (this.level.gravity) this.helmet = this.art(this.add.image(0, 0, 'helmet')).setDepth(2.05);
+    if (this.level.gravity) {
+      const stand = headTop(this, this.look.idle, this.look.stand ?? '__BASE', false);
+      if (stand) {
+        this.helmetBaseH = stand.h;
+        this.helmet = this.add.image(0, 0, 'helmet').setDepth(2.05);
+        this.slothBubble = this.add.image(0, 0, 'sloth-bubble').setDepth(2.07).setVisible(false);
+        if (paintedWithSloth(this.choice)) this.chewyTop = this.add.image(0, 0, this.look.idle).setVisible(false);
+      }
+    }
     this.followPet();
   }
 
@@ -2848,15 +2874,60 @@ export class GameScene extends Phaser.Scene {
       sh.bubble.setPosition(sp.x, sp.y - sp.displayHeight * 0.5).setDepth(sp.depth + 0.06).setScale(artScale(this, 'shield-bubble', size / 96));
     }
     if (this.nightLight) this.nightLight.setPosition(this.pet.x, this.pet.y);
+    this.syncHelmet();
+  }
+
+  /** Puts the helmet on the pet's head in the frame showing (hidden from behind, or if the head can't be found). */
+  private syncHelmet(): void {
     const hm = this.helmet;
-    if (hm) {
-      const sp = this.petSprite;
-      const w = sp.displayWidth;
-      const h = sp.displayHeight;
-      const left = sp.x - w * sp.originX;
-      const front = sp.flipX ? left + w * 0.2 : left + w * 0.8;
-      hm.setPosition(front, sp.y - h * 0.68).setDepth(sp.depth + 0.05).setVisible(sp.visible);
-      hm.setScale(artScale(this, 'helmet', Math.max(0.6, (h * 0.6) / 64)));
+    if (!hm) return;
+    const sp = this.petSprite;
+    const back = sp.texture.key.includes('-back-');
+    const o = sp.visible && !back ? headTop(this, sp.texture.key, sp.frame.name, false) : undefined;
+    if (!o) {
+      hm.setVisible(false);
+      this.chewyTop?.setVisible(false);
+      this.slothBubble?.setVisible(false);
+      return;
+    }
+    const drop = paintedWithSloth(this.choice) ? HELMET.chewyDrop * this.helmetBaseH : 0;
+    let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+    const dy = (o.y + drop - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    if (sp.flipX) dx = -dx;
+    const c = Math.cos(sp.rotation);
+    const n = Math.sin(sp.rotation);
+    const tall = HELMET.size[this.choice.species === 'cat' ? 'cat' : 'dog'] * this.helmetBaseH * Math.abs(sp.scaleY);
+    hm.setOrigin(sp.flipX ? 1 - HELMET.seat.x : HELMET.seat.x, HELMET.seat.y)
+      .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
+      .setRotation(sp.rotation)
+      .setFlipX(sp.flipX)
+      .setScale(tall / hm.height)
+      .setDepth(sp.depth + 0.04)
+      .setAlpha(sp.alpha)
+      .setVisible(true);
+    // Chewy's own sloth: the part above his head is drawn again over the helmet, and gets its bubble
+    // (a brought-along sloth gets it in syncSloth)
+    const top = this.chewyTop;
+    if (top) {
+      top.setTexture(sp.texture.key, sp.frame.name)
+        .setOrigin(sp.originX, sp.originY)
+        .setPosition(sp.x, sp.y)
+        .setScale(sp.scaleX, sp.scaleY)
+        .setRotation(sp.rotation)
+        .setFlipX(sp.flipX)
+        .setDepth(sp.depth + 0.05)
+        .setAlpha(sp.alpha)
+        .setVisible(true);
+      const w = HELMET.chewyDrop * this.helmetBaseH * 1.6;
+      const fx = sp.flipX ? sp.frame.realWidth - o.x : o.x;
+      top.setCrop(fx - w / 2, 0, w, o.y + drop * 1.05);
+    }
+    if (paintedWithSloth(this.choice) && this.slothBubble) {
+      this.slothBubble
+        .setPosition(sp.x + (dx + 0.02 * tall * (sp.flipX ? -1 : 1)) * c - (dy - drop * sp.scaleY + 0.12 * tall) * n, sp.y + dx * n + (dy - drop * sp.scaleY + 0.12 * tall) * c)
+        .setScale((0.36 * tall) / this.slothBubble.height)
+        .setDepth(sp.depth + 0.06)
+        .setVisible(true);
     }
   }
 
@@ -3233,6 +3304,9 @@ export class GameScene extends Phaser.Scene {
       return true;
     }
     if (t.getData('rocket')) {
+      (t.getData('extras') as Phaser.GameObjects.GameObject[] | undefined)?.forEach((e) => e.destroy());
+      const ring = this.add.circle(t.x, t.y, 16, 0xffffff, 0).setStrokeStyle(5, 0xffc93c).setDepth(5);
+      this.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
       t.destroy();
       this.rocketPickup = undefined;
       this.startRocket();
@@ -4193,7 +4267,10 @@ export class GameScene extends Phaser.Scene {
     const seat = useBack ? SLOTH.seat.back : SLOTH.seat.side;
     s.setTexture(useBack ? SLOTH.back : SLOTH.side);
     let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
-    const dy = (o.y + SLOTH.sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    let dy = (o.y + SLOTH.sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    // with a space helmet on, it sits up on top of the helmet
+    const hm = this.helmet?.visible ? this.helmet : undefined;
+    if (hm) dy -= HELMET.slothLift * hm.displayHeight;
     if (sp.flipX) dx = -dx;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
@@ -4207,6 +4284,16 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(sp.alpha)
       .setTint(this.petDim ? dim(0xffffff) : 0xffffff)
       .setVisible(sp.visible);
+    const bb = this.slothBubble;
+    if (bb) {
+      // the bubble goes round the sloth's head (the upper middle of its picture)
+      const hx = s.x + (sp.flipX ? -1 : 1) * (0.62 - seat.x) * s.displayWidth;
+      const hy = s.y + (0.3 - seat.y) * s.displayHeight;
+      bb.setPosition(hx, hy)
+        .setScale((0.78 * s.displayHeight) / bb.height)
+        .setDepth(s.depth + 0.01)
+        .setVisible(!!hm && s.visible);
+    }
   }
 
   private drawBackground(): void {
@@ -4389,23 +4476,42 @@ export class GameScene extends Phaser.Scene {
 
   /** A rocket pack waiting on the trail, glowing: run into it to put it on. */
   private spawnRocketPack(x: number): void {
-    const y = this.groundAt(x) - 34;
-    const t = this.art(this.add.image(x, y, 'rocket-pack').setDepth(1.1), 0.9);
+    // It floats up off the ground in a glowing ring with sparkles, like a prize,
+    // so it doesn't read as one more rock on the trail.
+    // (low enough that the smallest pets still run into it)
+    const y = this.groundAt(x) - 46;
+    const halo = this.add.circle(x, y, 40, 0xfffbe6, 0.6).setStrokeStyle(4, 0xffc93c).setDepth(1.05);
+    this.decor.add(halo);
+    (halo.body as Body).setVelocityX(-this.speed);
+    this.tweens.add({ targets: halo, scale: { from: 0.92, to: 1.1 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const t = this.art(this.add.image(x, y, 'rocket-pack').setDepth(1.1), 1.05);
     t.setData('rocket', true);
     this.treats.add(t);
     const body = t.body as Body;
     body.setAllowGravity(false);
     body.setVelocityX(-this.speed);
     this.roomyTreat(t);
-    this.tweens.add({ targets: t, angle: { from: -6, to: 6 }, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const glow = this.add.circle(x, y, 30, 0xfff2b0, 0.35).setDepth(1.05);
-    this.decor.add(glow);
-    (glow.body as Body).setVelocityX(-this.speed);
-    this.tweens.add({ targets: glow, scale: { from: 0.8, to: 1.25 }, alpha: { from: 0.45, to: 0.15 }, duration: 600, yoyo: true, repeat: -1 });
+    this.tweens.add({ targets: t, angle: { from: -8, to: 8 }, duration: 480, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const extras: Phaser.GameObjects.GameObject[] = [halo];
+    [[-38, -30, 0], [40, -20, 260], [34, 34, 520], [-36, 30, 780]].forEach(([dx, dy, delay]) => {
+      const st = this.add.text(x + dx, y + dy, '\u2726', { fontFamily: 'Arial, sans-serif', fontSize: '20px', color: '#fff3a8', resolution: RENDER_SCALE }).setOrigin(0.5).setDepth(1.12);
+      this.decor.add(st);
+      (st.body as Body).setVelocityX(-this.speed);
+      this.tweens.add({ targets: st, alpha: { from: 1, to: 0.15 }, scale: { from: 1.15, to: 0.6 }, duration: 520, delay, yoyo: true, repeat: -1 });
+      extras.push(st);
+    });
+    const tag = this.add
+      .text(x, y - 56, 'Grab it!', { fontFamily: 'Arial, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#fff8e8', stroke: '#16202a', strokeThickness: 4, resolution: RENDER_SCALE })
+      .setOrigin(0.5)
+      .setDepth(1.12);
+    this.decor.add(tag);
+    (tag.body as Body).setVelocityX(-this.speed);
+    extras.push(tag);
+    t.setData('extras', extras);
     this.rocketPickup = t;
     this.nextRocketAt = Infinity;
     this.nextSpawnIn = 700;
-    this.hint('rocket-pack', 'A rocket pack! Run into it');
+    this.hint('rocket-pack', 'A rocket pack! Run into the glowing ring to grab it');
   }
 
   /** The pack goes on: a fuel gauge in the corner, and holding now flies. */

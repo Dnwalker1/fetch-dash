@@ -63,3 +63,15 @@ a trail from the ones the player has opened, and a free bonus to start with (Zoo
 ### Still to come
 
 - Big Honk the Goose (after 10), Billy the Mountain Goat (after 15), Vroom-9000 (after 21): a new entry in `BOSSES` each, plus art.
+
+## Space helmet and rocket pack pickup (Don's notes, Nov 30)
+
+- The space helmet is now a padded pet helmet with ear pockets
+  (art/props/helmet.webp, painted with OpenAI). It sits on the top of the
+  pet's head, found from each frame's outline the way the sloth is (HELMET in
+  GameScene.ts). A sloth rides on top of the helmet in its own little glass
+  bubble. Chewy's painted sloth is drawn again over his helmet.
+- The rocket pack floats in a glowing ring with sparkles and a "Grab it!"
+  tag, so it doesn't read as an obstacle.
+- Runs into the screen (Level 21) crouch with a squashed run from behind
+  until a rear-view slide is painted.
