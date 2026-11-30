@@ -3437,7 +3437,8 @@ export class GameScene extends Phaser.Scene {
     if (allLetters(this.progress, this.level.id)) {
       this.progress.bonusTreats += LETTER_CHEST;
       this.toast(`F-E-T-C-H! A treat chest: +${LETTER_CHEST} treats`, '#b8860b');
-      this.confetti();
+      // (mid-run: it lands, then fades away)
+      this.confetti(false);
       this.petSound(2);
     } else {
       this.toast(`You found the letter ${ch}!`, '#b8860b');
@@ -3779,7 +3780,8 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private confetti(): void {
+  /** Confetti falling to the ground. At the finish it stays (behind the end card); `stay` false fades it once it lands. */
+  private confetti(stay = true): void {
     const colors = [0xd6402b, 0xf2c14e, 0x3f7d3a, 0x5aa7e6, 0xe07ab8];
     for (let i = 0; i < 70; i++) {
       const piece = this.add
@@ -3792,6 +3794,9 @@ export class GameScene extends Phaser.Scene {
         angle: Phaser.Math.Between(-360, 360),
         duration: Phaser.Math.Between(1400, 2600),
         ease: 'Sine.easeIn',
+        onComplete: () => {
+          if (!stay) this.tweens.add({ targets: piece, alpha: 0, delay: 300, duration: 500, onComplete: () => piece.destroy() });
+        },
       });
     }
   }
