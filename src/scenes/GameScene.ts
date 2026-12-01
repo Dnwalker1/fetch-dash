@@ -1406,9 +1406,10 @@ export class GameScene extends Phaser.Scene {
     this.updateHud();
     // the next level's pictures, while the card is up
     if (won) this.prefetch(id + 1);
+    if (won) this.happySpin(stars);
 
-    // Give the crash or the cheer a moment before the card slides in
-    this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {
+    // Give the crash or the cheer (and the happy spin) a moment before the card slides in
+    this.time.delayedCall(won ? 1500 : 650, () => {
       openEnd(this.cardHost(), {
         level: id,
         won,
@@ -1438,6 +1439,38 @@ export class GameScene extends Phaser.Scene {
     const floor = this.onLedge?.top ?? this.shadowFloor();
     const y = floor - this.pet.height / 2;
     if (this.pet.y < y - 1) this.tweens.add({ targets: this.pet, y, duration: 260, ease: 'Quad.easeIn', onComplete: () => this.dust(5) });
+  }
+
+  /**
+   * A level won: the pet hops and turns around for joy, and a gold star
+   * pops up over it for each star earned, one by one.
+   */
+  private happySpin(stars: number): void {
+    if (this.horizon) return;
+    const sp = this.petSprite;
+    const sx = sp.scaleX;
+    const y = sp.y;
+    this.tweens.add({ targets: sp, y: y - 44, duration: 280, yoyo: true, ease: 'Quad.easeOut', delay: 150 });
+    this.tweens.add({ targets: sp, scaleX: -sx, duration: 140, yoyo: true, repeat: 1, ease: 'Sine.easeInOut', delay: 150, onComplete: () => sp.setScale(sx, sp.scaleY) });
+    const top = y - sp.displayHeight - 40;
+    for (let i = 0; i < stars; i++) {
+      const star = this.add
+        .text(sp.x, y - sp.displayHeight * 0.5, '\u2605', { fontFamily: 'Arial, sans-serif', fontSize: '46px', color: '#ffd23a', stroke: '#7a5200', strokeThickness: 5, resolution: RENDER_SCALE })
+        .setOrigin(0.5)
+        .setDepth(12)
+        .setScale(0);
+      this.tweens.add({
+        targets: star,
+        x: sp.x + (i - (stars - 1) / 2) * 58,
+        y: top - (i === 1 ? 14 : 0),
+        scale: 1,
+        angle: { from: -40, to: 0 },
+        delay: 420 + i * 260,
+        duration: 340,
+        ease: 'Back.easeOut',
+        onStart: () => sfx.ding(),
+      });
+    }
   }
 
   private cheer(): void {
