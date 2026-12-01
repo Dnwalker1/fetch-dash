@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.goodwookie.fetchdash'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.fetchgames"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Play Games Services v2 (v1 is shut down). Sign-in, achievements, leaderboards.
+  implementation "com.google.android.gms:play-services-games-v2:21.0.0"
+}

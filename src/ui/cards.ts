@@ -11,6 +11,7 @@ import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, game
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
+import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, paintedWithSloth } from '../art/rider';
 import {
@@ -1128,6 +1129,7 @@ const ICON = {
   bandana: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M5 11q15 7 30 0l-2 5Q26 34 20 34 14 34 7 16z" fill="#24346a"/><circle cx="14" cy="19" r="1.6" fill="#fff" stroke="none"/><circle cx="24" cy="22" r="1.6" fill="#fff" stroke="none"/><circle cx="19" cy="27" r="1.6" fill="#fff" stroke="none"/></svg>',
   jar: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><rect x="11" y="5" width="18" height="5" rx="1.5" fill="#a85433"/><path d="M10 12h20q3 0 3 4v15q0 5-5 5H12q-5 0-5-5V16q0-4 3-4z" fill="#eaf4f7"/><g transform="translate(12 19) scale(.42)"><path d="M8 3a5 5 0 0 1 4.6 3h14.8A5 5 0 1 1 32 12a5 5 0 1 1-4.6 2H12.6A5 5 0 1 1 8 8a5 5 0 1 1 0-5z" fill="#f6e7c6" stroke="#7a5a28" stroke-width="3"/></g></svg>',
   shirt: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M14 5l-9 5 3 8 4-2v19h16V16l4 2 3-8-9-5q-2 4-6 4t-6-4z" fill="#fff"/><circle cx="20" cy="21" r="4.5" fill="#c79a3e"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24" fill="#ffd76a" stroke="#16202a" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5a3.5 3.5 0 0 1-3.5 3.5" fill="none"/><path d="M12 13v4M8.5 21h7l-1-4h-5z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
@@ -1158,6 +1160,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>
       <div class="topbar">
         ${treatPill(host)}
+        <button class="round awardsbtn" data-open="awards" aria-label="Awards">${ICON.trophy}</button>
         <button class="round settings" aria-label="Settings">${ICON.gear}</button>
       </div>
       ${opts.reveal ? `<div class="meet"><b>Meet ${esc(cap(name))}!</b> Your hero is ready.${hero?.portrait ? ' <button class="link portrait">See the portrait</button>' : ''}</div>` : ''}
@@ -1210,6 +1213,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'wardrobe') openWardrobe(host);
       else if (to === 'treats') openTreats(host);
       else if (to === 'merch') openMerch(host);
+      else if (to === 'awards') openAwards(host);
       else if (to === 'home') openHome(host);
     }),
   );
@@ -1323,6 +1327,57 @@ export function openMerch(host: CardHost): void {
      </div>`,
   );
   r.querySelector('.addphoto')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 4 }));
+}
+
+/** Achievements and leaderboards (awards.ts): the list on this phone, and Play Games / Game Center in the app. */
+export function openAwards(host: CardHost): void {
+  const p = host.progress();
+  const list = awardList(p);
+  const got = list.filter((a) => a.done).length;
+  const boards = boardList(p);
+  const rows = list
+    .map(({ def, value, done }) => {
+      const secret = def.hidden && !done;
+      const pct = Math.round((100 * value) / def.steps);
+      return `<li class="award${done ? ' done' : ''}${secret ? ' secret' : ''}">
+        <i>${secret ? '❔' : def.icon}</i>
+        <div class="grow"><b>${secret ? 'Secret achievement' : esc(def.name)}</b><small>${secret ? 'Keep playing to find it' : esc(def.desc)}</small>
+        ${!done && def.steps > 1 ? `<div class="bar"><span style="width:${pct}%"></span></div><small>${value.toLocaleString()} / ${def.steps.toLocaleString()}</small>` : ''}</div>
+        ${done ? '<em class="tick" aria-label="Done">✓</em>' : ''}
+      </li>`;
+    })
+    .join('');
+  const r = homeCard(
+    host,
+    'awards',
+    'Awards',
+    `<div class="row warm gamesrow"></div>
+     <h2>Your scores</h2>
+     <div class="scores">${boards.map((b) => `<div><b>${b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
+     <h2>Achievements · ${got} of ${list.length}</h2>
+     <ul class="awardlist">${rows}</ul>`,
+  );
+  const row = r.querySelector<HTMLElement>('.gamesrow')!;
+  const fill = () => {
+    if (!row.isConnected) return stop();
+    const svc = games.service === 'gamecenter' ? 'Game Center' : 'Google Play Games';
+    if (!inApp()) {
+      row.innerHTML = `<div class="grow"><b>Leaderboards</b><br><small>In the phone app, your achievements and scores go to Google Play Games or Game Center, so you can see how you rank against other players.</small></div>`;
+    } else if (games.off === 'age') {
+      row.innerHTML = `<div class="grow"><b>Leaderboards are off</b><br><small>Your achievements are saved on this phone.</small></div>`;
+    } else if (!games.available) {
+      row.innerHTML = `<div class="grow"><b>Leaderboards</b> <span class="soon-tag">Coming soon</span><br><small>Your achievements are saved on this phone and will carry over.</small></div>`;
+    } else if (!games.signedIn) {
+      row.innerHTML = `<div class="grow"><b>${svc}</b><br><small>Sign in to see the leaderboards and keep your achievements with your other games.</small></div><button class="btn primary signin">Sign in</button>`;
+    } else {
+      row.innerHTML = `<div class="grow"><b>${svc}</b><br><small>You're signed in. Leaderboards show your ${svc} name, never your pet's name or picture.</small></div>
+        <div class="actions"><button class="btn ghost native" data-what="achievements">Achievements</button><button class="btn primary native" data-what="leaderboards">Leaderboards</button></div>`;
+    }
+    row.querySelector('.signin')?.addEventListener('click', () => signInNative());
+    row.querySelectorAll<HTMLButtonElement>('.native').forEach((b) => b.addEventListener('click', () => showNative(b.dataset.what as 'achievements' | 'leaderboards')));
+  };
+  const stop = onGamesStatus(fill);
+  fill();
 }
 
 export function openSettings(host: CardHost): void {

@@ -7,6 +7,7 @@ import { type EdgeInsets, initialWindowMetrics, SafeAreaProvider, useSafeAreaIns
 import { WebView } from 'react-native-webview';
 
 import { adStatusScript, ads, type AdStatus } from './ads';
+import { games } from './games';
 import { getPlayerId, playerIdScript, type PlayerId } from './playerId';
 import { prepareGame } from './prepareGame';
 
@@ -115,8 +116,14 @@ function Game() {
           injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + safeAreaScript(insets)}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
-          // shows an ad if one is due, then tells the game to carry on.
-          onMessage={(e) => ads.handle(e.nativeEvent.data, (js) => web.current?.injectJavaScript(js))}
+          // shows an ad if one is due, then tells the game to carry on. It also
+          // sends its achievements and scores (src/awards.ts) for games.ts to
+          // pass on to Play Games / Game Center.
+          onMessage={(e) => {
+            const reply = (js: string) => web.current?.injectJavaScript(js);
+            ads.handle(e.nativeEvent.data, reply);
+            games.handle(e.nativeEvent.data, reply);
+          }}
           // Sound effects start on the first tap without asking.
           mediaPlaybackRequiresUserAction={false}
           allowsInlineMediaPlayback

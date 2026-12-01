@@ -1,0 +1,10 @@
+{
+  "name": "fetch-games",
+  "version": "1.0.0",
+  "description": "Google Play Games and Game Center for Fetch Dash (achievements and leaderboards)",
+  "main": "index.ts",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Goodwookie Productions",
+  "homepage": "https://goodwookie.com"
+}

@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BonusScene } from './scenes/BonusScene';
 import { GameScene } from './scenes/GameScene';
 import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_SIDE_PX } from './config';
+import { startGames } from './awards';
+import { loadProgress } from './levels';
 
 // The cards keep clear of the phone's camera hole too (cards.css)
 document.documentElement.style.setProperty('--fd-safe-x', `${SAFE_SIDE_PX}px`);
@@ -32,6 +34,9 @@ const game = new Phaser.Game({
   // The first scene listed starts. ?bonus=1 opens the Backyard Toss bonus round straight away (for testing).
   scene: new URLSearchParams(location.search).has('bonus') ? [BonusScene, GameScene] : [GameScene, BonusScene],
 });
+
+// Achievements and leaderboards: say hello to the phone app's Play Games / Game Center (awards.ts)
+startGames(loadProgress());
 
 // Handy for debugging and automated checks during development only.
 if (import.meta.env.DEV) {
