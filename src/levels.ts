@@ -1,5 +1,6 @@
 import { EASY_START, GROUND_Y } from './config';
 import type { LedgeStyle } from './art/ledges';
+import { BOSSES } from './bosses';
 
 /**
  * The levels. Each one is a trail with its own look, obstacles and critters,
@@ -1001,6 +1002,8 @@ export interface Progress {
   letters: Record<number, string>;
   /** The bosses beaten (see bosses.ts) */
   bosses: string[];
+  /** Bosses ready to chase: the level before was won since the last lost chase (see bossReady in bosses.ts) */
+  bossTry?: string[];
   /** Daily Trail (daily.ts): the last day it was finished, the days in a row, and the longest run of days */
   daily?: { last: string; streak: number; best: number };
 }
@@ -1039,6 +1042,7 @@ export function loadProgress(): Progress {
         bonusTreats: Math.max(0, Math.floor(Number(raw.bonusTreats) || 0)),
         letters: raw.letters && typeof raw.letters === 'object' ? raw.letters : {},
         bosses: Array.isArray(raw.bosses) ? raw.bosses.filter((b: unknown) => typeof b === 'string') : [],
+        bossTry: Array.isArray(raw.bossTry) ? raw.bossTry.filter((b: unknown) => typeof b === 'string') : undefined,
         daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
       };
       if (raw.v !== PROGRESS_V) {
@@ -1051,6 +1055,8 @@ export function loadProgress(): Progress {
         p.current = moved(p.current);
         p.unlocked = Math.min(LEVELS.length, Math.max(p.unlocked, ...p.done.map((d) => d + 1), p.current));
       }
+      // From before a lost chase sent players back a level: every boss whose level is done is ready to chase
+      p.bossTry ??= BOSSES.filter((b) => p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
       return p;
     }
     // Carry over the best score from before there were levels

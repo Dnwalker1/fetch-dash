@@ -26,7 +26,7 @@ import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
-import { BOSS_TAGS, bossAfter, bossArt, bossBeaten, bossById, type BossDef, type BossThrow } from '../bosses';
+import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
 type State = 'ready' | 'playing' | 'finish' | 'over';
@@ -146,6 +146,13 @@ const BOSS_SCALE = 0.85;
 const BOSS_VX: Record<BossThrow, number> = { roll: 170, drop: 0, fly: 230 };
 /** The bottom of a flying thing, this many px above the ground (a sliding pet fits under, a standing one doesn't). */
 const BOSS_FLY_BOTTOM = 42;
+/**
+ * The ball thief: at the end of the level before an unbeaten boss, the boss
+ * runs in on foot, grabs the ball off the trail and runs off with it.
+ * startAhead: how far ahead of the pet the ball is when the boss shows up (px).
+ * inVx / outVx: how fast it runs in and away, on top of the trail's own speed (px per second).
+ */
+const THIEF = { startAhead: 620, inVx: 700, outVx: 520, scale: 0.85, grabMs: 650 };
 /** A dizzy boss drifts back to this far ahead of the pet (screen px, its middle). */
 const BOSS_REACH = 70;
 /** And stays dizzy there this long before shaking it off (ms). */
@@ -441,6 +448,10 @@ export class GameScene extends Phaser.Scene {
   private best = 0;
   private nextSpawnIn = 0;
   private ballSpawned = false;
+  /** the boss after this level, when it isn't beaten yet: it steals the ball at the end (see updateThief) */
+  private thief?: { def: BossDef; img?: Img; phase: 'wait' | 'in' | 'grab' | 'out' | 'gone'; at: number };
+  /** the ball was stolen: the level still ends where the ball was, but nothing is caught */
+  private stolen = false;
   private ball?: Img;
   private finishAt = 0;
   /** no distractions before this time (just back from a run into the screen or a tunnel) */
@@ -572,6 +583,9 @@ export class GameScene extends Phaser.Scene {
     queueLevel(this, l, loadPet());
     const boss = bossById(data?.boss);
     if (boss) queueArt(this, bossArt(boss));
+    // the boss who steals the ball at the end of this level (its whole chase, so the chase starts quickly)
+    const thief = !boss && !(data as { daily?: boolean } | undefined)?.daily ? bossAfter(l.id) : undefined;
+    if (thief && !bossBeaten(loadProgress(), thief)) queueArt(this, bossArt(thief));
     // A sign while the pictures come, so a slow connection doesn't look like
     // a blank screen. (A file that doesn't come gives up after a while, see
     // loader.timeout in main.ts, and the level is drawn without it.)
@@ -646,6 +660,9 @@ export class GameScene extends Phaser.Scene {
     this.nextSpawnIn = 600;
     this.ballSpawned = false;
     this.ball = undefined;
+    this.stolen = false;
+    const gate = !data?.boss && !this.daily ? bossAfter(this.level.id) : undefined;
+    this.thief = gate && !bossBeaten(this.progress, gate) && this.textures.exists(gate.art.run) ? { def: gate, phase: 'wait', at: 0 } : undefined;
     this.calmUntil = 0;
     this.lastObstacleEnd = -Infinity;
     this.backLook = undefined;
@@ -1348,6 +1365,8 @@ export class GameScene extends Phaser.Scene {
       // a boss after this level opens the next one when it's beaten (players already past it keep their levels)
       const gate = bossAfter(id);
       const opens = gate && !bossBeaten(this.progress, gate) ? id : id + 1;
+      // the boss ran off with the ball: it can be chased now
+      if (gate && !bossBeaten(this.progress, gate)) armBoss(this.progress, gate);
       this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, opens));
     }
     saveProgress(this.progress);
@@ -1370,6 +1389,7 @@ export class GameScene extends Phaser.Scene {
         goals,
         stars,
         bestStars: this.progress.stars[id] ?? 0,
+        thief: won && this.stolen ? this.thief?.def.id : undefined,
       });
     });
   }
@@ -1414,6 +1434,12 @@ export class GameScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.petSprite);
     this.petSprite.setAlpha(1);
     this.stopSlide();
+    // the boss got there first (or grabs it now, if the pet somehow beat it there)
+    if (this.thief && !this.stolen) this.thiefGrabs();
+    if (this.stolen) {
+      this.petSound(2);
+      return;
+    }
     // the ball comes off the trail and into the pet's mouth
     let ball = this.ball;
     if (!ball?.active) ball = this.ball = this.art(this.add.image(0, 0, this.ballKey()));
@@ -1435,14 +1461,17 @@ export class GameScene extends Phaser.Scene {
     this.scrollWorld(dx);
     this.updatePetPosition();
     this.holdBall();
+    this.updateThief(dt);
     this.updateHud();
-    if (this.brakeFactor <= 0 && this.grounded && this.time.now - this.finishAt > FINISH_STOP_S * 1000 + 250) this.endRun('You caught the ball!', true);
+    if (this.brakeFactor <= 0 && this.grounded && this.time.now - this.finishAt > FINISH_STOP_S * 1000 + 250) {
+      this.endRun(this.stolen && this.thief ? `${this.thief.def.short} stole the ball!` : 'You caught the ball!', true);
+    }
   }
 
   /** The caught ball sits in the pet's mouth, at the front of its head. */
   private holdBall(): void {
     const b = this.ball;
-    if (!b?.active) return;
+    if (!b?.active || this.stolen) return;
     // (the painted catch has the ball in its mouth already)
     b.setVisible(!(this.grounded && !this.level.ball && this.extra.catch));
     const sp = this.petSprite;
@@ -1532,6 +1561,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (!this.ballSpawned && remainingPx <= GAME_WIDTH - PET.homeX) this.spawnBall(remainingPx);
+    this.updateThief(dt);
 
     // No new obstacles in the final stretch, so the finish stays clear
     this.nextSpawnIn -= dx;
@@ -1699,7 +1729,7 @@ export class GameScene extends Phaser.Scene {
     const extra = this.extra;
     // the painted catch: trotting with the ball, then braking to a proud stand
     // (its ball is the tennis ball, so not on the Moon)
-    const catchArt = this.state === 'finish' && !this.level.ball ? extra.catch : undefined;
+    const catchArt = this.state === 'finish' && !this.level.ball && !this.stolen ? extra.catch : undefined;
     if (this.sliding || !onGround) this.standing = false;
     if (this.sliding) {
       sp.anims.stop();
@@ -4673,6 +4703,84 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Makes this run a boss chase: the boss waits ahead with the ball, and the level's own extras are off. */
+  /**
+   * The end of the level before an unbeaten boss: once the ball is in sight,
+   * the boss runs in, grabs it and runs off with it. The pet still finishes
+   * the level, just without the ball, and the boss chase comes next.
+   */
+  private updateThief(dt: number): void {
+    const th = this.thief;
+    if (!th || th.phase === 'gone') return;
+    const def = th.def;
+    const ball = this.ball;
+    if (th.phase === 'wait') {
+      if (this.state !== 'playing' || this.horizon || !ball?.active || ball.x - (this.pet.x + this.petW / 2) > THIEF.startAhead) return;
+      const x = GAME_WIDTH + 140;
+      th.img = this.art(this.add.image(x, this.groundAt(x) + 4, def.art.run).setOrigin(0.5, 1).setDepth(1.6).setFlipX(true), THIEF.scale);
+      this.tweens.add({ targets: th.img, angle: { from: -3, to: 3 }, duration: 140, yoyo: true, repeat: -1 });
+      th.phase = 'in';
+      this.toast(`Hey! It\u2019s ${def.name}!`, this.darkSky ? '#fff8e8' : '#d6402b');
+      sfx.whistle();
+      return;
+    }
+    const img = th.img;
+    if (!img?.active) {
+      th.phase = 'gone';
+      return;
+    }
+    const v = this.speed;
+    img.y = this.groundAt(img.x) + 4;
+    if (th.phase === 'in') {
+      img.x -= (v + THIEF.inVx) * dt;
+      if (!ball?.active || img.x - img.displayWidth * 0.3 <= ball.x) this.thiefGrabs();
+    } else if (th.phase === 'grab') {
+      // it stops with the ball (moving back with the trail), turns round, and is off
+      img.x -= v * dt;
+      if (this.time.now - th.at > THIEF.grabMs) {
+        th.phase = 'out';
+        img.setFlipX(false);
+      }
+    } else if (th.phase === 'out') {
+      img.x += THIEF.outVx * dt;
+      if (img.x - img.displayWidth / 2 > GAME_WIDTH + 40) {
+        img.destroy();
+        this.ball?.destroy();
+        th.phase = 'gone';
+        return;
+      }
+    }
+    this.carryBall();
+  }
+
+  /** The boss has the ball: it goes where the boss holds it. */
+  private thiefGrabs(): void {
+    const th = this.thief!;
+    this.stolen = true;
+    th.phase = th.img?.active ? 'grab' : 'gone';
+    th.at = this.time.now;
+    const ball = this.ball;
+    if (ball?.active) {
+      if (ball.body) {
+        this.decor.remove(ball);
+        this.physics.world.disable(ball);
+      }
+      if (!th.img?.active) ball.destroy();
+    }
+    this.toast(`${th.def.short} stole the ball!`, this.darkSky ? '#fff8e8' : '#d6402b');
+    sfx.bonk();
+    this.carryBall();
+  }
+
+  private carryBall(): void {
+    const th = this.thief;
+    const img = th?.img;
+    const ball = this.ball;
+    if (!th || !img?.active || !ball?.active || !this.stolen) return;
+    const c = th.def.carry;
+    const fx = img.flipX ? 1 - c.x : c.x;
+    ball.setPosition(img.x + (fx - 0.5) * img.displayWidth, img.y - (1 - c.y) * img.displayHeight).setDepth(img.depth + 0.01);
+  }
+
   private setupBoss(def: BossDef): void {
     this.baseSpeed = def.speed;
     // just the boss and what it throws: no tunnels, climbs, water, runs into the screen, bonuses or secrets
@@ -4932,6 +5040,9 @@ export class GameScene extends Phaser.Scene {
         p.bonusTreats += chest;
       }
       p.unlocked = Math.max(p.unlocked, Math.min(LEVELS.length, def.after + 1));
+    } else if (!bossBeaten(p, def)) {
+      // lost: win the level before again (the boss steals the ball at its end) for another try
+      disarmBoss(p, def);
     }
     p.bonusTreats += this.treatCount + this.extraTreats;
     saveProgress(p);
