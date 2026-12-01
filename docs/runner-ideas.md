@@ -49,6 +49,17 @@ Video ads: `showRewarded` / `rewardedReady` in `src/ads.ts`; the app side is `lo
 needs a Rewarded ad unit in AdMob** (call it "Save me"); its ID goes in `SAVE_ME_UNIT` in
 `mobile/ads.ts`. Until then store builds offer only the treats option.
 
+## Treat streak
+
+Catching treats in a row builds a streak. At 10, 25 and 50 in a row (`STREAK.steps`) every treat
+is worth x2, x3 and then x4, shown as a red "x2 streak" pill at the top. Losing a paw or letting a
+treat in your lane go by (into the screen) ends the streak. Code: `addToStreak` / `breakStreak` in GameScene.
+
+## Win moment
+
+On a win the pet hops and spins, gold stars pop up over it one by one, and the end card comes in
+a beat later (1.5 seconds) with its stars slamming in. Code: `happySpin` in GameScene, `starslam` in cards.css.
+
 ## Painting list
 
 | Key | Size | What |
