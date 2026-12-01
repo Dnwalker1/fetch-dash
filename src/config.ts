@@ -266,7 +266,7 @@ export const HORIZON = {
   horizonY: 232, // where the land meets the sky
   // (on a screen wider than 960 the whole view moves right, to stay in the middle)
   vanishX: 560 + (GAME_WIDTH - DESIGN_WIDTH) / 2, // the vanishing point, a little right of center, so the side-view pet reads as running away
-  nearY: 500, // the pet's feet
+  nearY: 508, // the pet's feet
   laneGap: 170, // between lanes at the pet's distance
   petX: 430 + (GAME_WIDTH - DESIGN_WIDTH) / 2, // the middle lane at the pet's distance
   focal: 420, // bigger = flatter (things shrink more slowly with distance)
@@ -276,6 +276,18 @@ export const HORIZON = {
   jumpHeight: 150, // px at full size
   jumpMs: 620,
   treatHeight: 30,
+  // ---- depth (1 December): the trail bends and dips, the land is tiled in perspective, a haze hides the far end ----
+  bendPx: 230, // how far the far end of the trail swings left or right on a bend (px at the horizon)
+  bendEveryMs: [1800, 4200] as [number, number], // how often the trail picks a new bend
+  bendRate: 0.45, // how fast it eases into a bend (share of a full bend per second)
+  hillPx: 26, // how far the far end of the trail rises or dips over a gentle hill
+  bands: 100, // strips the land and the trail are drawn in (more = smoother, costs more)
+  fogZ: 1150, // the haze reaches this far toward the pet (trail px ahead)
+  fogAlpha: 0.6, // how thick the haze is at the horizon
+  nearScale: 1.5, // the pet (and everything at its distance) is drawn this much bigger than on the side-on trail
+  rampChance: 0.22, // a row now and then has a springboard in the open lane
+  bigJump: { height: 1.8, ms: 1.75 }, // a springboard's jump, as many times as high and as long as a tap jump
+  nearEvery: [900, 1700] as [number, number], // trail px between big things whipping past right beside the trail
 };
 
 /**

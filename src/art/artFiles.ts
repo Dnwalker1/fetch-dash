@@ -57,8 +57,16 @@ const BOSS_ART = [
   'billy-ride', 'billy-throw', 'billy-dizzy', 'billy-run', 'boss-can', 'boss-hay', 'boss-boot',
   'vroom-ride', 'vroom-throw', 'vroom-dizzy', 'vroom-run', 'boss-fluff', 'boss-sock', 'boss-slipper',
 ];
+/**
+ * Runs into the screen with depth (src/art/horizon3d.ts), in public/art/horizon/:
+ * list a key here once its painted file is in that folder (see docs/horizon-3d.md).
+ * Until then each is painted in code. Possible keys: hz-ground-<look>,
+ * hz-road-<look>, hz-near-<look> (look = meadow, sunflowers, canyon), hz-ramp.
+ */
+const HORIZON_ART: string[] = [];
 const FILES = new Map<string, string>([
   ...PROPS.map((k): [string, string] => [k, 'props']),
+  ...HORIZON_ART.map((k): [string, string] => [k, 'horizon']),
   ...CRITTERS.map((k): [string, string] => [k, 'critters']),
   ...BONUS_ART.map((k): [string, string] => [k, 'bonus']),
   ...BOSS_ART.map((k): [string, string] => [k, 'boss']),

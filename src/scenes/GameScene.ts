@@ -2805,6 +2805,7 @@ export class GameScene extends Phaser.Scene {
         onPickup: (img) => this.pickup(img),
         takePickup: () => this.takePickup(),
         magnet: () => this.power?.kind === 'magnet',
+        zooming: () => this.power?.kind === 'zoomies',
         slideTexture: this.look.slide,
         hint: (key, text) => this.hint(key, text),
       },
@@ -5027,7 +5028,7 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice): void {
     l.swim?.obstacles.includes('footbridge') ? ['wood-post', 'footbridge-post', 'footbridge-gap', 'post-ripple'] : [],
   );
   const extras = [
-    ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post'] : []),
+    ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
     ...(l.rocket ? ['rocket-pack', l.rocket.rock] : []),
