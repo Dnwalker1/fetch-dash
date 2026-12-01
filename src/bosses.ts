@@ -1,3 +1,4 @@
+import { artFromFile } from './art/artFiles';
 import type { Progress } from './levels';
 
 /**
@@ -47,6 +48,12 @@ export interface BossDef {
   carry: { x: number; y: number };
   /** one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws */
   phases: { throws: BossThrow[]; gapMs: [number, number] }[];
+  /**
+   * 'horizon': the chase runs into the screen, down the 3D trail of the level
+   * before (Vroom-9000 on Canyon Highway): the boss rides ahead and throws into
+   * the lanes. Left out: the usual side-on chase.
+   */
+  view?: 'horizon';
   /** the trail's speed in the chase (px per second); it doesn't speed up */
   speed: number;
   /** treats put in the jar the first time it's beaten */
@@ -140,6 +147,7 @@ export const BOSSES: BossDef[] = [
     dizzy: 'Vroom-9000\u2019s battery is low! Jump to tag it!',
     flyName: 'the slipper',
     he: 'it',
+    view: 'horizon',
     carry: { x: 0.55, y: 0.24 },
     phases: [
       { throws: ['roll', 'fly', 'drop', 'roll', 'fly'], gapMs: [1450, 1800] },
@@ -198,5 +206,7 @@ export function bossDue(p: Progress): BossDef | undefined {
 
 /** The painted pictures a boss chase needs. */
 export function bossArt(b: BossDef): string[] {
-  return [...Object.values(b.art), ...Object.values(b.things)];
+  // a chase into the screen also uses the boss seen from behind (<picture>-back), once those are painted and listed in artFiles.ts
+  const back = b.view === 'horizon' ? Object.values(b.art).map((k) => `${k}-back`).filter((k) => artFromFile(k)) : [];
+  return [...Object.values(b.art), ...Object.values(b.things), ...back];
 }

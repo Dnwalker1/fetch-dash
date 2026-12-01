@@ -30,6 +30,24 @@ tuning in `HORIZON` in `src/config.ts`.
   jump) for a big, long jump; treats hang along its arc and an obstacle waits under the top.
   Streaks fly in from the screen edges during it (and during the Zoomies).
 
+## Vroom-9000's chase into the screen (Don picked it, 1 December)
+
+The boss after Canyon Highway (`view: 'horizon'` in `src/bosses.ts`) now runs its chase down
+the 3D highway instead of side-on. Code: the "Boss chase" section of `src/scenes/horizon.ts`
+(tuning in `BOSS_HZ` there); the game side is `startBoss` / `horizonBoss()` in GameScene.
+
+1. Vroom zooms in from the horizon and rides ~640 px ahead, steering between lanes.
+2. It spits things into the lanes, mostly the pet's: a dust bunny rolls at the pet fast (jump or
+   change lanes), a sock lands and sits (jump or change lanes), a slipper flies at head height
+   (swipe down to duck, or change lanes). Ground rings turn gold/blue when it's time.
+3. After each round its battery runs low: it drifts back to just ahead of the pet with a gold
+   ring under it. Get in its lane and jump into it: a tag (+points, a row of treats).
+   Miss it and it shakes it off, throws two more and comes back.
+4. Three tags and the ball pops out and rolls down the pet's lane; Vroom zooms off. Grab the
+   ball to win. Bumps use the usual 3 paws; losing works as for the other bosses.
+
+Played through headless: 3 tags, ball caught, "Your pup beat Vroom-9000!" card.
+
 ## Painting list for Don
 
 All files go in `public/art/horizon/` as `.webp`, then add the key to `HORIZON_ART` in
@@ -48,6 +66,10 @@ storybook painted look of the other levels.
 | `hz-near-meadow` | 300x440 | A big round park tree right beside the trail (shown large near the camera). |
 | `hz-near-sunflowers` | 300x440 | A clump of tall sunflowers. |
 | `hz-near-canyon` | 240x440 | A red rock spire or giant saguaro. |
+
+| `vroom-ride-back` | 432x320 | Vroom-9000 seen from behind, riding away with the ball on top (in `public/art/boss/`, add to `BOSS_ART`). Until then its side view is used. |
+| `vroom-throw-back` | 432x320 | Same, spitting something out (a puff from its top). |
+| `vroom-dizzy-back` | 432x320 | Same, battery low: sparks, droopy antenna. |
 
 Tips: 512x512 exactly (the tiles repeat on the graphics card, which needs a power of two).
 Paint the ground/road as if looking straight down; the game does the perspective.

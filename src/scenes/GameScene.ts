@@ -13,7 +13,7 @@ import { TUNNEL_CEILING, paintDigSpot, paintRoots, paintTunnel } from '../art/tu
 import { makeLevelArt } from '../art/levelArt';
 import { makeLevelArt2 } from '../art/levelArt2';
 import { WATER_CAP_W, WATER_SURFACE, paintHorizonArt, paintMoonArt, paintNightLight, paintWater } from '../art/round2';
-import { HorizonRun } from './horizon';
+import { HorizonRun, type HorizonBossHost } from './horizon';
 import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/powers';
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
@@ -2800,7 +2800,7 @@ export class GameScene extends Phaser.Scene {
     if (h.done) this.exitHorizon();
   }
 
-  private enterHorizon(): void {
+  private enterHorizon(bossChase = false): void {
     this.horizonAt = Infinity;
     const hz = this.level.horizon!;
     const cat = this.choice.species === 'cat';
@@ -2838,8 +2838,10 @@ export class GameScene extends Phaser.Scene {
         zooming: () => this.power?.kind === 'zoomies',
         slideTexture: this.look.slide,
         hint: (key, text) => this.hint(key, text),
+        boss: bossChase ? this.horizonBoss() : undefined,
       },
-      hz.lengthM * SCORE.pixelsPerMeter,
+      // (a boss chase runs until the ball is caught)
+      bossChase ? 1e9 : hz.lengthM * SCORE.pixelsPerMeter,
     );
     // what was on the side-on trail is left behind (its treats don't count)
     this.leaveTreatsBehind();
@@ -4801,6 +4803,8 @@ export class GameScene extends Phaser.Scene {
     const gy = this.groundAt(homeX);
     const img = this.art(this.add.image(homeX, gy + 4, def.art.ride).setOrigin(0.5, 1).setDepth(1.6), BOSS_SCALE);
     const shadow = this.add.image(homeX, gy + 2, 'shadow').setDisplaySize(img.displayWidth * 0.8, 12).setDepth(1.55);
+    // (a chase into the screen draws the boss itself, down the trail)
+    if (def.view === 'horizon' && this.level.horizon) [img, shadow].forEach((o) => o.setVisible(false));
     const label = this.add
       .text(GAME_WIDTH - SAFE_X - 120, 44, '', { fontFamily: 'Arial, sans-serif', fontSize: '15px', fontStyle: 'bold', color: this.darkSky ? '#fff8e8' : '#1d2b1f', resolution: RENDER_SCALE })
       .setOrigin(0.5, 0)
@@ -4841,7 +4845,33 @@ export class GameScene extends Phaser.Scene {
     const b = this.boss!;
     b.label.setVisible(true);
     this.toast(b.def.intro, this.darkSky ? '#fff8e8' : '#1d2b1f');
-    this.bossRound(1700);
+    // a chase into the screen: the run into the screen does the boss (horizon.ts)
+    if (b.def.view === 'horizon' && this.level.horizon) this.enterHorizon(true);
+    else this.bossRound(1700);
+  }
+
+  /** A chase into the screen: what the run into the screen tells the game. */
+  private horizonBoss(): HorizonBossHost {
+    const b = this.boss!;
+    return {
+      def: b.def,
+      ballKey: this.ballKey(),
+      toast: (text) => this.toast(text, this.darkSky ? '#fff8e8' : '#1f6f2a'),
+      onTag: (tags, x, y) => {
+        b.tags = tags;
+        this.bonus += BOSS_TAG_BONUS;
+        sfx.ding();
+        this.petSound(2);
+        this.treatPop(x, y);
+        this.shake(160, 4);
+        this.bossLabel();
+        this.updateHud();
+        this.toast(tags >= BOSS_TAGS ? `${b.def.short} dropped the ball! Go get it!` : `Tag! ${tags} of ${BOSS_TAGS}`, this.darkSky ? '#fff8e8' : '#1f6f2a');
+      },
+      onBall: () => {
+        if (this.state === 'playing') this.endRun('You caught the ball!', true);
+      },
+    };
   }
 
   /** The next round of throws for the tags so far (a short one after a missed tag). */
