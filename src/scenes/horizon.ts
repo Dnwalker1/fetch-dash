@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { artBox } from '../art/artFiles';
 import { artScale, resOf } from '../art/paint';
 import * as sfx from '../audio/sfx';
-import { GAME_HEIGHT, GAME_WIDTH, HORIZON, skyPlacement } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH, HORIZON, WARN, skyPlacement } from '../config';
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 import type { BossDef, BossThrow } from '../bosses';
@@ -65,7 +65,8 @@ export interface HorizonHost {
   /** Cats are quicker side to side and jump higher. */
   tune: { laneMs: number; jump: number };
   onTreatSpawned(n: number): void;
-  onTreat(x: number, y: number, golden: boolean): void;
+  /** `air`: caught well up off the ground (for the challenges) */
+  onTreat(x: number, y: number, golden: boolean, air?: boolean): void;
   /** Bumped into something; true if the pet had the Zoomies and knocked it flying. */
   onBump(img: Img): boolean;
   /** A letter or a power bone (true), not a plain treat. */
@@ -79,6 +80,10 @@ export interface HorizonHost {
   /** The pet ducking (its slide picture). */
   slideTexture: string;
   hint(key: string, text: string): void;
+  /** Went past an obstacle in its lane without a bump: jumped it or ducked under it (for the challenges). */
+  onCleared?(how: 'jump' | 'duck', key: string): void;
+  /** Ran up a springboard. */
+  onSpring?(): void;
   /** A boss chase down the trail (Vroom-9000 after Canyon Highway): see the "Boss chase" section below. */
   boss?: HorizonBossHost;
 }
@@ -139,6 +144,8 @@ interface Thing {
   /** The picture's size at full scale. */
   base: number;
   shadow?: Img;
+  /** the warning sign over it while it's coming in the pet's lane */
+  warn?: Img;
 }
 
 /** Scale at distance z ahead of the pet. */
@@ -274,6 +281,7 @@ export class HorizonRun {
     this.airH = HORIZON.jumpHeight * HORIZON.bigJump.height;
     sfx.jump();
     this.host.scene.time.delayedCall(90, () => sfx.jump());
+    this.host.onSpring?.();
   }
 
   /** A springboard jump is under way. */
@@ -340,10 +348,20 @@ export class HorizonRun {
     }
     if (this.ballLane) for (const t of this.things) if (t.img.getData('ball') && t.z > 120) t.lane += (this.laneF - t.lane) * Math.min(1, dt * 6);
     this.collide();
+    // past the pet: a clean jump (or duck) counts for the challenges
+    const passed = (t: Thing) => {
+      if (t.kind !== 'obstacle' || !t.img.active || t.img.getData('passed')) return;
+      t.img.setData('passed', true);
+      const how = t.img.getData('clear') as 'jump' | 'duck' | undefined;
+      if (how && !t.img.getData('hit')) this.host.onCleared?.(how, t.img.texture.key);
+    };
+    for (const t of this.things) if (t.z <= -HORIZON.hitZ) passed(t);
     this.things = this.things.filter((t) => {
       // (big things beside the trail stay a little longer, as they slide off the screen's edges)
       if (t.z > -HORIZON.focal * (t.kind === 'scenery' ? 0.3 : 0.12) && t.img.active) return true;
+      passed(t);
       t.img.destroy();
+      t.warn?.destroy();
       t.shadow?.destroy();
       return false;
     });
@@ -379,6 +397,7 @@ export class HorizonRun {
     this.drawGround();
     this.drawStreaks();
     this.place();
+    this.placeWarnings();
   }
 
   /** Puts the side-on trail's pet back and clears everything away. */
@@ -387,6 +406,7 @@ export class HorizonRun {
     for (const t of this.things) {
       t.img.destroy();
       t.shadow?.destroy();
+      t.warn?.destroy();
     }
     this.things = [];
     this.chase?.img.destroy();
@@ -642,6 +662,33 @@ export class HorizonRun {
       .setDepth(this.depthOf(0) - 0.002);
     this.placeChase();
     this.drawCues();
+  }
+
+  /**
+   * A warning sign over each obstacle coming in the pet's lane (see WARN),
+   * from when it comes out of the haze until it's close: yellow to jump it,
+   * blue to duck under it. It fades when the pet moves out of its lane.
+   */
+  private placeWarnings(): void {
+    const sc = this.host.scene;
+    for (const t of this.things) {
+      if (t.kind !== 'obstacle' || !t.img.active || this.chase) continue;
+      const inLane = Math.abs(t.lane - this.lane) < 0.45 && t.z < WARN.hzFrom && t.z > WARN.hzGone && !t.img.getData('hit');
+      if (!t.warn) {
+        if (!inLane) continue;
+        const key = t.overhead ? 'warn-duck' : 'warn-jump';
+        t.warn = sc.add.image(0, 0, key).setOrigin(0.5, 1).setAlpha(0);
+        t.warn.setData('bh', artBox(sc, t.img.texture.key).h);
+      }
+      const w = t.warn;
+      const s = depthAt(t.z);
+      const top = t.img.y - (w.getData('bh') as number) * t.img.scaleY;
+      w.setPosition(t.img.x, top - 10 * s * NEAR_SCALE + Math.sin(this.clock / 140) * 3)
+        .setScale(artScale(sc, w.texture.key) * Phaser.Math.Clamp(s * NEAR_SCALE * 1.6, 0.55, 1.1))
+        .setDepth(this.depthOf(t.z) + 0.003);
+      const want = inLane ? t.img.alpha : 0;
+      w.setAlpha(w.alpha + (want - w.alpha) * 0.25);
+    }
   }
 
   /**
@@ -1022,11 +1069,14 @@ export class HorizonRun {
       if (t.kind === 'treat') {
         if (Math.abs(t.lift - h) > 60) continue;
         if (t.img.getData('ball')) this.host.boss?.onBall();
-        else if (!t.img.getData('pickup') || !this.host.onPickup(t.img)) this.host.onTreat(t.img.x, t.img.y, !!t.img.getData('golden'));
+        else if (!t.img.getData('pickup') || !this.host.onPickup(t.img)) this.host.onTreat(t.img.x, t.img.y, !!t.img.getData('golden'), h > 30);
         t.img.destroy();
       } else if ((t.overhead ? !this.ducking : h < t.h) && !t.img.getData('hit')) {
         t.img.setData('hit', true);
         if (this.host.onBump(t.img)) this.knock(t);
+      } else if (!t.img.getData('hit')) {
+        // getting over (or under) it, so far
+        t.img.setData('clear', t.overhead ? 'duck' : 'jump');
       }
     }
   }

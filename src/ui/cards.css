@@ -574,6 +574,14 @@
 #ui .goals li::before { content: '○ '; }
 #ui .goals li.ok { color: var(--green); font-weight: bold; }
 #ui .goals li.ok::before { content: '✓ '; }
+#ui .chal { margin-top: 0.3em; font-size: 0.85em; color: var(--slate); }
+#ui .chal b { font-size: 0.9em; }
+#ui .chal ul { margin: 0.1em 0 0; padding: 0; list-style: none; }
+#ui .chal li::before { content: '🎯 '; }
+#ui .chal li.ok { color: var(--green); font-weight: bold; }
+#ui .chal li.ok::before { content: '✓ '; }
+#ui .chal li span { opacity: 0.75; }
+#ui .chal li em { color: #b8860b; font-style: normal; }
 
 /* Very small phones (iPhone SE sideways): the level map needs the room */
 @media (max-height: 340px) {

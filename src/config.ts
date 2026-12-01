@@ -291,6 +291,24 @@ export const HORIZON = {
 };
 
 /**
+ * Warning signs over hard obstacles (1 December). A sign pops up over a thing
+ * to slide (or dive) under, over a tall or rolling thing, and over the first
+ * of each kind in a run; on the first levels, over everything.
+ */
+export const WARN = {
+  allUntilLevel: 3, // levels up to this one warn about every obstacle
+  tall: 46, // things at least this tall (px) get a sign
+  wide: 110, // and things at least this wide (a creek, a pond)
+  goneAtPx: 150, // the sign fades away once the thing is this close to the pet
+  above: 14, // how far above the thing's top the sign floats
+  hzFrom: 1050, // into the screen: a sign over a thing in the pet's lane from this far away
+  hzGone: 160, // ... until this close
+};
+
+/** Mini-challenges: the counter at the top of the screen (see challenges.ts). */
+export const CHALLENGE_HUD = { y: 60, gap: 26, width: 250 };
+
+/**
  * How cats differ on the new kinds of trail. A level is written once, and
  * these numbers bend it for each species (more of this comes with the cat
  * round: see the closed-testing plan).

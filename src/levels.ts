@@ -1006,6 +1006,8 @@ export interface Progress {
   bossTry?: string[];
   /** Daily Trail (daily.ts): the last day it was finished, the days in a row, and the longest run of days */
   daily?: { last: string; streak: number; best: number };
+  /** Mini-challenges done on each level, a bit for each (see challenges.ts) */
+  challenges?: Record<number, number>;
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1044,6 +1046,7 @@ export function loadProgress(): Progress {
         bosses: Array.isArray(raw.bosses) ? raw.bosses.filter((b: unknown) => typeof b === 'string') : [],
         bossTry: Array.isArray(raw.bossTry) ? raw.bossTry.filter((b: unknown) => typeof b === 'string') : undefined,
         daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
+        challenges: raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : undefined,
       };
       if (raw.v !== PROGRESS_V) {
         // From the old order: move each level's results to its new place, and
