@@ -18,7 +18,7 @@ import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/power
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BOOST, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
+import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
@@ -30,6 +30,7 @@ import { CHALLENGE_TREATS, challengeDone, challengesFor, counts, markChallenge, 
 import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
+import { paintNearArt } from '../art/nearArt';
 import { RIDE, RIDES, type RideDef } from '../rides';
 import { rewardedReady, showRewarded } from '../ads';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
@@ -562,6 +563,10 @@ export class GameScene extends Phaser.Scene {
     water?: { from: number; to: number; strip: Phaser.GameObjects.TileSprite; ends: Img[]; fade: number };
   };
   private nextRideAt = Infinity;
+  /** Near things passing in front of the camera, and how long until the next. */
+  private nearKey: string | null = null;
+  private nears: Img[] = [];
+  private nearInMs = 0;
   private rideFactor = 1;
   private rideTween?: Phaser.Tweens.Tween;
   private warnSeen = new Set<string>();
@@ -774,6 +779,8 @@ export class GameScene extends Phaser.Scene {
     this.rideFactor = 1;
     this.rideTween = undefined;
     this.nextRideAt = this.level.ride ? RIDE.firstM * SCORE.pixelsPerMeter : Infinity;
+    this.nears = [];
+    this.nearInMs = 4000;
     this.boosts = [];
     this.nextBoostAt = this.level.boost ? BOOST.firstM * SCORE.pixelsPerMeter : Infinity;
     this.springFlight = false;
@@ -817,6 +824,7 @@ export class GameScene extends Phaser.Scene {
       this.groundBobs.push(this.add.image(0, 0, groundKey, 0).setOrigin(0, 0).setScale(groundScale).setDepth(0.9));
     }
     // Close-up grass (or shells, snow, the pier rail) sliding by in front, below the trail
+    this.nearKey = this.level.dark ? null : paintNearArt(this, this.level.art, this.level.theme);
     const fg = paintForeground(this, this.level.art, this.level.theme);
     if (fg) this.fgLayer = this.addLayer(fg, GAME_HEIGHT - FG_H, FG_H, FG_SPEED).setDepth(2.5).setTileScale(artScale(this, fg));
 
@@ -1658,6 +1666,7 @@ export class GameScene extends Phaser.Scene {
     this.scrollWorld(dx);
     this.updateBoosts();
     this.updateRide(dx);
+    this.updateNear(dx, deltaMs);
     this.updateClears();
     this.updateWarnings();
     this.updateMissedTreats();
@@ -2119,8 +2128,13 @@ export class GameScene extends Phaser.Scene {
       this.spawnFloatTreats(x, kind);
       return;
     }
-    const high = Math.random() < 0.5;
     const g = this.physics.world.gravity.y;
+    // An arc right over something to jump: a well-timed jump over it gets them all
+    if (!OBSTACLES[kind].slide && Math.random() < 0.35) {
+      this.spawnOverTreats(x);
+      return;
+    }
+    const high = Math.random() < 0.5;
     const lift = this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1;
     const v = -PET.jumpVelocity * lift;
     const top = (v * v) / (2 * g);
@@ -2144,6 +2158,23 @@ export class GameScene extends Phaser.Scene {
     // (and the next obstacle waits until after that jump comes down)
     if (high) this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + mid - (speed * v) / g);
     if (high) this.hint('high-treats', this.say('Jump for the high treats!', 'Hold Space to jump higher for the high treats!'));
+  }
+
+  /** Five treats in an arc over the obstacle at x, along a full jump over its middle. */
+  private spawnOverTreats(x: number): void {
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity;
+    const top = (v * v) / (2 * g);
+    const speed = Math.max(150, this.speed);
+    const gy = this.groundAt(x);
+    const made: Img[] = [];
+    for (let i = 0; i < 5; i++) {
+      const tx = x + (i - 2) * 48;
+      const dt = (tx - x) / speed;
+      made.push(this.addTreat(tx, gy - (top - (g * dt * dt) / 2) - this.petH * 0.45));
+    }
+    this.letterInto(made[2]);
+    this.hint('over-treats', 'Jump right over it to get the treats!');
   }
 
   /**
@@ -4212,6 +4243,27 @@ export class GameScene extends Phaser.Scene {
       }
       this.refreshChallenges(i);
     });
+  }
+
+  // ---------- Near things ----------
+
+  /** Now and then something right in front of the camera whips past (a side-on trail only). */
+  private updateNear(dx: number, deltaMs: number): void {
+    for (const n of this.nears) n.x -= dx * NEAR.speed;
+    this.nears = this.nears.filter((n) => {
+      if (n.x > -80) return true;
+      n.destroy();
+      return false;
+    });
+    if (!this.nearKey || this.tut || this.horizon || this.horizonAt < Infinity || this.tunnel || this.rocket) return;
+    this.nearInMs -= deltaMs;
+    if (this.nearInMs > 0) return;
+    this.nearInMs = Phaser.Math.Between(NEAR.everyS[0] * 1000, NEAR.everyS[1] * 1000);
+    const img = this.art(this.add.image(GAME_WIDTH + 70, GAME_HEIGHT + 6, this.nearKey)).setOrigin(0.5, 1).setDepth(2.55).setAlpha(NEAR.alpha);
+    // (a little bigger or smaller, and turned around now and then, so no two look the same)
+    const k = Phaser.Math.FloatBetween(1, 1.35);
+    img.setScale(img.scaleX * k * (Math.random() < 0.5 ? -1 : 1), img.scaleY * k);
+    this.nears.push(img);
   }
 
   // ---------- Rides ----------

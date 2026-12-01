@@ -329,6 +329,13 @@ export const SAVE_ME = {
  * along its arc; run over a speed strip for a short burst of the Zoomies.
  * Which levels have them: `boost` in levels.ts.
  */
+/** Near things passing in front of the camera on side-on trails (see art/nearArt.ts). */
+export const NEAR = {
+  speed: 2.3, // how much faster than the trail they pass
+  everyS: [6, 11] as [number, number], // one every this many seconds
+  alpha: 0.94,
+};
+
 export const BOOST = {
   firstM: 60, // the first one comes after this far
   springHeight: 290, // how high a springboard throws the pet (px)

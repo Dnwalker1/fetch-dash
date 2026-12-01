@@ -92,6 +92,15 @@ The first comes after 110 m, then one every 230 to 300 m. Tuning and where the p
 each picture: `src/rides.ts`. Code: `spawnRide`, `updateRide`, `spawnOnRide`, `endRide` in
 GameScene; stand-in art in `src/art/rideArt.ts`. Boarding sends a `ride` event for challenges.
 
+## Near things and treat arcs over obstacles
+
+- **Near things:** every 6 to 11 seconds on a side-on trail, something right in front of the camera
+  whips past at 2.3 times the trail's speed: a tall dark clump of grass, a lamp post (Main Street),
+  a snowy post (Snowy Night) or a pier post (Fireworks Pier). Not on dark levels, the Moon, tunnels,
+  runs into the screen or the tutorial. Tuning in `NEAR` (config.ts), art in `src/art/nearArt.ts`.
+- **Treat arcs over obstacles:** about a third of the treat groups now hang in an arc right over
+  something to jump (a fence, a rock, a creek), along a full jump, so a well-timed jump gets all five.
+
 ## Painting list
 
 | Key | Size | What |
@@ -104,3 +113,4 @@ GameScene; stand-in art in `src/art/rideArt.ts`. Boarding sends a `ride` event f
 | `ride-wagon` | 500x200 | A hay wagon stacked with bales (flat top 60 px from the top), pulled by a small red tractor on the right. |
 | `ride-sled` | 340x96 | A long wooden toboggan with a curled front on the right; flat deck 52 px from the top. |
 | `ride-boat` | 400x192 | A white swan paddle boat, swan head at the front (right), flat deck 104 px from the top; the bottom 36 px sits under the water. |
+| `near-<level art>` | 220x400 | One per side-on level: something very close to the camera, dark and a little soft, standing on the bottom edge (tall grass, a lamp post, a snowy post, a pier post). |
