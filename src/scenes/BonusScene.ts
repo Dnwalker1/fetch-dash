@@ -9,6 +9,8 @@ import { paintTreats } from '../art/props';
 import * as sfx from '../audio/sfx';
 import { BONUS, DESIGN_WIDTH, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_X } from '../config';
 import { cap, displayName, loadHero } from '../hero/store';
+import { bossById } from '../bosses';
+import { todaysRun } from '../daily';
 import { loadProgress, saveProgress, type Progress } from '../levels';
 import { cardsOpen, closeCards, openBonusEnd, type CardHost } from '../ui/cards';
 
@@ -545,6 +547,22 @@ export class BonusScene extends Phaser.Scene {
       playBonus: (after) => {
         closeCards();
         this.scene.restart({ after });
+      },
+      // (without this the card after a bonus round can't offer the boss, and goes on to the next level)
+      playBoss: (id) => {
+        const b = bossById(id);
+        if (!b) return;
+        closeCards();
+        this.progress.current = b.after;
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.start('game', { level: b.after, boss: id, auto: true });
+      },
+      playDaily: () => {
+        closeCards();
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.start('game', { level: todaysRun(this.progress).level, daily: true, auto: true });
       },
     };
   }
