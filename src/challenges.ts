@@ -39,7 +39,7 @@ export const CHALLENGES: Record<string, Challenge[]> = {
   'Hilltop Trail': [duck(4, 'branches', 'branch'), jump(3, 'rocks', 'rock')],
   'Sunset Beach': [jump(5, 'pieces of driftwood', 'driftwood'), duck(4, 'beach umbrellas', 'umbrella')],
   'Open Meadow': [jump(4, 'logs and stumps', 'log', 'stump'), { text: 'Catch 30 treats', count: 30, on: ['treat'] }],
-  'Main Street': [duck(4, 'awnings', 'awning'), jump(6, 'fire hydrants', 'hydrant')],
+  'Main Street': [duck(4, 'awnings', 'awning'), jump(5, 'fire hydrants', 'hydrant')],
   'Lake Crossing': [{ text: 'Dive under 3 footbridges', count: 3, on: ['duck:footbridge'] }, jump(4, 'floating logs', 'log-float')],
   'Rainy Riverside': [jump(4, 'logs', 'log'), { text: 'Dig down into the tunnel', count: 1, on: ['dig'] }],
   'Desert Canyon': [jump(4, 'tumbleweeds', 'tumbleweed'), duck(2, 'stone arches', 'arch')],

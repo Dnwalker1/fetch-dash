@@ -2,6 +2,7 @@ import { EASY_START, GROUND_Y } from './config';
 import type { LedgeStyle } from './art/ledges';
 import { BOSSES } from './bosses';
 import type { RideKind } from './rides';
+import type { HorizonZone } from './art/horizon3d';
 
 /**
  * The levels. Each one is a trail with its own look, obstacles and critters,
@@ -20,7 +21,7 @@ export type ObstacleKind =
   | 'fence' | 'fence-rail' | 'puddle' | 'branch' | 'log' | 'rock' | 'sandcastle' | 'driftwood' | 'umbrella'
   | 'trashcan' | 'hydrant' | 'sign' | 'awning' | 'stump' | 'creek' | 'snowman' | 'sled' | 'snowbranch'
   | 'haybale' | 'pumpkin' | 'autumnbranch' | 'cactus' | 'tumbleweed' | 'arch' | 'trough' | 'clothesline'
-  | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner'
+  | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner' | 'cone' | 'mailbox'
   | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch'
   | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater';
 
@@ -137,13 +138,19 @@ export interface LevelDef {
     lengthM: number;
     gapM: [number, number];
     obstacles: ObstacleKind[];
-    scenery: 'meadow' | 'sunflowers' | 'canyon';
+    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street';
     /**
      * More to do on a long run into the screen (Canyon Highway): rock arches to
      * duck under (swipe down), tumbleweeds rolling across the lanes, and treats
      * that step from lane to lane. It also gets busier the farther you go.
      */
     extras?: HorizonExtra[];
+    /**
+     * Stretches with their own look (1 December), from and to a share of the
+     * run (0 to 1): into the woods, or up onto a raised boardwalk over a marsh
+     * with gaps in it to jump.
+     */
+    zones?: { from: number; to?: number; kind: HorizonZone }[];
   };
   /** A dark level: the pet carries a little light, and the trail ahead is lit by it. */
   dark?: boolean;
@@ -171,7 +178,8 @@ export interface LevelDef {
 }
 
 /** See LevelDef.horizon.extras. */
-export type HorizonExtra = 'arch' | 'roll' | 'weave';
+/** `ducks`: a mother duck and her ducklings waddle across the lanes from a pond beside the trail. */
+export type HorizonExtra = 'arch' | 'roll' | 'weave' | 'ducks';
 
 /** What floats in the water or hangs over it: hop over logs, crates and lily pads, dive under the footbridge. */
 export type SwimObstacle = 'float-log' | 'float-crate' | 'lily' | 'footbridge';
@@ -289,6 +297,7 @@ const SPECS: LevelSpec[] = [
     gawk: ['pigeon', 'person'],
     boost: { strips: true, everyM: [150, 210] },
     ride: { kind: 'bus', everyM: [230, 300] },
+    horizon: { firstM: 150, lengthM: 150, gapM: [160, 210], obstacles: ['trashcan', 'hydrant', 'cone', 'mailbox'], scenery: 'street' },
     theme: {
       skyTop: 0x3d3f7a,
       skyBottom: 0xf2a07a,
@@ -587,7 +596,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'bird', 'den'],
-    horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow' },
+    horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow', extras: ['ducks'], zones: [{ from: 0.5, kind: 'forest' }] },
     boost: { springs: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x8fd3ff,
@@ -618,7 +627,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'chicken',
     catChaser: 'mouse',
     gawk: ['crow', 'bird', 'den'],
-    horizon: { firstM: 60, lengthM: 220, gapM: [70, 110], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers' },
+    horizon: { firstM: 60, lengthM: 220, gapM: [70, 110], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers', zones: [{ from: 0.35, to: 0.7, kind: 'boardwalk' }] },
     boost: { strips: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x7fb6e0,

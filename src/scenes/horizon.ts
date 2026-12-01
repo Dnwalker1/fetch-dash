@@ -6,7 +6,7 @@ import { GAME_HEIGHT, GAME_WIDTH, HORIZON, WARN, skyPlacement } from '../config'
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 import type { BossDef, BossThrow } from '../bosses';
-import { groundTile, paintRamp, roadTile, ROAD_HALF, TILE, type HorizonLook } from '../art/horizon3d';
+import { groundTile, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
 
 /**
  * A run into the screen: the trail turns and heads for a vanishing point on
@@ -181,7 +181,7 @@ export class HorizonRun {
   };
   private back: Phaser.GameObjects.GameObject[] = [];
   /** the land and the trail, in strips from the horizon down (see drawGround) */
-  private bands: { ground: Phaser.GameObjects.TileSprite; road: Phaser.GameObjects.TileSprite }[] = [];
+  private bands: { ground: Phaser.GameObjects.TileSprite; road: Phaser.GameObjects.TileSprite; gk: string; rk: string }[] = [];
   /** where each strip starts, as a distance ahead (far to near; one more than there are strips) */
   private bandZ: number[] = [];
   /** the level's far painted layer on the horizon (it slides sideways on a bend) */
@@ -221,6 +221,12 @@ export class HorizonRun {
   private duckAt = -1e9;
   /** what the level adds to a long run into the screen (see LevelDef.horizon.extras) */
   private extras: Set<string>;
+  /** A long run with extras (Canyon Highway) gets busier as it goes. */
+  private busy: boolean;
+  /** Stretches with their own look, in trail px from the run's start (see LevelDef.horizon.zones). */
+  private zones: { from: number; to: number; kind: HorizonZone; ground: string; road: string }[] = [];
+  private zoneNow?: HorizonZone;
+  private landKeys = { ground: '', road: '' };
 
   constructor(
     private host: HorizonHost,
@@ -228,7 +234,14 @@ export class HorizonRun {
   ) {
     this.lengthPx = lengthPx;
     this.extras = new Set(host.level.horizon?.extras ?? []);
+    this.busy = ['arch', 'roll', 'weave'].some((e) => this.extras.has(e));
     this.look = host.level.horizon?.scenery ?? 'meadow';
+    paintZoneArt(host.scene);
+    paintStreetArt(host.scene);
+    for (const zd of host.level.horizon?.zones ?? []) {
+      const tiles = zoneTiles(host.scene, zd.kind, this.look, host.level.theme);
+      this.zones.push({ from: zd.from * lengthPx, to: (zd.to ?? 1.2) * lengthPx, kind: zd.kind, ...tiles });
+    }
     this.petDepth = host.petSprite.depth;
     this.shadowDepth = host.petShadow.depth;
     // seen from behind, the pet runs straight up the middle; a side-on pet
@@ -327,7 +340,9 @@ export class HorizonRun {
       t.z -= dz;
       if (t.drift) {
         t.lane += t.drift * dt;
-        t.img.angle += t.drift * dt * 220;
+        // (a duck waddles; a tumbleweed spins)
+        if (t.img.getData('waddle')) t.img.angle = Math.sin(this.clock / 85 + t.lane * 3) * 7;
+        else t.img.angle += t.drift * dt * 220;
       }
       if (t.rush) {
         t.z -= t.rush * dt;
@@ -382,7 +397,7 @@ export class HorizonRun {
       this.spawnRow();
       const k = Math.max(1, speed / 300);
       // a long run with extras gets busier the farther it goes
-      const busy = this.extras.size ? 1 - 0.25 * this.progress : 1;
+      const busy = this.busy ? 1 - 0.25 * this.progress : 1;
       this.nextRowAt = Phaser.Math.Between(HORIZON.gap[0], HORIZON.gap[1]) * k * busy;
     } else if (!this.chase && !this.golden && left < HORIZON.spawnZ + 200) {
       this.golden = true;
@@ -392,7 +407,9 @@ export class HorizonRun {
       this.nextSceneryAt[i] -= dz;
       if (this.nextSceneryAt[i] <= 0) {
         this.addScenery(i ? 1 : -1, HORIZON.spawnZ);
-        this.nextSceneryAt[i] = Phaser.Math.Between(110, 260);
+        // (the boardwalk's posts close together, the woods thick with trees)
+        const zone = this.zoneAt(this.traveled + HORIZON.spawnZ);
+        this.nextSceneryAt[i] = zone === 'boardwalk' ? 95 : zone === 'forest' ? Phaser.Math.Between(60, 140) : Phaser.Math.Between(110, 260);
       }
     }
     // now and then something big right beside the trail, to whip past the camera
@@ -401,10 +418,22 @@ export class HorizonRun {
       this.addNear(Phaser.Utils.Array.GetRandom([-1, 1]), HORIZON.spawnZ);
       this.nextNearAt = Phaser.Math.Between(HORIZON.nearEvery[0], HORIZON.nearEvery[1]);
     }
+    // into the woods, or up onto the boardwalk
+    const zone = this.zoneAt(this.traveled);
+    if (zone !== this.zoneNow) {
+      this.zoneNow = zone;
+      if (zone === 'forest') this.host.hint('hz-forest', 'Into the woods!');
+      else if (zone === 'boardwalk') this.host.hint('hz-boardwalk', 'Up on the boardwalk! Jump the gaps!');
+    }
     this.drawGround();
     this.drawStreaks();
     this.place();
     this.placeWarnings();
+  }
+
+  /** The zone at this far along the run (trail px), if any. */
+  private zoneAt(at: number): HorizonZone | undefined {
+    return this.zones.find((zd) => at >= zd.from && at < zd.to)?.kind;
   }
 
   /** Save me: clears the obstacles (and a boss's throws) this close ahead of the pet. */
@@ -530,6 +559,7 @@ export class HorizonRun {
     // near the camera: each strip is a slice of a tile, shrunk for its distance
     const groundKey = groundTile(sc, this.look, t);
     const roadKey = roadTile(sc, this.look, t);
+    this.landKeys = { ground: groundKey, road: roadKey };
     const N = HORIZON.bands;
     const top = HORIZON.horizonY + 1.5;
     const bottom = GAME_HEIGHT + 8;
@@ -542,7 +572,7 @@ export class HorizonRun {
     for (let k = 0; k < N; k++) {
       const ground = add(sc.add.tileSprite(0, 0, GAME_WIDTH, 4, groundKey).setOrigin(0, 0).setDepth(DEPTH_BACK + 0.025));
       const road = add(sc.add.tileSprite(0, 0, 64, 4, roadKey).setOrigin(0, 0).setDepth(DEPTH_BACK + 0.03));
-      this.bands.push({ ground, road });
+      this.bands.push({ ground, road, gk: groundKey, rk: roadKey });
     }
     // haze over the far end (things farther than HORIZON.fogZ are drawn under it)
     const fog = add(sc.add.graphics().setDepth(this.depthOf(HORIZON.fogZ)));
@@ -568,12 +598,21 @@ export class HorizonRun {
     const roadTexel = roadW / TILE;
     const groundTexel = 1.6; // px at the pet's distance per texel of the land tile
     for (let k = 0; k < this.bands.length; k++) {
-      const { ground, road } = this.bands[k];
+      const band = this.bands[k];
+      const { ground, road } = band;
       const zf = this.bandZ[k];
       const zn = this.bandZ[k + 1];
       const yTop = this.yAt(zf);
       const h = Math.max(1, this.yAt(zn) - yTop + 0.75);
       const zm = (zf + zn) / 2;
+      if (this.zones.length) {
+        // (a zone's own land and trail, from where it starts along the run)
+        const zd = this.zones.find((q) => this.traveled + zm >= q.from && this.traveled + zm < q.to);
+        const gk = zd?.ground ?? this.landKeys.ground;
+        const rk = zd?.road ?? this.landKeys.road;
+        if (band.gk !== gk) ground.setTexture((band.gk = gk));
+        if (band.rk !== rk) road.setTexture((band.rk = rk));
+      }
       const s = depthAt(zm);
       const cx = this.xAt(0, zm);
       const sx = s / groundTexel;
@@ -894,9 +933,19 @@ export class HorizonRun {
     const kinds = this.host.level.horizon!.obstacles;
     const z = HORIZON.spawnZ;
     const x = this.extras;
+    const zone = this.zoneAt(this.traveled + z);
+    if (zone === 'boardwalk') {
+      this.spawnBoardwalkRow(z);
+      return;
+    }
+    // a duck family crossing from a pond beside the trail, now and then
+    if (x.has('ducks') && zone !== 'forest' && Math.random() < 0.3) {
+      this.addDucks(z);
+      return;
+    }
     // one obstacle, or two in different lanes, never all three (two more often as a long run goes on)
     const lanes = Phaser.Utils.Array.Shuffle([...LANES]);
-    const n = Math.random() < 0.4 + (x.size ? 0.2 * this.progress : 0) ? 2 : 1;
+    const n = Math.random() < 0.4 + (this.busy ? 0.2 * this.progress : 0) ? 2 : 1;
     const blocked = lanes.slice(0, n);
     // a rock arch in one of the blocked lanes now and then (duck under it, or change lanes)
     const arch = x.has('arch') && Math.random() < 0.3 ? blocked[0] : undefined;
@@ -930,6 +979,62 @@ export class HorizonRun {
       }
     }
     this.host.hint('horizon-steer', this.touch ? 'Swipe left or right to change lanes!' : 'Press ← → to change lanes!');
+  }
+
+  /** On the boardwalk: gaps in the planks to jump, in one or two lanes, and treats over them. */
+  private spawnBoardwalkRow(z: number): void {
+    const lanes = Phaser.Utils.Array.Shuffle([...LANES]);
+    const n = Math.random() < 0.45 ? 2 : 1;
+    for (const lane of lanes.slice(0, n)) {
+      const t = this.addObstacle('hz-gap', lane, z);
+      if (t) {
+        t.shadow?.destroy();
+        t.shadow = undefined;
+        t.h = Math.max(t.h, 18);
+      }
+    }
+    // treats arcing over a gap, or along the open lane
+    const over = Math.random() < 0.5;
+    const lane = over ? lanes[0] : lanes[n];
+    for (let i = 0; i < 4; i++) {
+      const dz = (i - 1.5) * 55;
+      this.addTreat(lane, z + (over ? dz : 260 + i * 60), over ? HORIZON.treatHeight + 30 + Math.cos((i - 1.5) * 0.7) * 70 : HORIZON.treatHeight);
+    }
+    const pick = this.host.takePickup();
+    if (pick) this.addPickup(lanes[n], z + 200, HORIZON.treatHeight + 6, pick);
+  }
+
+  /**
+   * A mother duck and three ducklings waddle across the lanes from a pond
+   * beside the trail, timed to cross somewhere near the pet: jump them or
+   * steer around them.
+   */
+  private addDucks(z: number): void {
+    const sc = this.host.scene;
+    const side = Phaser.Utils.Array.GetRandom([-1, 1]);
+    const start = side * 2.3;
+    const at = Phaser.Utils.Array.GetRandom(LANES);
+    const secs = z / Math.max(150, this.speed);
+    const drift = (at - start) / secs;
+    // the pond they come from, just beside the trail
+    if (sc.textures.exists('hz-pond')) {
+      const img = sc.add.image(0, 0, 'hz-pond').setOrigin(0.5, 1);
+      this.things.push({ img, z: z + 80, lane: side * 3.4, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, 'hz-pond', 1.3) });
+    }
+    ['hz-duck', 'hz-duckling', 'hz-duckling', 'hz-duckling'].forEach((key, i) => {
+      if (!sc.textures.exists(key)) return;
+      const img = sc.add.image(0, 0, key).setOrigin(0.5, 1).setData('waddle', true).setFlipX(drift < 0);
+      const box = artBox(sc, key);
+      const res = resOf(sc, key);
+      const shadow = sc.add.image(0, 0, 'shadow').setData('w', (box.w / res / 64) * 1.1 * artScale(sc, 'shadow'));
+      // the ducklings follow in a line behind her
+      const lane = start - Math.sign(drift) * i * 0.32;
+      const base = artScale(sc, key, 1.15);
+      this.things.push({ img, z, lane, kind: 'obstacle', lift: 0, h: (box.h / res) * 1.15 * CLEAR_H, base, shadow, drift });
+    });
+    // a treat or two to follow over them
+    for (let i = 0; i < 3; i++) this.addTreat(at, z + (i - 1) * 55, HORIZON.treatHeight + 40 + (i === 1 ? 20 : 0));
+    this.host.hint('horizon-ducks', 'Ducks crossing! Jump them or steer around');
   }
 
   private get touch(): boolean {
@@ -995,10 +1100,10 @@ export class HorizonRun {
     const sc = this.host.scene;
     // (until one is painted for it, the level's own tree, sunflower or cactus, shown bigger)
     const painted = `hz-near-${this.look}`;
-    const key = sc.textures.exists(painted) ? painted : { meadow: 'hz-tree', sunflowers: 'hz-sunflower', canyon: 'cactus' }[this.look];
+    const key = sc.textures.exists(painted) ? painted : this.zoneAt(this.traveled + z) === 'forest' ? 'hz-tree' : { meadow: 'hz-tree', sunflowers: 'hz-sunflower', canyon: 'cactus', street: 'hz-lamp' }[this.look];
     if (!sc.textures.exists(key)) return;
     const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
-    const big = (key === painted ? 1.1 : this.look === 'meadow' ? 2 : 2.6) * (1 + Math.random() * 0.35);
+    const big = (key === painted ? 1.1 : key === 'hz-tree' ? 2 : key === 'hz-lamp' ? 1.7 : 2.6) * (1 + Math.random() * 0.35);
     const base = artScale(sc, key, big);
     const shadow = sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.9 * artScale(sc, 'shadow'));
     this.things.push({ img, z, lane: side * (2.45 + Math.random() * 0.4), kind: 'scenery', lift: 0, h: 0, base, shadow });
@@ -1045,6 +1150,15 @@ export class HorizonRun {
   private addScenery(side: number, z: number): void {
     const sc = this.host.scene;
     const scenery = this.host.level.horizon!.scenery;
+    const zone = this.zoneAt(this.traveled + z);
+    if (zone) {
+      this.addZoneScenery(zone, side, z);
+      return;
+    }
+    if (scenery === 'street') {
+      this.addStreetScenery(side, z);
+      return;
+    }
     const kinds =
       scenery === 'sunflowers'
         ? ['hz-sunflower', 'hz-sunflower', 'hz-sunflower', 'hz-bush', 'hz-post']
@@ -1060,6 +1174,33 @@ export class HorizonRun {
     // (the canyon's cacti and boulders are the trail's own pictures, shown bigger out by the road)
     const big = key === 'hz-tree' ? 1.4 : scenery === 'canyon' && key !== 'hz-post' ? 1.5 + Math.random() * 0.8 : 1;
     const shadow = key === 'hz-flowers' ? undefined : sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
+    this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
+  }
+
+  /** Main Street: lamp posts along the curb, shop fronts and the odd tree farther out. */
+  private addStreetScenery(side: number, z: number): void {
+    const sc = this.host.scene;
+    const key = Phaser.Utils.Array.GetRandom(['hz-lamp', 'hz-lamp', 'hz-shop', 'hz-shop', 'hz-tree']);
+    if (!sc.textures.exists(key)) return;
+    const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
+    const lane = side * (key === 'hz-lamp' ? 2.15 : key === 'hz-shop' ? 3.7 + Math.random() * 0.9 : 2.7 + Math.random());
+    const big = key === 'hz-shop' ? 1.4 : key === 'hz-tree' ? 1.3 : 1.1;
+    const shadow = key === 'hz-shop' ? undefined : sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
+    this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
+  }
+
+  /** The woods: trees crowding close to the trail. The boardwalk: its posts, close together, over the marsh. */
+  private addZoneScenery(zone: HorizonZone, side: number, z: number): void {
+    const sc = this.host.scene;
+    const key = zone === 'forest' ? (Math.random() < 0.8 ? 'hz-tree' : 'hz-bush') : 'hz-post';
+    if (!sc.textures.exists(key)) return;
+    const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
+    const tree = key === 'hz-tree';
+    const lane = side * (zone === 'boardwalk' ? 2.05 : tree ? 2.4 + Math.random() * 2.5 : 2.3 + Math.random() * 1.5);
+    const big = tree ? 1.6 + Math.random() * 0.6 : 1;
+    // (darker in the woods)
+    if (zone === 'forest') img.setTint(0xb8c8b0);
+    const shadow = zone === 'boardwalk' ? undefined : sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
     this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
   }
 

@@ -360,6 +360,8 @@ const OBSTACLES: Record<ObstacleKind, ObstacleDef> = {
   vines: { lift: 68, slide: true, decor: { tree: 'tree-jungle' } },
   crate: { lift: 20, slide: false },
   barrel: { lift: 22, slide: false },
+  cone: { lift: 22, slide: false },
+  mailbox: { lift: 26, slide: false },
   banner: { lift: 63, slide: true, decor: { poles: [-62, 62], tint: 0xffffff, width: 5, height: 90, pole: 'pier-pole' } },
   'moon-rock': { lift: 18, slide: false },
   crater: { lift: -8, slide: false, flat: true },
@@ -5907,7 +5909,7 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice): void {
     l.swim?.obstacles.includes('footbridge') ? ['wood-post', 'footbridge-post', 'footbridge-gap', 'post-ripple'] : [],
   );
   const extras = [
-    ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
+    ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', 'hz-lamp', 'hz-shop', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
     ...(l.rocket ? ['rocket-pack', l.rocket.rock] : []),

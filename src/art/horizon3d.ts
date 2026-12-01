@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Theme } from '../levels';
-import { blade, circle, css, ellipse, fillOut, line, lin, paint, rrect, seeded, shade, mix } from './paint';
+import { blade, circle, css, ellipse, fillOut, leaf, line, lin, paint, rrect, seeded, shade, mix } from './paint';
 
 /**
  * Art for the runs into the screen with depth (1 December): the ground and the
@@ -20,7 +20,7 @@ import { blade, circle, css, ellipse, fillOut, line, lin, paint, rrect, seeded, 
  * <look> is the level's horizon scenery: meadow, sunflowers or canyon.
  */
 
-export type HorizonLook = 'meadow' | 'sunflowers' | 'canyon';
+export type HorizonLook = 'meadow' | 'sunflowers' | 'canyon' | 'street';
 
 /** Tiles are this many texels square. */
 export const TILE = 512;
@@ -94,6 +94,7 @@ function pebbles(c: CanvasRenderingContext2D, r: () => number, n: number, base: 
 
 /** The land beside the trail. */
 export function groundTile(scene: Phaser.Scene, look: HorizonLook, t: Theme): string {
+  if (look === 'street') return streetGround(scene, t);
   return tile(scene, `hz-ground-${look}`, (c) => {
     const r = seeded(look === 'canyon' ? 31 : look === 'sunflowers' ? 23 : 17);
     c.fillStyle = css(t.grass);
@@ -144,6 +145,7 @@ const EDGE_U = 0.5 - 1.75 / (2 * ROAD_HALF); // where the trail's edge is, acros
 const LANE_U = 0.5 / (2 * ROAD_HALF); // between lanes, from the middle
 
 export function roadTile(scene: Phaser.Scene, look: HorizonLook, t: Theme): string {
+  if (look === 'street') return streetRoad(scene, t);
   return tile(scene, `hz-road-${look}`, (c) => {
     const r = seeded(look === 'canyon' ? 7 : 5);
     const e = EDGE_U * TILE;
@@ -220,5 +222,322 @@ export function paintRamp(scene: Phaser.Scene): void {
       c.closePath();
       fillOut(c, css(k === 0 ? 0xffe14a : 0xffd02a), 0x7a4a0a, 1.4);
     }
+  });
+}
+
+// ---------- Zones partway along a run (1 December) ----------
+
+/**
+ * A stretch of a run into the screen with its own look: into the woods (Open
+ * Meadow), or up onto a raised boardwalk over a marsh with gaps to jump
+ * (Sunflower Road). See LevelDef.horizon.zones.
+ *
+ *   hz-ground-forest  512x512, tiles both ways: mossy forest floor with fallen leaves
+ *   hz-ground-marsh   512x512, tiles both ways: marsh water with lily pads and reeds, under the boardwalk
+ *   hz-road-boards    512x512, tiles top to bottom: the boardwalk's planks, edge to edge
+ *   hz-gap            150x34: a gap in the planks (jump it), seen from behind
+ *   hz-pond           300x70: a duck pond beside the trail, seen from behind
+ *   hz-duck           40x34 and hz-duckling 22x18: a mother duck and her ducklings, side view facing right
+ */
+export type HorizonZone = 'forest' | 'boardwalk';
+
+/** The land and trail tiles for a zone (the trail stays the level's own in the woods). */
+export function zoneTiles(scene: Phaser.Scene, zone: HorizonZone, look: HorizonLook, t: Theme): { ground: string; road: string } {
+  if (zone === 'forest') {
+    const ground = tile(scene, 'hz-ground-forest', (c) => {
+      const r = seeded(41);
+      c.fillStyle = css(shade(t.grassDark, -0.25));
+      c.fillRect(0, 0, TILE, TILE);
+      blotches(c, r, 40, shade(t.grassDark, -0.45), 0.55, [40, 110]);
+      blotches(c, r, 26, 0x6a4a2a, 0.35, [30, 80]);
+      tufts(c, r, 70, [shade(t.grassDark, -0.1), shade(t.grassDark, -0.35)], [8, 14]);
+      // fallen leaves and twigs
+      const leaves = [0xc8742a, 0xa8521e, 0xd8a03a, 0x7a5a2a];
+      for (let i = 0; i < 90; i++) {
+        const col = leaves[i % leaves.length];
+        const a = r() * Math.PI * 2;
+        wrapped(r() * TILE, r() * TILE, 8, (px, py) => leaf(c, px, py, 7, 3, a, col));
+      }
+      for (let i = 0; i < 12; i++) {
+        const x = r() * TILE;
+        const y = r() * TILE;
+        wrapped(x, y, 30, (px, py) => line(c, [[px, py], [px + 14, py + 4], [px + 26, py + 2]], 0x4a3420, 2, 0.7));
+      }
+    });
+    return { ground, road: roadTile(scene, look, t) };
+  }
+  const ground = tile(scene, 'hz-ground-marsh', (c) => {
+    const r = seeded(53);
+    c.fillStyle = css(0x4a8a8e);
+    c.fillRect(0, 0, TILE, TILE);
+    blotches(c, r, 30, 0x2f6a72, 0.5, [50, 120]);
+    blotches(c, r, 24, 0x7ab8b4, 0.35, [30, 80], 0.3);
+    // lily pads
+    for (let i = 0; i < 22; i++) {
+      const rr = 8 + r() * 8;
+      const a = r() * Math.PI * 2;
+      wrapped(r() * TILE, r() * TILE, rr, (px, py) => {
+        c.beginPath();
+        c.ellipse(px, py, rr, rr * 0.6, 0, a, a + Math.PI * 1.8);
+        c.lineTo(px, py);
+        c.closePath();
+        c.fillStyle = css(0x5a9a3a);
+        c.fill();
+      });
+    }
+    tufts(c, r, 40, [0x6a8a3a, 0x8aa04a, 0x4a6a2a], [12, 22]);
+  });
+  const road = tile(scene, 'hz-road-boards', (c) => {
+    const r = seeded(61);
+    const e = EDGE_U * TILE;
+    // planks across the trail, each a little different
+    for (let y = 0; y < TILE; y += 32) {
+      c.fillStyle = css(shade(0xb07a48, (r() - 0.5) * 0.18));
+      c.fillRect(e, y, TILE - e * 2, 30);
+      c.fillStyle = css(0x5a3a22, 0.8);
+      c.fillRect(e, y + 30, TILE - e * 2, 2);
+      // grain and nails
+      line(c, [[e + 20 + r() * 60, y + 10 + r() * 10], [e + 140 + r() * 80, y + 12 + r() * 8]], 0x8a5a32, 1, 0.5);
+      for (const u of [0.25, 0.5, 0.75]) {
+        circle(c, (u + (u - 0.5) * 0.15) * TILE, y + 15, 1.6);
+        c.fillStyle = css(0x3a2a1a, 0.7);
+        c.fill();
+      }
+    }
+    // the edge beams
+    for (const side of [0, 1]) {
+      const x = side ? TILE - e - 12 : e;
+      c.fillStyle = css(0x6a4428);
+      c.fillRect(x, 0, 12, TILE);
+      c.fillStyle = css(0x3a2414, 0.7);
+      c.fillRect(side ? x : x + 10, 0, 2, TILE);
+    }
+  });
+  return { ground, road };
+}
+
+/** The pictures the zones and the duck crossings use. */
+export function paintZoneArt(scene: Phaser.Scene): void {
+  paint(scene, 'hz-gap', 150, 34, (c) => {
+    // a dark gap with broken plank ends, and the marsh water far below
+    rrect(c, 6, 6, 138, 24, 4);
+    c.fillStyle = lin(c, 0, 6, 0, 30, [[0, 0x1a2a2c], [1, 0x2f5a5e]]);
+    c.fill();
+    line(c, [[20, 20], [60, 22], [100, 19], [130, 21]], 0x7ab8b4, 1.4, 0.5);
+    for (const [x, w] of [[2, 18], [40, 14], [88, 16], [128, 20]] as [number, number][]) {
+      rrect(c, x, 0, w, 8, 2);
+      fillOut(c, css(0xa06a3a), 0x4a2a14, 1);
+      rrect(c, x + 2, 28, w - 2, 6, 2);
+      fillOut(c, css(0xa06a3a), 0x4a2a14, 1);
+    }
+  });
+  paint(scene, 'hz-pond', 300, 70, (c) => {
+    ellipse(c, 150, 40, 146, 28);
+    fillOut(c, css(0x5a7a3a), 0x3a5a2a, 2);
+    ellipse(c, 150, 40, 136, 23);
+    c.fillStyle = lin(c, 0, 18, 0, 64, [[0, 0x8ac8d8], [1, 0x3a8aa0]]);
+    c.fill();
+    ellipse(c, 120, 34, 50, 6);
+    c.fillStyle = css(0xffffff, 0.3);
+    c.fill();
+    // reeds at the back
+    for (let i = 0; i < 18; i++) blade(c, 24 + i * 15, 26, 22 + (i % 3) * 8, (i % 2 ? 1 : -1) * 2, i % 2 ? 0x6a8a3a : 0x4a6a2a, 2.2);
+  });
+  paint(scene, 'hz-duck', 40, 34, (c) => {
+    // body, tail up, head with an orange bill
+    ellipse(c, 18, 22, 15, 9);
+    fillOut(c, css(0xf4f0e6), 0x8a8478, 1.2);
+    c.beginPath();
+    c.moveTo(4, 20);
+    c.lineTo(0, 13);
+    c.lineTo(9, 17);
+    c.closePath();
+    c.fillStyle = css(0xf4f0e6);
+    c.fill();
+    circle(c, 30, 11, 7);
+    fillOut(c, css(0x3a7a4a), 0x1a3a22, 1);
+    c.beginPath();
+    c.moveTo(35, 11);
+    c.lineTo(40, 13);
+    c.lineTo(35, 15);
+    c.closePath();
+    c.fillStyle = css(0xf2a12e);
+    c.fill();
+    circle(c, 31, 9, 1.3);
+    c.fillStyle = css(0x111111);
+    c.fill();
+    line(c, [[14, 30], [14, 34]], 0xf2a12e, 2);
+    line(c, [[22, 30], [22, 34]], 0xf2a12e, 2);
+  });
+  paint(scene, 'hz-duckling', 22, 18, (c) => {
+    ellipse(c, 10, 11, 8, 5);
+    fillOut(c, css(0xffe066), 0xc8a030, 1);
+    circle(c, 16, 6, 4.2);
+    fillOut(c, css(0xffe066), 0xc8a030, 1);
+    c.beginPath();
+    c.moveTo(19.5, 6);
+    c.lineTo(22, 7);
+    c.lineTo(19.5, 8);
+    c.closePath();
+    c.fillStyle = css(0xf2a12e);
+    c.fill();
+    circle(c, 17, 5, 0.9);
+    c.fillStyle = css(0x111111);
+    c.fill();
+    line(c, [[8, 15], [8, 18]], 0xf2a12e, 1.4);
+    line(c, [[12, 15], [12, 18]], 0xf2a12e, 1.4);
+  });
+}
+
+// ---------- Main Street's run down the sidewalk (1 December) ----------
+
+/**
+ * Main Street's run into the screen: the pet runs down the middle of a wide
+ * sidewalk, with the street on either side, past lamp posts and shop fronts.
+ *
+ *   hz-ground-street  512x512, tiles both ways: the street's asphalt from above, lane paint, a manhole now and then
+ *   hz-road-street    512x512, tiles top to bottom: sidewalk slabs, curbs at the trail's edges
+ *   hz-lamp           40x150: a street lamp, lit for dusk
+ *   hz-shop           170x150: a shop front with a lit window and a striped awning
+ *   cone, mailbox     traffic cone 34x44, blue mailbox 38x52 (things on the sidewalk to jump)
+ */
+function streetGround(scene: Phaser.Scene, t: Theme): string {
+  return tile(scene, 'hz-ground-street', (c) => {
+    const r = seeded(71);
+    c.fillStyle = css(t.dirt);
+    c.fillRect(0, 0, TILE, TILE);
+    blotches(c, r, 40, shade(t.dirt, -0.2), 0.5, [30, 90]);
+    blotches(c, r, 30, shade(t.dirt, 0.12), 0.4, [20, 70]);
+    // lane paint (two dashes per tile) and a crack or two
+    for (const x of [128, 384]) {
+      for (const y0 of [30, 286]) {
+        rrect(c, x - 5, y0, 10, 140, 3);
+        c.fillStyle = css(t.dirtDark, 0.85);
+        c.fill();
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      const x = r() * TILE;
+      const y = r() * TILE;
+      wrapped(x, y, 40, (px, py) => line(c, [[px, py], [px + 10, py + 8], [px + 14, py + 22]], shade(t.dirt, -0.35), 1.2, 0.6));
+    }
+    wrapped(250, 200, 30, (px, py) => {
+      circle(c, px, py, 22);
+      fillOut(c, css(shade(t.dirt, -0.25)), shade(t.dirt, -0.5), 2);
+      for (let k = -2; k <= 2; k++) line(c, [[px - 16, py + k * 6], [px + 16, py + k * 6]], shade(t.dirt, -0.45), 1.2, 0.7);
+    });
+  });
+}
+
+function streetRoad(scene: Phaser.Scene, t: Theme): string {
+  return tile(scene, 'hz-road-street', (c) => {
+    const r = seeded(73);
+    const e = EDGE_U * TILE;
+    c.fillStyle = css(t.grass);
+    c.fillRect(e, 0, TILE - e * 2, TILE);
+    blotches(c, r, 24, shade(t.grass, -0.12), 0.4, [20, 60], 1.2);
+    // slab joints: across every 64 texels, and down between the lanes
+    for (let y = 0; y < TILE; y += 64) line(c, [[e, y], [TILE - e, y]], shade(t.grass, -0.3), 2, 0.8);
+    for (const s of [-1, 1]) {
+      const x = (0.5 + s * LANE_U) * TILE;
+      line(c, [[x, 0], [x, TILE]], shade(t.grass, -0.3), 2, 0.8);
+    }
+    // gum spots and a leaf or two
+    for (let i = 0; i < 30; i++) {
+      wrapped(e + 10 + r() * (TILE - e * 2 - 20), r() * TILE, 4, (px, py) => {
+        circle(c, px, py, 1.6 + r() * 1.4);
+        c.fillStyle = css(shade(t.grass, -0.35), 0.6);
+        c.fill();
+      });
+    }
+    // the curbs
+    for (const side of [0, 1]) {
+      const x = side ? TILE - e - 16 : e;
+      c.fillStyle = css(t.grassDark);
+      c.fillRect(x, 0, 16, TILE);
+      c.fillStyle = css(0xffffff, 0.18);
+      c.fillRect(side ? x : x + 12, 0, 4, TILE);
+    }
+  });
+}
+
+export function paintStreetArt(scene: Phaser.Scene): void {
+  paint(scene, 'hz-lamp', 40, 150, (c) => {
+    const pole = 0x2b2b3a;
+    rrect(c, 17, 30, 6, 116, 2);
+    c.fillStyle = css(pole);
+    c.fill();
+    rrect(c, 12, 140, 16, 10, 3);
+    c.fillStyle = css(pole);
+    c.fill();
+    // the lamp, glowing
+    const g = c.createRadialGradient(20, 18, 2, 20, 18, 20);
+    g.addColorStop(0, css(0xffe6a0, 0.7));
+    g.addColorStop(1, css(0xffe6a0, 0));
+    c.fillStyle = g;
+    c.fillRect(0, 0, 40, 40);
+    rrect(c, 11, 8, 18, 22, 4);
+    fillOut(c, css(0xffd98a), pole, 2.5);
+    rrect(c, 9, 4, 22, 5, 2);
+    c.fillStyle = css(pole);
+    c.fill();
+  });
+  paint(scene, 'hz-shop', 170, 150, (c) => {
+    // brick front, a lit window, a door, a striped awning
+    rrect(c, 2, 10, 166, 140, 3);
+    fillOut(c, css(0x9a4a3a), 0x5a2a20, 2);
+    for (let y = 16; y < 150; y += 8) line(c, [[4, y], [166, y]], 0x7a3a2c, 1, 0.5);
+    rrect(c, 2, 2, 166, 12, 2);
+    c.fillStyle = css(0x4a3a4a);
+    c.fill();
+    rrect(c, 14, 70, 96, 62, 3);
+    fillOut(c, lin(c, 0, 70, 0, 132, [[0, 0xffe6a3], [1, 0xf2b55e]]), 0x3a2a2a, 2.5);
+    rrect(c, 122, 76, 34, 72, 2);
+    fillOut(c, css(0x4a3a5a), 0x2a1a2a, 2);
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = css(i % 2 ? 0xf4f0e8 : 0x3a8a5a);
+      c.beginPath();
+      c.moveTo(8 + i * 20, 44);
+      c.lineTo(28 + i * 20, 44);
+      c.lineTo(31 + i * 20, 62);
+      c.lineTo(5 + i * 20, 62);
+      c.closePath();
+      c.fill();
+    }
+    rrect(c, 30, 20, 110, 18, 4);
+    fillOut(c, css(0xf6e7c1), 0x5a4a3a, 1.5);
+  });
+  paint(scene, 'cone', 34, 44, (c) => {
+    rrect(c, 1, 38, 32, 6, 2);
+    fillOut(c, css(0xe25a1e), 0x7a2a0e, 1.2);
+    c.beginPath();
+    c.moveTo(13, 2);
+    c.lineTo(21, 2);
+    c.lineTo(29, 39);
+    c.lineTo(5, 39);
+    c.closePath();
+    fillOut(c, lin(c, 5, 0, 29, 0, [[0, 0xff8a3a], [0.5, 0xffa25a], [1, 0xd2501a]]), 0x7a2a0e, 1.2);
+    for (const [y, w] of [[14, 8], [26, 12]] as [number, number][]) {
+      c.fillStyle = css(0xffffff, 0.9);
+      c.fillRect(17 - w, y, w * 2, 5);
+    }
+  });
+  paint(scene, 'mailbox', 38, 52, (c) => {
+    rrect(c, 6, 40, 26, 12, 2);
+    c.fillStyle = css(0x23324a);
+    c.fill();
+    c.beginPath();
+    c.moveTo(3, 42);
+    c.lineTo(3, 16);
+    c.quadraticCurveTo(19, 0, 35, 16);
+    c.lineTo(35, 42);
+    c.closePath();
+    fillOut(c, lin(c, 3, 0, 35, 0, [[0, 0x3a6ab0], [0.5, 0x4a7ac0], [1, 0x2a4a8a]]), 0x1a2a4a, 1.4);
+    rrect(c, 10, 16, 18, 4, 1.5);
+    c.fillStyle = css(0x1a2a4a);
+    c.fill();
+    rrect(c, 9, 26, 20, 10, 2);
+    c.fillStyle = css(0xf4f0e8);
+    c.fill();
   });
 }

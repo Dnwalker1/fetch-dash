@@ -101,6 +101,29 @@ GameScene; stand-in art in `src/art/rideArt.ts`. Boarding sends a `ride` event f
 - **Treat arcs over obstacles:** about a third of the treat groups now hang in an arc right over
   something to jump (a fence, a rock, a creek), along a full jump, so a well-timed jump gets all five.
 
+## Runs into the screen: ducks, the woods and the boardwalk
+
+- **Duck crossings (Open Meadow):** now and then a mother duck and three ducklings waddle across
+  the lanes from a pond beside the trail, timed to cross near the pet. Jump them or steer around.
+  (`ducks` in the level's `horizon.extras`.)
+- **Into the woods (Open Meadow):** halfway along each run the meadow turns into woods: the ground
+  becomes a mossy forest floor with fallen leaves and trees crowd close to the trail.
+- **Raised boardwalk (Sunflower Road):** from about a third to two thirds of each run, the trail
+  is a plank boardwalk over a marsh, with gaps in the planks to jump.
+
+Zones are `horizon.zones` on the level (`from` and `to` are shares of the run). The land and
+trail tiles change where a zone starts, so its edge comes toward the pet. Code: `zoneAt`,
+`spawnBoardwalkRow`, `addDucks`, `addZoneScenery` in horizon.ts; art in `src/art/horizon3d.ts`
+(`zoneTiles`, `paintZoneArt`).
+
+## Main Street's run down the sidewalk
+
+Main Street now turns into the screen too (after 150 m, 150 m long, then every 160 to 210 m):
+the pet runs down a wide sidewalk with the street on both sides, past lamp posts, shop fronts
+and trees, jumping trash cans, fire hydrants, traffic cones and mailboxes. "Jump fire hydrants"
+went from 6 to 5, since some of the level is now this run. Look `street` in horizon3d.ts
+(`streetGround`, `streetRoad`, `paintStreetArt`), scenery in `addStreetScenery` (horizon.ts).
+
 ## Painting list
 
 | Key | Size | What |
@@ -114,3 +137,14 @@ GameScene; stand-in art in `src/art/rideArt.ts`. Boarding sends a `ride` event f
 | `ride-sled` | 340x96 | A long wooden toboggan with a curled front on the right; flat deck 52 px from the top. |
 | `ride-boat` | 400x192 | A white swan paddle boat, swan head at the front (right), flat deck 104 px from the top; the bottom 36 px sits under the water. |
 | `near-<level art>` | 220x400 | One per side-on level: something very close to the camera, dark and a little soft, standing on the bottom edge (tall grass, a lamp post, a snowy post, a pier post). |
+| `hz-ground-forest` | 512x512 | Tiles both ways, seen from straight above: mossy forest floor with fallen leaves and twigs. In `public/art/horizon/`. |
+| `hz-ground-marsh` | 512x512 | Tiles both ways, from above: marsh water with lily pads and reeds (under the boardwalk). |
+| `hz-road-boards` | 512x512 | Tiles top to bottom, from above: boardwalk planks running across, edge beams at the same edges as the other trail tiles. |
+| `hz-gap` | 300x68 | A gap in the boardwalk, seen from behind: broken plank ends, water far below. |
+| `hz-pond` | 600x140 | A duck pond beside the trail, seen from behind, reeds along the back. |
+| `hz-duck` / `hz-duckling` | 80x68 / 44x36 | A mother duck and a duckling, side view facing right, waddling. |
+| `hz-ground-street` | 512x512 | Tiles both ways, from above: the street's asphalt with yellow lane paint and a manhole. |
+| `hz-road-street` | 512x512 | Tiles top to bottom, from above: sidewalk slabs, curbs at the same edges as the other trail tiles. |
+| `hz-lamp` | 80x300 | A street lamp, lit for dusk. |
+| `hz-shop` | 340x300 | A shop front: brick, a warm lit window, a striped awning, a door. |
+| `cone` / `mailbox` | 68x88 / 76x104 | A traffic cone, and a blue mailbox, seen from the front. In `public/art/props/`. |
