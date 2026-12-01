@@ -141,6 +141,10 @@ the ducks are `hz-duck` and `hz-duckling`. Events `chain` and `ducks` can be use
 
 Night Woods now turns into the screen for a short run (110 m) through the trees, and Burrow Run does the same deep in the tunnels (100 m), in the dark. The pet's light becomes a cone reaching up the trail from the pet, so things show up only as they come into the light. The score text turns light for the dark and back after. In Burrow Run the turn into the screen happens only underground, never in the deep caves, and never up on the grass.
 
+## Space: boost rings for the rocket pack
+
+On Mars Dash and Ring Planet, about half of the treat trails in the sky (never the first one after grabbing a pack) now end in a glowing hoop, with a straight line of treats leading into it. Fly through the middle for 20 m more fuel (at most 60 m more per pack, so a flight never takes over the level), a short burst of zoomies that knocks rocks out of the way, and 10 bonus points. Miss it and it fades. Ring Planet's second challenge is now "Fly through 4 boost rings" (Mars Dash keeps "Grab 15 treats while flying"). In tests the bot flew through 5 to 8 rings a level and both levels finished.
+
 ## Painting list
 
 | Key | Size | What |
@@ -167,3 +171,4 @@ Night Woods now turns into the screen for a short run (110 m) through the trees,
 | `cone` / `mailbox` | 68x88 / 76x104 | A traffic cone, and a blue mailbox, seen from the front. In `public/art/props/`. |
 | `hz-ground-burrow` | 512x512 | Tiles both ways, from above: dark packed earth with roots and pebbles. In `public/art/horizon/`. |
 | `hz-road-burrow` | 512x512 | Tiles top to bottom, from above: a worn tunnel floor, edges at the same place as the other trail tiles. |
+| `boost-ring-back` / `boost-ring-front` | 120x320 each | A glowing hoop seen almost edge-on (a tall thin ellipse), in two halves: the left half alone (a little dimmer) and the right half alone (bright), each on the same 120x320 canvas so they line up. In `public/art/props/`. |

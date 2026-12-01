@@ -113,6 +113,17 @@ interface Greet {
  */
 const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
 /**
+ * Boost rings while flying the rocket pack (1 December, from the runner ads):
+ * a glowing hoop at the end of some treat trails. Fly through it for more
+ * fuel, a burst of speed that knocks rocks away, and a few treats.
+ *   share   how many treat trails end in a ring (never the pack's first one)
+ *   reach   how far from the ring's middle the pet's middle can be (px)
+ *   fuelM   meters of fuel it adds (never past a full tank)
+ *   maxFuelM  most fuel the rings can add to one pack, so a flight doesn't take over the level
+ *   zoomMs  how long the burst lasts
+ */
+const RING = { share: 0.45, reach: 52, fuelM: 20, maxFuelM: 60, zoomMs: 1500, bonus: 10 };
+/**
  * The space helmet (low-gravity levels): a padded pet helmet with ear
  * pockets, seen from the side (art/props/helmet.webp). Like the sloth, it sits
  * on the top of the pet's head, found from each frame's outline.
@@ -602,6 +613,10 @@ export class GameScene extends Phaser.Scene {
   private rocket?: { endAt: number; pack: Img; flames: Phaser.GameObjects.Ellipse[]; out: boolean; fuel: Phaser.GameObjects.Container; bar: Rect };
   private nextRocketAt = Infinity;
   private rocketPickup?: Img;
+  /** boost rings in the sky this flight */
+  private rings: { back: Img; front: Img; used: boolean }[] = [];
+  private skyTrails = 0;
+  private ringFuelM = 0;
   private upKey?: Phaser.Input.Keyboard.Key;
 
   private distraction?: Distraction;
@@ -778,6 +793,9 @@ export class GameScene extends Phaser.Scene {
     this.rocket = undefined;
     if (this.daily) this.letterPlan = [];
     this.rocketPickup = undefined;
+    this.rings = [];
+    this.skyTrails = 0;
+    this.ringFuelM = 0;
     this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
     this.planSecrets();
     this.warnSigns = [];
@@ -5453,6 +5471,8 @@ export class GameScene extends Phaser.Scene {
     const bar = this.add.rectangle(36, 8, 104, 6, 0xff8a3d).setOrigin(0, 0.5);
     fuel.add(bar);
     this.rocket = { endAt: this.distancePx + rk.lengthM * SCORE.pixelsPerMeter, pack, flames, out: false, fuel, bar };
+    this.skyTrails = 0;
+    this.ringFuelM = 0;
     sfx.ding();
     this.petSound(1);
     this.toast(this.say('Rocket pack! Hold your finger down to fly up', 'Rocket pack! Hold Space to fly up'), '#fff8e8');
@@ -5479,8 +5499,9 @@ export class GameScene extends Phaser.Scene {
       if (b.velocity.y < 0) b.setVelocityY(0);
     }
     const left = Math.max(0, r.endAt - this.distancePx) / (this.level.rocket!.lengthM * SCORE.pixelsPerMeter);
-    r.bar.width = 104 * left;
+    r.bar.width = 104 * Math.min(1, left);
     this.followRocket(hold);
+    this.updateRings();
     if (!r.out && left <= 0) {
       r.out = true;
       r.fuel.destroy();
@@ -5538,7 +5559,16 @@ export class GameScene extends Phaser.Scene {
     // treats along the part of the sky away from the rock
     const mid = (top + bottom) / 2;
     const ty = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 120)) : Phaser.Math.Between(Math.min(bottom, ry + 120), bottom);
-    for (let i = 0; i < 6; i++) this.addTreat(x + 70 + i * 42, ty + Math.sin(i * 0.9) * 22);
+    // (some trails end in a boost ring: a straight line of treats leading into it)
+    this.skyTrails++;
+    if (this.skyTrails > 1 && Math.random() < RING.share) {
+      // (not so high it crowds the score, nor so low it brushes the ground)
+      const ringY = Phaser.Math.Clamp(ty, top + 90, bottom - 50);
+      for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ringY);
+      this.addRing(x + 70 + 4 * 42 + 40, ringY);
+    } else {
+      for (let i = 0; i < 6; i++) this.addTreat(x + 70 + i * 42, ty + Math.sin(i * 0.9) * 22);
+    }
     // now and then a second rock a little later, at another height
     // (a second rock only on later packs, and never so close it can't be flown round)
     if (this.distancePx > 1600 * SCORE.pixelsPerMeter / 4 && Math.random() < 0.3) {
@@ -5549,6 +5579,47 @@ export class GameScene extends Phaser.Scene {
       this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
     }
     this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+  }
+
+  /** A boost ring in the sky: the back half behind the pet, the front half over it. */
+  private addRing(x: number, y: number): void {
+    const back = this.art(this.add.image(x, y, 'boost-ring-back').setDepth(1.85));
+    const front = this.art(this.add.image(x, y, 'boost-ring-front').setDepth(2.05));
+    for (const o of [back, front]) this.decor.add(o);
+    this.tweens.add({ targets: [back, front], scaleY: { from: back.scaleY * 0.96, to: back.scaleY * 1.04 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.rings.push({ back, front, used: false });
+    this.hint('boost-ring', 'A boost ring! Fly through it for more fuel and a burst of speed');
+  }
+
+  /** Through a ring: more fuel, a burst of speed and treats. Past it outside: it fades. */
+  private updateRings(): void {
+    if (!this.rings.length) return;
+    const r = this.rocket;
+    const px = this.pet.x;
+    const cy = this.petBody.center.y;
+    for (const g of this.rings) {
+      if (g.used || !g.front.active) continue;
+      if (px < g.front.x - 8) continue;
+      g.used = true;
+      if (r && !r.out && Math.abs(cy - g.front.y) <= RING.reach && px < g.front.x + 40) {
+        const full = this.distancePx + this.level.rocket!.lengthM * SCORE.pixelsPerMeter;
+        const addM = Math.min(RING.fuelM, RING.maxFuelM - this.ringFuelM);
+        this.ringFuelM += addM;
+        r.endAt = Math.min(full, r.endAt + addM * SCORE.pixelsPerMeter);
+        this.bonus += RING.bonus;
+        this.startPower('zoomies', RING.zoomMs, `Boost ring! +${RING.bonus}`);
+        this.challengeEvent('ring');
+        for (const o of [g.back, g.front]) {
+          this.tweens.killTweensOf(o);
+          this.tweens.add({ targets: o, scaleX: o.scaleX * 2.2, scaleY: o.scaleY * 1.3, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => o.destroy() });
+        }
+        const burst = this.add.circle(g.front.x, g.front.y, 20, 0xfff6c0, 0.8).setDepth(2.1);
+        this.tweens.add({ targets: burst, scale: 4, alpha: 0, duration: 380, onComplete: () => burst.destroy() });
+      } else {
+        for (const o of [g.back, g.front]) o.setAlpha(0.45);
+      }
+    }
+    this.rings = this.rings.filter((g) => g.front.active && g.front.x > -100);
   }
 
   // ---------- Daily Trail (daily.ts) ----------
@@ -6062,7 +6133,7 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice): void {
     ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', 'hz-lamp', 'hz-shop', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
-    ...(l.rocket ? ['rocket-pack', l.rocket.rock] : []),
+    ...(l.rocket ? ['rocket-pack', l.rocket.rock, 'boost-ring-back', 'boost-ring-front'] : []),
     // a ride (and a boat's water), springboards and speed strips
     ...(l.ride ? [RIDES[l.ride.kind].key] : []),
     ...(l.ride?.kind === 'boat' ? ['water', 'water-cap', 'water-cap-blend'] : []),

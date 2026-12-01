@@ -12,6 +12,7 @@ import type { Progress } from './levels';
  *   air-treat        caught a treat in mid-air
  *   treat            caught a treat
  *   fly-treat        caught a treat while flying the rocket pack
+ *   ring             flew through a boost ring with the rocket pack
  *   spring           ran up a springboard (runs into the screen)
  *   dig              dug down into a tunnel
  *   deep             dug down into a glow-worm cave (Burrow Run)
@@ -57,7 +58,7 @@ export const CHALLENGES: Record<string, Challenge[]> = {
   'Burrow Run': [{ text: 'Dig down into 2 glow-worm caves', count: 2, on: ['deep'] }, jump(4, 'stones', 'rock', 'log')],
   'Canyon Highway': [{ text: 'Ride 2 springboards', count: 2, on: ['spring'] }, jump(5, 'tumbleweeds', 'tumbleweed')],
   'Mars Dash': [jump(10, 'red rocks', 'mars-rock'), { text: 'Grab 15 treats while flying', count: 15, on: ['fly-treat'] }],
-  'Ring Planet': [jump(12, 'ice rocks', 'ice-rock'), { text: 'Grab 15 treats while flying', count: 15, on: ['fly-treat'] }],
+  'Ring Planet': [jump(12, 'ice rocks', 'ice-rock'), { text: 'Fly through 4 boost rings', count: 4, on: ['ring'] }],
 };
 
 export function challengesFor(levelName: string): Challenge[] {

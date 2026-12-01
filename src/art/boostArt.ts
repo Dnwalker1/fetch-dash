@@ -6,9 +6,13 @@ import { css, paint } from './paint';
  *
  *   springboard   76x30: a wooden board on a big red coil, on a little base
  *   speed-strip  150x16: a glowing strip of arrows set into the trail
+ *   boost-ring-back / boost-ring-front  60x160: a glowing hoop in the sky on
+ *     the rocket pack levels, seen almost edge-on, in two halves (the back
+ *     half is drawn behind the pet, the front half over it, so the pet flies
+ *     through it)
  *
  * A painted file with the same key in public/art/props/ (listed in
- * artFiles.ts) replaces the code stand-in, painted at 2x (152x60, 300x32).
+ * artFiles.ts) replaces the code stand-in, painted at 2x (152x60, 300x32, 120x320).
  */
 export function paintBoostArt(scene: Phaser.Scene): void {
   paint(scene, 'springboard', 76, 30, (c) => {
@@ -70,4 +74,30 @@ export function paintBoostArt(scene: Phaser.Scene): void {
       c.stroke();
     }
   });
+
+  // a boost ring: the back half (left) a little dimmer, the front half (right) bright
+  const ring = (key: string, from: number, to: number, bright: boolean) =>
+    paint(scene, key, 60, 160, (c) => {
+      const arc = (w: number, color: number, a: number) => {
+        c.beginPath();
+        c.ellipse(30, 80, 20, 70, 0, from, to);
+        c.lineWidth = w;
+        c.strokeStyle = css(color, a);
+        c.lineCap = 'round';
+        c.stroke();
+      };
+      arc(18, 0x5ff2ff, bright ? 0.28 : 0.18);
+      arc(10, 0x26b9e0, bright ? 1 : 0.8);
+      arc(4, bright ? 0xfff6c0 : 0xb8f4ff, bright ? 1 : 0.85);
+      // little lights around the hoop
+      c.fillStyle = css(0xffe36a, bright ? 1 : 0.7);
+      for (let i = 0; i < 4; i++) {
+        const a = from + ((to - from) * (i + 0.5)) / 4;
+        c.beginPath();
+        c.arc(30 + Math.cos(a) * 20, 80 + Math.sin(a) * 70, 3.4, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+  ring('boost-ring-back', Math.PI / 2, (Math.PI * 3) / 2, false);
+  ring('boost-ring-front', -Math.PI / 2, Math.PI / 2, true);
 }
