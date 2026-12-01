@@ -84,6 +84,8 @@ export interface HorizonHost {
   onCleared?(how: 'jump' | 'duck', key: string): void;
   /** Ran up a springboard. */
   onSpring?(): void;
+  /** A treat in the pet's lane went past without being caught (the treat streak starts over). */
+  onMissedTreat?(): void;
   /** A boss chase down the trail (Vroom-9000 after Canyon Highway): see the "Boss chase" section below. */
   boss?: HorizonBossHost;
 }
@@ -350,6 +352,11 @@ export class HorizonRun {
     this.collide();
     // past the pet: a clean jump (or duck) counts for the challenges
     const passed = (t: Thing) => {
+      if (t.kind === 'treat' && t.img.active && !t.img.getData('passed') && !t.img.getData('pickup') && !t.img.getData('golden') && !t.img.getData('ball')) {
+        t.img.setData('passed', true);
+        if (Math.abs(t.lane - this.laneF) < 0.45) this.host.onMissedTreat?.();
+        return;
+      }
       if (t.kind !== 'obstacle' || !t.img.active || t.img.getData('passed')) return;
       t.img.setData('passed', true);
       const how = t.img.getData('clear') as 'jump' | 'duck' | undefined;

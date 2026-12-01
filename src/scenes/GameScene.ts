@@ -18,7 +18,7 @@ import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/power
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BRAKE, CHALLENGE_HUD, SAVE_ME, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
+import { BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
@@ -542,6 +542,10 @@ export class GameScene extends Phaser.Scene {
   private warnSeen = new Set<string>();
   /** Save me was offered this run (it comes once a run) */
   private saveOffered = false;
+  /** Treats caught in a row, and the points multiplier it has built (see STREAK) */
+  private streak = 0;
+  private streakBest = 0;
+  private streakText!: Phaser.GameObjects.Text;
   /** sniff spots still to come this run */
   private sniffPlan: { at: number; prize: SniffPrize }[] = [];
   private sniff?: { img: Img; label: Phaser.GameObjects.Text; zone: Phaser.GameObjects.Ellipse; prize: SniffPrize; done: boolean };
@@ -742,6 +746,8 @@ export class GameScene extends Phaser.Scene {
     this.warnSigns = [];
     this.warnSeen = new Set<string>();
     this.saveOffered = false;
+    this.streak = 0;
+    this.streakBest = 0;
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
 
@@ -843,6 +849,11 @@ export class GameScene extends Phaser.Scene {
     this.addMuteButton();
     this.addPauseAndPaws();
     this.addLetterHud();
+    this.streakText = this.add
+      .text(SAFE_X + 372, 70, '', { fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold', color: '#fffbe8', backgroundColor: 'rgba(214,64,43,0.92)', padding: { x: 6, y: 2 }, resolution: RENDER_SCALE })
+      .setOrigin(0, 0.5)
+      .setDepth(20)
+      .setVisible(false);
     if (this.daily) this.letterIcons.forEach((l) => l.setVisible(false));
     const bossDef = bossById(data?.boss);
     if (bossDef) this.setupBoss(bossDef);
@@ -1579,6 +1590,7 @@ export class GameScene extends Phaser.Scene {
     this.scrollWorld(dx);
     this.updateClears();
     this.updateWarnings();
+    this.updateMissedTreats();
 
     const remainingPx = this.goalPx() - this.distancePx;
     if (remainingPx <= 0) {
@@ -2868,6 +2880,7 @@ export class GameScene extends Phaser.Scene {
         hint: (key, text) => this.hint(key, text),
         onCleared: (how, key) => this.challengeEvent(`${how}:${key}`),
         onSpring: () => this.challengeEvent('spring'),
+        onMissedTreat: () => this.breakStreak(),
         boss: bossChase ? this.horizonBoss() : undefined,
       },
       // (a boss chase runs until the ball is caught)
@@ -3405,6 +3418,7 @@ export class GameScene extends Phaser.Scene {
     if (this.power?.kind === 'double') this.extraTreats += 1;
     this.challengeEvent('treat');
     if (this.rocket) this.challengeEvent('fly-treat');
+    this.addToStreak();
   }
 
   private startPower(kind: PowerKind): void {
@@ -3909,6 +3923,49 @@ export class GameScene extends Phaser.Scene {
     this.stare('A mole! Swipe up!');
   }
 
+  // ---------- Treat streak ----------
+
+  private streakMult(): number {
+    return 1 + STREAK.steps.filter((n) => this.streak >= n).length;
+  }
+
+  /** A treat caught: the streak grows, and from x2 up each treat scores extra points. */
+  private addToStreak(): void {
+    const before = this.streakMult();
+    this.streak += 1;
+    this.streakBest = Math.max(this.streakBest, this.streak);
+    const m = this.streakMult();
+    if (m > 1) this.bonus += (m - 1) * SCORE.treat;
+    if (m > before) {
+      this.streakText.setText(`x${m} streak`).setVisible(true);
+      this.tweens.add({ targets: this.streakText, scale: { from: 1.8, to: 1 }, duration: 380, ease: 'Back.easeOut' });
+      this.toast(`Treat streak! Treats score x${m}`, '#d6402b');
+      sfx.ding();
+    }
+  }
+
+  /** A bump, or a treat let past: the streak starts over. */
+  private breakStreak(): void {
+    if (this.streakMult() > 1) {
+      const t = this.streakText;
+      this.tweens.add({ targets: t, alpha: 0, duration: 300, onComplete: () => t.setVisible(false).setAlpha(1) });
+    }
+    this.streak = 0;
+  }
+
+  /** Side-on: a plain treat that went past the pet without being caught breaks the streak. */
+  private updateMissedTreats(): void {
+    if (!this.streak) return;
+    const behind = this.pet.x - this.petW;
+    this.treats.children.each((c) => {
+      const t = c as Img;
+      if (!t.active || t.getData('missed') || t.x > behind) return true;
+      t.setData('missed', true);
+      if (!t.getData('letter') && !t.getData('golden') && !t.getData('power') && !t.getData('pickup')) this.breakStreak();
+      return true;
+    });
+  }
+
   // ---------- Save me ----------
 
   /**
@@ -4310,6 +4367,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.paws -= 1;
     this.updatePaws();
+    this.breakStreak();
     if (this.paws <= 0) {
       if (!this.offerSaveMe()) this.endRun('Bonk!');
       return false;

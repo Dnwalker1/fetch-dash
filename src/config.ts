@@ -308,6 +308,13 @@ export const WARN = {
 /** Mini-challenges: the counter at the top of the screen (see challenges.ts). */
 export const CHALLENGE_HUD = { y: 60, gap: 26, width: 250 };
 
+/**
+ * Treat streak: treats caught in a row (no bump, no treat let past) build a
+ * multiplier on the points each treat scores (the treat jar still gets one
+ * treat each). x2 from the first number, x3 from the second, x4 from the third.
+ */
+export const STREAK = { steps: [10, 25, 50] };
+
 /** Save me: keep going once a run after the last paw (treats from the jar, or a video in the app). */
 export const SAVE_ME = {
   treats: 100, // what keeping going costs from the treat jar
