@@ -1,3 +1,4 @@
+import { CHALLENGE_TREATS, challengeLine, challengesFor } from '../challenges';
 import './cards.css';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
@@ -96,6 +97,8 @@ export interface RunResult {
   daily?: { goalMeters: number; reward: number; streak: number };
   /** the boss who ran off with the ball at the end of the level (it's chased next) */
   thief?: string;
+  /** the level's mini-challenges (challenges.ts): how far this run got, done (now or before), and done for the first time now */
+  challenges?: { text: string; n: number; count: number; done: boolean; newly: boolean }[];
 }
 
 /**
@@ -108,6 +111,16 @@ function stepAfter(host: CardHost, level: number): { boss?: BossDef; gated: bool
   if (!b || bossBeaten(p, b) || !host.playBoss) return { gated: false };
   // (after a lost chase the level before has to be won again: no boss until then)
   return { boss: bossOpen(p, b) ? b : undefined, gated: p.unlocked <= level };
+}
+
+/** The level's mini-challenges on the end card. */
+function challengeBlock(res: RunResult): string {
+  const list = res.challenges ?? [];
+  if (!list.length) return '';
+  const items = list
+    .map((c) => `<li class="${c.done ? 'ok' : ''}">${esc(c.text)} <span>${c.n}/${c.count}</span>${c.newly ? ` <em>+${CHALLENGE_TREATS} treats!</em>` : ''}</li>`)
+    .join('');
+  return `<div class="chal"><b>Challenges</b><ul>${items}</ul></div>`;
 }
 
 function starRow(n: number): string {
@@ -1508,7 +1521,7 @@ export function openMap(host: CardHost): void {
     if (info) {
       info.innerHTML = `<b>Level ${id} · ${esc(l.name)}</b>
         <span class="stars">${starRow(prog.stars[id] ?? 0)}</span>
-        <small>${STYLE_LABEL[playStyle(l)]} · ${esc(l.tagline)} · ${l.goalMeters} m${best ? ` · Best ${best}` : ''} · ${letterLine(prog, id)}</small>`;
+        <small>${STYLE_LABEL[playStyle(l)]} · ${esc(l.tagline)} · ${l.goalMeters} m${best ? ` · Best ${best}` : ''} · ${letterLine(prog, id)}${challengesFor(l.name).length ? ` · ${challengeLine(prog, id, l.name)}` : ''}</small>`;
     }
     const play = r.querySelector('.play');
     if (play) play.textContent = `Play Level ${id} ▶`;
@@ -1599,6 +1612,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
               <li class="${res.goals.clean ? 'ok' : ''}">No bumps</li>
             </ul>
           </div>
+          ${challengeBlock(res)}
           <div class="stats">
             <div><b>${res.score}</b><span>Score${res.newBest ? ' · new best!' : ''}</span></div>
             <div><b>${Math.min(res.meters, level.goalMeters)} m</b><span>Distance</span></div>

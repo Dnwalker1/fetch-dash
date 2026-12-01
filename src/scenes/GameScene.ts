@@ -19,7 +19,7 @@ import * as sfx from '../audio/sfx';
 import * as music from '../audio/music';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
+import { BRAKE, CHALLENGE_HUD, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
@@ -27,6 +27,8 @@ import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
+import { CHALLENGE_TREATS, challengeDone, challengesFor, counts, markChallenge, type Challenge } from '../challenges';
+import { paintWarnArt } from '../art/warnArt';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
@@ -531,6 +533,13 @@ export class GameScene extends Phaser.Scene {
   /** letters that are due: the next treats on the trail carry one */
   private lettersDue: string[] = [];
   private letterIcons: Phaser.GameObjects.Text[] = [];
+  /** This run's mini-challenges (challenges.ts): how far along each is, and whether it was done before */
+  private chal: { c: Challenge; n: number; done: boolean; before: boolean }[] = [];
+  private chalHud: Phaser.GameObjects.Container[] = [];
+  private chalReady?: Phaser.GameObjects.Text;
+  /** Warning signs over hard obstacles coming up, and the kinds already seen this run */
+  private warnSigns: { o: Img; sign: Img }[] = [];
+  private warnSeen = new Set<string>();
   /** sniff spots still to come this run */
   private sniffPlan: { at: number; prize: SniffPrize }[] = [];
   private sniff?: { img: Img; label: Phaser.GameObjects.Text; zone: Phaser.GameObjects.Ellipse; prize: SniffPrize; done: boolean };
@@ -728,6 +737,8 @@ export class GameScene extends Phaser.Scene {
     this.rocketPickup = undefined;
     this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
     this.planSecrets();
+    this.warnSigns = [];
+    this.warnSeen = new Set<string>();
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
 
@@ -745,6 +756,7 @@ export class GameScene extends Phaser.Scene {
     paintHorizonArt(this);
     paintMoonArt(this);
     paintPowerArt(this);
+    paintWarnArt(this);
     this.makeAnimations();
     this.choice = loadPet();
     makePetTextures(this, this.choice);
@@ -832,6 +844,7 @@ export class GameScene extends Phaser.Scene {
     if (this.daily) this.letterIcons.forEach((l) => l.setVisible(false));
     const bossDef = bossById(data?.boss);
     if (bossDef) this.setupBoss(bossDef);
+    this.setupChallenges();
     this.swipeArrow = this.makeSwipeArrow();
     this.setupInput();
     addDebugOverlay(this, () => `speed ${this.speed.toFixed(0)} px/s  x${(this.speedFactor * this.brakeFactor).toFixed(2)} (distraction ${this.speedFactor.toFixed(2)}, brake ${this.brakeFactor.toFixed(2)})${this.braking ? ' BRAKING' : ''}${this.onLedge ? ' on-ledge' : ''}`);
@@ -1240,6 +1253,7 @@ export class GameScene extends Phaser.Scene {
         : `Level ${this.level.id}  ·  ${this.level.name}`;
     this.centerText.setText(`${title}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
     if (!b && !d) this.showBoosts();
+    this.showChallengesReady();
     if (this.mapBtn) return;
     const btn = this.add.container(GAME_WIDTH - SAFE_X - 70, 70).setDepth(20);
     const bg = this.add
@@ -1270,6 +1284,8 @@ export class GameScene extends Phaser.Scene {
     this.mapBtn = undefined;
     this.boostUi?.destroy();
     this.boostUi = undefined;
+    this.chalReady?.destroy();
+    this.chalReady = undefined;
     this.pauseBtn?.setVisible(true);
     // off the spot and into a run
     this.tweens.killTweensOf(this.petSprite);
@@ -1300,6 +1316,7 @@ export class GameScene extends Phaser.Scene {
       this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
     }
     this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
+    this.chalHud.forEach((h) => h.setVisible(!this.tut));
     // each level has its own tune; a boss chase has its boss's take on the chase tune
     if (this.boss) music.playBoss(this.boss.def.id);
     else music.playLevel(this.level.art);
@@ -1326,6 +1343,7 @@ export class GameScene extends Phaser.Scene {
     this.distractionTimer?.remove();
     this.alertText.setVisible(false);
     this.swipeArrow.setVisible(false);
+    this.clearWarnings();
     // (after the catch, the pet finishes its stop and stands)
     if (!finished) this.petSprite.anims.pause();
     if (!won) {
@@ -1396,6 +1414,7 @@ export class GameScene extends Phaser.Scene {
         stars,
         bestStars: this.progress.stars[id] ?? 0,
         thief: won && this.stolen ? this.thief?.def.id : undefined,
+        challenges: this.chal.map((ch) => ({ text: ch.c.text, n: Math.min(ch.n, ch.c.count), count: ch.c.count, done: ch.done || ch.before, newly: ch.done && !ch.before })),
       });
     });
   }
@@ -1561,6 +1580,8 @@ export class GameScene extends Phaser.Scene {
     this.updateRocket(dt);
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
+    this.updateClears();
+    this.updateWarnings();
 
     const remainingPx = this.goalPx() - this.distancePx;
     if (remainingPx <= 0) {
@@ -2110,6 +2131,8 @@ export class GameScene extends Phaser.Scene {
       sfx.ding();
     } else {
       this.gotTreat();
+      // (caught well up off the ground: in mid-air)
+      if (!this.rocket && this.petBody.bottom < this.shadowFloor() - 16) this.challengeEvent('air-treat');
     }
     t.destroy();
     sfx.crunch();
@@ -2827,8 +2850,9 @@ export class GameScene extends Phaser.Scene {
         treatKey: cat ? 'fish' : 'bone',
         tune: { laneMs: tune.laneMs, jump: tune.horizonJump },
         onTreatSpawned: (n) => (this.treatsSpawned += n),
-        onTreat: (x, y, golden) => {
+        onTreat: (x, y, golden, air) => {
           this.treatPop(x, y);
+          if (air && !golden) this.challengeEvent('air-treat');
           if (golden) {
             this.bonus += TUNNEL.goldenBonus;
             this.toast(`Golden treat! +${TUNNEL.goldenBonus}`, '#b8860b');
@@ -2845,6 +2869,8 @@ export class GameScene extends Phaser.Scene {
         zooming: () => this.power?.kind === 'zoomies',
         slideTexture: this.look.slide,
         hint: (key, text) => this.hint(key, text),
+        onCleared: (how, key) => this.challengeEvent(`${how}:${key}`),
+        onSpring: () => this.challengeEvent('spring'),
         boss: bossChase ? this.horizonBoss() : undefined,
       },
       // (a boss chase runs until the ball is caught)
@@ -3025,6 +3051,7 @@ export class GameScene extends Phaser.Scene {
   private enterTunnel(): void {
     const s = this.digSpot!;
     s.done = true;
+    this.challengeEvent('dig');
     s.label.setVisible(false);
     this.dust(10);
     sfx.slide();
@@ -3165,7 +3192,8 @@ export class GameScene extends Phaser.Scene {
     } else {
       const key = paintRoots(this, t.ceiling);
       const h = (this.textures.get(key).getSourceImage() as HTMLCanvasElement).height / resOf(this, key);
-      this.addObstacle(x, t.ceiling - 6 + h / 2, key);
+      // ('low': slide under it, for the warning sign and the challenges)
+      this.addObstacle(x, t.ceiling - 6 + h / 2, key).setData('low', true);
       this.hint('roots', this.say('Swipe down to slide under the roots!', 'Press \u2193 to slide under the roots!'));
     }
     if (this.powerDue()) {
@@ -3265,6 +3293,7 @@ export class GameScene extends Phaser.Scene {
     this.clearDistraction();
     this.doPendingMove();
     if (quick) {
+      this.challengeEvent('focus');
       this.bonus += DISTRACTION.focusBonus;
       this.toast(`Good focus! +${DISTRACTION.focusBonus}`, '#1f6f2a');
       sfx.ding();
@@ -3377,6 +3406,8 @@ export class GameScene extends Phaser.Scene {
   private gotTreat(): void {
     this.treatCount += 1;
     if (this.power?.kind === 'double') this.extraTreats += 1;
+    this.challengeEvent('treat');
+    if (this.rocket) this.challengeEvent('fly-treat');
   }
 
   private startPower(kind: PowerKind): void {
@@ -3485,7 +3516,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Zoomies: an obstacle goes flying instead of tripping the pet. */
   private knockAway(o: Img): void {
-    o.setData('safe', true);
+    o.setData('safe', true).setData('knocked', true);
     if (o.body) this.physics.world.disable(o);
     this.tweens.add({ targets: o, x: o.x + 260, y: o.y - 220, angle: 540, alpha: 0, duration: 650, ease: 'Quad.easeOut', onComplete: () => o.destroy() });
     sfx.bonk();
@@ -3791,6 +3822,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private enterDeep(): void {
+    this.challengeEvent('deep');
     const ds = this.deepSpot;
     if (ds) {
       ds.img.destroy();
@@ -3878,6 +3910,152 @@ export class GameScene extends Phaser.Scene {
     this.moles.push(m);
     this.tweens.add({ targets: mole, y: -6, duration: 320, yoyo: true, hold: 700, repeat: -1, repeatDelay: 300, delay: 200, onUpdate: crop });
     this.stare('A mole! Swipe up!');
+  }
+
+  // ---------- Mini-challenges (challenges.ts) and warning signs ----------
+
+  /** This level's two challenges, and their counter at the top right (shown once the run starts). */
+  private setupChallenges(): void {
+    this.chalHud.forEach((c) => c.destroy());
+    this.chalHud = [];
+    this.chalReady?.destroy();
+    this.chalReady = undefined;
+    const id = this.level.id;
+    const list = this.boss || this.daily ? [] : challengesFor(this.level.name);
+    this.chal = list.map((c, i) => ({ c, n: 0, done: false, before: challengeDone(this.progress, id, i) }));
+    const right = GAME_WIDTH - SAFE_X - 20;
+    this.chal.forEach((_, i) => {
+      const box = this.add.container(right, CHALLENGE_HUD.y + i * CHALLENGE_HUD.gap).setDepth(20).setVisible(false);
+      const bg = this.add.rectangle(0, 0, CHALLENGE_HUD.width, 22, 0x16202a, 0.55).setOrigin(1, 0.5);
+      const text = this.add
+        .text(-8, 0, '', { fontFamily: 'Arial, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#fff8e8', resolution: RENDER_SCALE })
+        .setOrigin(1, 0.5);
+      box.add([bg, text]);
+      box.setData('bg', bg).setData('text', text);
+      this.chalHud.push(box);
+    });
+    this.refreshChallenges();
+  }
+
+  private refreshChallenges(popped?: number): void {
+    this.chal.forEach((ch, i) => {
+      const box = this.chalHud[i];
+      if (!box) return;
+      const bg = box.getData('bg') as Rect;
+      const text = box.getData('text') as Phaser.GameObjects.Text;
+      const tick = ch.done || ch.before;
+      text.setText(`${tick ? '✔' : '\u{1F3AF}'} ${ch.c.text}   ${Math.min(ch.n, ch.c.count)}/${ch.c.count}`).setAlpha(ch.before && !ch.done ? 0.75 : 1);
+      bg.setSize(text.width + 16, 22).setFillStyle(ch.done ? 0x2f7d32 : 0x16202a, ch.done ? 0.85 : ch.before ? 0.35 : 0.55);
+      if (i === popped) this.tweens.add({ targets: box, scale: { from: ch.done ? 1.35 : 1.15, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+    });
+  }
+
+  /** Under "Tap to run": what this level's challenges are. */
+  private showChallengesReady(): void {
+    this.chalReady?.destroy();
+    this.chalReady = undefined;
+    if (!this.chal.length || (this.level.id === 1 && !tutorialDone())) return;
+    const line = this.chal.map((ch) => `${ch.before ? '✔' : '\u{1F3AF}'} ${ch.c.text}`).join('      ');
+    this.chalReady = this.add
+      .text(GAME_WIDTH / 2, 356, `Challenges:   ${line}`, {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#fff8e8',
+        backgroundColor: 'rgba(22,32,42,0.6)',
+        padding: { x: 12, y: 5 },
+        resolution: RENDER_SCALE,
+      })
+      .setOrigin(0.5)
+      .setDepth(20);
+  }
+
+  /** Something happened that a challenge might count (see the list in challenges.ts). */
+  private challengeEvent(ev: string): void {
+    if (this.state !== 'playing' || this.tut) return;
+    this.chal.forEach((ch, i) => {
+      if (ch.done || !counts(ch.c, ev)) return;
+      ch.n += 1;
+      if (ch.n >= ch.c.count) {
+        ch.done = true;
+        sfx.ding();
+        if (!ch.before) {
+          markChallenge(this.progress, this.level.id, i);
+          this.progress.bonusTreats += CHALLENGE_TREATS;
+          saveProgress(this.progress);
+          this.toast(`Challenge done! +${CHALLENGE_TREATS} treats`, '#b8860b');
+          this.confetti(false);
+        } else {
+          this.toast('Challenge done again!', '#b8860b');
+        }
+      }
+      this.refreshChallenges(i);
+    });
+  }
+
+  /**
+   * Obstacles going past the pet: one it jumped (or slid or dove under)
+   * without a bump counts for the challenges.
+   */
+  private updateClears(): void {
+    const pb = this.petBody;
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      const b = o.body as Body | null;
+      if (!o.active || !b || o.getData('passed')) return true;
+      if (b.right < pb.left) {
+        o.setData('passed', true);
+        if (!o.getData('touched') && !o.getData('knocked')) {
+          const how = o.getData('under') ? 'duck' : o.getData('air') ? 'jump' : undefined;
+          if (how) this.challengeEvent(`${how}:${o.texture.key}`);
+        }
+      } else if (b.left < pb.right) {
+        if (this.sliding && (o.getData('over') || o.getData('low'))) o.setData('under', true);
+        if (!this.grounded) o.setData('air', true);
+      }
+      return true;
+    });
+  }
+
+  /**
+   * A sign pops up over a hard obstacle as it comes on screen (one to slide
+   * or dive under, a tall, wide or rolling one, the first of each kind, and
+   * on the first levels every one), and goes once it's close.
+   */
+  private updateWarnings(): void {
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      if (!o.active || o.getData('warned') !== undefined || o.x > GAME_WIDTH + 30) return true;
+      const key = o.texture.key;
+      const first = !this.warnSeen.has(key);
+      this.warnSeen.add(key);
+      const box = artBox(this, key);
+      const under = !!(o.getData('over') || o.getData('low'));
+      const hard = under || first || this.level.id <= WARN.allUntilLevel || box.h * o.scaleY >= WARN.tall || box.w * o.scaleX >= WARN.wide || key === 'tumbleweed';
+      o.setData('warned', hard);
+      if (!hard || this.tut || this.boss) return true;
+      const sign = this.art(this.add.image(o.x, 0, under ? 'warn-duck' : 'warn-jump').setOrigin(0.5, 1).setDepth(9));
+      const scale = sign.scaleX;
+      sign.setScale(0);
+      this.tweens.add({ targets: sign, scale, duration: 260, ease: 'Back.easeOut' });
+      sign.setData('top', -o.displayHeight * o.originY + box.y * o.scaleY);
+      this.warnSigns.push({ o, sign });
+      return true;
+    });
+    this.warnSigns = this.warnSigns.filter(({ o, sign }) => {
+      const near = !o.active || o.x - this.pet.x < WARN.goneAtPx;
+      if (near) {
+        this.tweens.add({ targets: sign, alpha: 0, y: sign.y - 14, duration: 200, onComplete: () => sign.destroy() });
+        return false;
+      }
+      sign.setPosition(o.x, o.y + (sign.getData('top') as number) - WARN.above + Math.sin(this.time.now / 140) * 3);
+      return true;
+    });
+  }
+
+  private clearWarnings(): void {
+    this.warnSigns.forEach(({ sign }) => sign.destroy());
+    this.warnSigns = [];
   }
 
   // ---------- Score and HUD ----------
@@ -4005,6 +4183,8 @@ export class GameScene extends Phaser.Scene {
       o.setData('safe', true);
       return false;
     }
+    // (a bump: it doesn't count as cleared for the challenges)
+    o.setData('touched', true);
     return true;
   }
 
