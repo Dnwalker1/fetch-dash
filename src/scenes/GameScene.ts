@@ -18,9 +18,9 @@ import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/power
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BRAKE, CHALLENGE_HUD, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
+import { BRAKE, CHALLENGE_HUD, SAVE_ME, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
-import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
+import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
 import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
 import { addDebugOverlay } from '../ui/debug';
@@ -28,6 +28,7 @@ import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
 import { CHALLENGE_TREATS, challengeDone, challengesFor, counts, markChallenge, type Challenge } from '../challenges';
 import { paintWarnArt } from '../art/warnArt';
+import { rewardedReady, showRewarded } from '../ads';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
@@ -539,6 +540,8 @@ export class GameScene extends Phaser.Scene {
   /** Warning signs over hard obstacles coming up, and the kinds already seen this run */
   private warnSigns: { o: Img; sign: Img }[] = [];
   private warnSeen = new Set<string>();
+  /** Save me was offered this run (it comes once a run) */
+  private saveOffered = false;
   /** sniff spots still to come this run */
   private sniffPlan: { at: number; prize: SniffPrize }[] = [];
   private sniff?: { img: Img; label: Phaser.GameObjects.Text; zone: Phaser.GameObjects.Ellipse; prize: SniffPrize; done: boolean };
@@ -738,6 +741,7 @@ export class GameScene extends Phaser.Scene {
     this.planSecrets();
     this.warnSigns = [];
     this.warnSeen = new Set<string>();
+    this.saveOffered = false;
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
 
@@ -3905,6 +3909,86 @@ export class GameScene extends Phaser.Scene {
     this.stare('A mole! Swipe up!');
   }
 
+  // ---------- Save me ----------
+
+  /**
+   * The last paw is gone: once a run, the game stops and offers to keep going
+   * from right here, for treats from the jar or a short video (phone app).
+   * False when it can't be offered (the run ends as usual).
+   */
+  private offerSaveMe(): boolean {
+    if (this.saveOffered || this.boss || this.tut || this.state !== 'playing') return false;
+    const video = rewardedReady();
+    if (this.progress.bonusTreats < SAVE_ME.treats && !video) return false;
+    this.saveOffered = true;
+    sfx.bonk();
+    this.paws = 0;
+    this.updatePaws();
+    // everything stops where it is
+    this.paused = true;
+    this.physics.pause();
+    this.tweens.pauseAll();
+    this.time.paused = true;
+    this.anims.pauseAll();
+    this.weather.forEach((w) => w.pause());
+    this.pauseBtn?.setVisible(false);
+    this.petSprite.setTint(dim(this.look.tint ?? 0xffffff));
+    const unfreeze = () => {
+      this.paused = false;
+      this.time.paused = false;
+      this.petSprite.setTint(this.look.tint ?? 0xffffff);
+      if (this.look.tint === undefined) this.petSprite.clearTint();
+    };
+    const no = () => {
+      unfreeze();
+      this.physics.resume();
+      this.tweens.resumeAll();
+      this.endRun('Bonk!');
+    };
+    openSaveMe(this.cardHost(), { price: SAVE_ME.treats, video, seconds: SAVE_ME.seconds }, {
+      treats: () => {
+        this.progress.bonusTreats -= SAVE_ME.treats;
+        saveProgress(this.progress);
+        unfreeze();
+        this.saveMe();
+      },
+      video: () => showRewarded((earned) => {
+        if (!earned) return no();
+        unfreeze();
+        this.saveMe();
+      }),
+      no,
+    });
+    return true;
+  }
+
+  /** Saved: all paws back, the trail just ahead cleared, a moment of blinking, and off again. */
+  private saveMe(): void {
+    this.paused = true;
+    this.resume();
+    this.pauseBtn?.setVisible(true);
+    this.paws = PAWS;
+    this.updatePaws();
+    this.pawIcons.forEach((p) => this.tweens.add({ targets: p, scale: { from: 1.7, to: 1 }, duration: 320, ease: 'Back.easeOut' }));
+    if (this.distraction) this.clearDistraction();
+    // clear the way
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      if (o.active && o.x < this.pet.x + SAVE_ME.clearPx) {
+        o.setData('safe', true).setData('knocked', true);
+        this.tweens.add({ targets: o, alpha: 0, duration: 250, onComplete: () => o.destroy() });
+      }
+      return true;
+    });
+    this.horizon?.clearNear(SAVE_ME.clearPx);
+    this.safeUntil = this.time.now + SAVE_ME.safeMs;
+    this.tweens.add({ targets: this.petSprite, alpha: 0.35, duration: 150, yoyo: true, repeat: Math.floor(SAVE_ME.safeMs / 300) - 1, onComplete: () => this.petSprite.setAlpha(1) });
+    this.setSpeedFactor(1, 300);
+    sfx.ding();
+    this.petSound(2);
+    this.toast('Saved! Keep going!', '#1f6f2a');
+  }
+
   // ---------- Mini-challenges (challenges.ts) and warning signs ----------
 
   /** This level's two challenges, and their counter at the top right (shown once the run starts). */
@@ -4227,7 +4311,7 @@ export class GameScene extends Phaser.Scene {
     this.paws -= 1;
     this.updatePaws();
     if (this.paws <= 0) {
-      this.endRun('Bonk!');
+      if (!this.offerSaveMe()) this.endRun('Bonk!');
       return false;
     }
     this.safeUntil = this.time.now + STUMBLE_SAFE_MS;

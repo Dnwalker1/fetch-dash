@@ -400,6 +400,17 @@ export class HorizonRun {
     this.placeWarnings();
   }
 
+  /** Save me: clears the obstacles (and a boss's throws) this close ahead of the pet. */
+  clearNear(z: number): void {
+    for (const t of this.things) {
+      if (t.kind !== 'obstacle' || t.z > z || !t.img.active) continue;
+      t.img.setData('hit', true);
+      t.shadow?.setVisible(false);
+      t.warn?.setVisible(false);
+      this.host.scene.tweens.add({ targets: t.img, alpha: 0, duration: 250, onComplete: () => t.img.destroy() });
+    }
+  }
+
   /** Puts the side-on trail's pet back and clears everything away. */
   destroy(): void {
     const sp = this.host.petSprite;

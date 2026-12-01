@@ -308,6 +308,14 @@ export const WARN = {
 /** Mini-challenges: the counter at the top of the screen (see challenges.ts). */
 export const CHALLENGE_HUD = { y: 60, gap: 26, width: 250 };
 
+/** Save me: keep going once a run after the last paw (treats from the jar, or a video in the app). */
+export const SAVE_ME = {
+  treats: 100, // what keeping going costs from the treat jar
+  seconds: 6, // the card closes by itself ("no thanks") after this long
+  safeMs: 2500, // then the pet blinks and can't be bumped for this long
+  clearPx: 520, // obstacles this close ahead are cleared away
+};
+
 /**
  * How cats differ on the new kinds of trail. A level is written once, and
  * these numbers bend it for each species (more of this comes with the cat

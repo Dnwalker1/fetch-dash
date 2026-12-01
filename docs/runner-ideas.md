@@ -34,6 +34,21 @@ Counted: clean jumps over each kind of obstacle, slides and dives under, treats 
 treats, treats while flying, springboards, digging into a tunnel, Burrow Run's glow-worm caves,
 and quick call-backs.
 
+## Save me
+
+Once a run, when the last paw is lost, the game stops and a "Save me!" card offers to keep
+going from right there: 100 treats from the jar (`SAVE_ME.treats`), or "Watch a short video"
+in the phone app when a video ad is ready. Saying yes brings all three paws back, clears the
+obstacles just ahead and makes the pet blink (safe) for 2.5 seconds. The card closes by itself
+after 6 seconds ("no thanks"). Its buttons ignore taps for the first half second, and Space
+does nothing on it, so a tap meant as a jump never spends treats. Not offered in boss chases
+or the tutorial, or when the jar is short and there's no video.
+
+Video ads: `showRewarded` / `rewardedReady` in `src/ads.ts`; the app side is `loadReward` /
+`showReward` in `mobile/ads.ts`. Test builds use Google's test video. **For store builds Don
+needs a Rewarded ad unit in AdMob** (call it "Save me"); its ID goes in `SAVE_ME_UNIT` in
+`mobile/ads.ts`. Until then store builds offer only the treats option.
+
 ## Painting list
 
 | Key | Size | What |

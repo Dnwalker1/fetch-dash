@@ -12,6 +12,8 @@
 
 interface AdStatus {
   privacy: boolean;
+  /** a "watch a video" ad is loaded and ready (for Save me, see GameScene) */
+  rewarded?: boolean;
 }
 
 interface AdsWindow {
@@ -21,6 +23,7 @@ interface AdsWindow {
     status(s: AdStatus): void;
     showing(id: number): void;
     done(id: number): void;
+    rewardDone?(id: number, earned: boolean): void;
   };
 }
 
@@ -72,6 +75,31 @@ export function adBreak(next: () => void): void {
   if (!send({ type: 'break', id, at: Date.now(), age: ageBand() })) finish();
 }
 
+/** Whether the app has a "watch a video" ad ready (never on the web). */
+export function rewardedReady(): boolean {
+  return !!w.ReactNativeWebView && !!w.__FETCH_DASH_ADS?.rewarded;
+}
+
+let rewardPending: { id: number; cb: (earned: boolean) => void; timer: number } | undefined;
+
+/**
+ * Shows a "watch a video" ad (Save me). `cb(true)` once the player has
+ * watched it through; `cb(false)` if they closed it early, there was none,
+ * or the app didn't answer.
+ */
+export function showRewarded(cb: (earned: boolean) => void): void {
+  if (rewardPending) return;
+  const id = ++seq;
+  const end = (earned: boolean) => {
+    if (rewardPending?.id !== id) return;
+    window.clearTimeout(rewardPending.timer);
+    rewardPending = undefined;
+    cb(earned);
+  };
+  rewardPending = { id, cb: end, timer: window.setTimeout(() => end(false), NO_ANSWER_MS) };
+  if (!send({ type: 'rewarded', id, age: ageBand() })) end(false);
+}
+
 /** Adds the "Privacy choices" button to a row of buttons, where the app says it's needed. */
 export function addPrivacyButton(row: Element | null): void {
   if (!row || !w.__FETCH_DASH_ADS?.privacy || row.querySelector('.adprivacy')) return;
@@ -90,6 +118,13 @@ w.__fetchDashAds = {
     addPrivacyButton(document.querySelector('#ui .card.home .headbtns'));
   },
   showing(id) {
+    // a video ad is up: wait for it to close
+    if (rewardPending?.id === id) {
+      window.clearTimeout(rewardPending.timer);
+      const end = rewardPending.cb;
+      rewardPending.timer = window.setTimeout(() => end(false), AD_MAX_MS);
+      return;
+    }
     // The ad is up: wait for it to close
     if (pending?.id !== id) return;
     window.clearTimeout(pending.timer);
@@ -97,6 +132,9 @@ w.__fetchDashAds = {
   },
   done(id) {
     if (pending?.id === id) pending.finish();
+  },
+  rewardDone(id, earned) {
+    if (rewardPending?.id === id) rewardPending.cb(earned);
   },
 };
 

@@ -1563,6 +1563,55 @@ function plate(name: string): string {
   return `<div class="plate"${size}>${esc(name.toUpperCase())}</div>`;
 }
 
+/**
+ * Save me (1 December): the last paw is gone. Keep going from here for
+ * treats from the jar, or by watching a short video (in the phone app, when
+ * one is ready). Once a run. It closes by itself after a few seconds.
+ */
+export function openSaveMe(
+  host: CardHost,
+  opts: { price: number; video: boolean; seconds: number },
+  on: { treats(): void; video(): void; no(): void },
+): void {
+  const jar = host.progress().bonusTreats;
+  const pay = jar >= opts.price;
+  const name = displayName(loadHero(), host.choice().species);
+  let done = false;
+  let timer = 0;
+  // (a tap meant as a jump a moment ago doesn't spend treats: buttons wait half a second)
+  const openedAt = performance.now();
+  const once = (fn: () => void, now = false) => () => {
+    if (done || (!now && performance.now() - openedAt < 500)) return;
+    done = true;
+    window.clearTimeout(timer);
+    closeCards();
+    fn();
+  };
+  const r = show(
+    `<div class="card saveme">
+      <h1>Save me!</h1>
+      <p class="lead">${esc(cap(name))} is out of paws. Keep going from right here?</p>
+      <div class="actions">
+        <button class="btn ghost no">No thanks</button>
+        ${opts.video ? '<button class="btn primary video">▶ Watch a short video</button>' : ''}
+        ${pay ? `<button class="btn primary treats">🦴 Keep going · ${opts.price} treats</button>` : ''}
+      </div>
+      <div class="timer"><i></i></div>
+      <small>Treat jar: ${jar}${pay ? '' : ` · Keep going needs ${opts.price}`}</small>
+    </div>`,
+  );
+  r.querySelector('.treats')?.addEventListener('click', once(on.treats));
+  r.querySelector('.video')?.addEventListener('click', once(on.video));
+  r.querySelector('.no')?.addEventListener('click', once(on.no));
+  // the bar runs down, then it's "no thanks"
+  const bar = r.querySelector<HTMLElement>('.timer i');
+  if (bar) {
+    bar.style.transitionDuration = `${opts.seconds}s`;
+    requestAnimationFrame(() => requestAnimationFrame(() => (bar.style.width = '0%')));
+  }
+  timer = window.setTimeout(once(on.no, true), opts.seconds * 1000);
+}
+
 export function openEnd(host: CardHost, res: RunResult): void {
   if (res.boss) {
     openBossEnd(host, res);
