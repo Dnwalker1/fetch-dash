@@ -29,6 +29,8 @@ import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
 import { CHALLENGE_TREATS, challengeDone, challengesFor, counts, markChallenge, type Challenge } from '../challenges';
 import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
+import { paintRideArt } from '../art/rideArt';
+import { RIDE, RIDES, type RideDef } from '../rides';
 import { rewardedReady, showRewarded } from '../ads';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
@@ -546,6 +548,22 @@ export class GameScene extends Phaser.Scene {
   /** In the air off a springboard: a lighter pull, until the pet lands. */
   private springFlight = false;
   private springAt = 0;
+  /** A ride waiting on the trail, being ridden, or left behind (see src/rides.ts). */
+  private ride?: {
+    def: RideDef;
+    img: Img;
+    ledge: Ledge;
+    /** the picture's scale from its painted size */
+    k: number;
+    state: 'waiting' | 'riding' | 'parked';
+    leftPx: number;
+    hopped: boolean;
+    /** a boat's water: trail px from, to (to keeps ahead while riding) */
+    water?: { from: number; to: number; strip: Phaser.GameObjects.TileSprite; ends: Img[]; fade: number };
+  };
+  private nextRideAt = Infinity;
+  private rideFactor = 1;
+  private rideTween?: Phaser.Tweens.Tween;
   private warnSeen = new Set<string>();
   /** Save me was offered this run (it comes once a run) */
   private saveOffered = false;
@@ -596,7 +614,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private get speed(): number {
-    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor;
+    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor * this.rideFactor;
   }
 
   /** The painted pictures for the level about to start (each fetched only once). */
@@ -752,6 +770,10 @@ export class GameScene extends Phaser.Scene {
     this.planSecrets();
     this.warnSigns = [];
     this.warnSeen = new Set<string>();
+    this.ride = undefined;
+    this.rideFactor = 1;
+    this.rideTween = undefined;
+    this.nextRideAt = this.level.ride ? RIDE.firstM * SCORE.pixelsPerMeter : Infinity;
     this.boosts = [];
     this.nextBoostAt = this.level.boost ? BOOST.firstM * SCORE.pixelsPerMeter : Infinity;
     this.springFlight = false;
@@ -777,6 +799,7 @@ export class GameScene extends Phaser.Scene {
     paintPowerArt(this);
     paintWarnArt(this);
     paintBoostArt(this);
+    paintRideArt(this);
     this.makeAnimations();
     this.choice = loadPet();
     makePetTextures(this, this.choice);
@@ -1634,6 +1657,7 @@ export class GameScene extends Phaser.Scene {
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
     this.updateBoosts();
+    this.updateRide(dx);
     this.updateClears();
     this.updateWarnings();
     this.updateMissedTreats();
@@ -1800,7 +1824,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.wasOnGround = onGround;
     // (at the finish, it stands once it has almost stopped)
-    const stopped = !this.chasing && !this.returning && (this.speed < BRAKE.standSpeed || (this.state === 'finish' && this.brakeFactor < 0.2));
+    const stopped = !this.chasing && !this.returning && (this.speed < BRAKE.standSpeed || (this.state === 'finish' && this.brakeFactor < 0.2) || (this.ride?.state === 'riding' && !!this.onLedge && this.onLedge === this.ride.ledge));
     if (onGround && !this.distraction && !stopped) {
       this.dustTimer += this.game.loop.delta;
       if (this.dustTimer > 260) {
@@ -1885,6 +1909,12 @@ export class GameScene extends Phaser.Scene {
       this.spawnInTunnel(x);
       return;
     }
+    // On a ride: treats up where the pet is (and nothing on the ground under it)
+    if (this.ride && this.ride.state !== 'parked') {
+      if (this.ride.state === 'riding') this.spawnOnRide(x);
+      else this.nextSpawnIn = 200;
+      return;
+    }
     // A run into the screen: a clear stretch while the trail turns, then nothing side-on until it's over
     if (this.horizon || this.horizonAt < Infinity) {
       this.nextSpawnIn = 200;
@@ -1950,6 +1980,11 @@ export class GameScene extends Phaser.Scene {
       this.sniffPlan.shift();
       this.spawnSniff(x + 160, sniffNext.prize);
       this.nextSpawnIn = 900 * (this.baseSpeed / this.level.speed.start);
+      return;
+    }
+    // A ride waiting on the trail
+    if (this.distancePx >= this.nextRideAt && !this.tut && !this.greet && !this.sniff && !this.distraction && !this.ride && remainingPx > (RIDE.lengthM + 40) * SCORE.pixelsPerMeter + this.finishClearPx()) {
+      this.spawnRide(x);
       return;
     }
     // A springboard or a speed strip, now and then
@@ -4179,6 +4214,164 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  // ---------- Rides ----------
+
+  /** A ride waits on the trail just past x: hop on (or run up to it and the pet hops on by itself). */
+  private spawnRide(x: number): void {
+    const def = RIDES[this.level.ride!.kind];
+    this.nextRideAt = Infinity; // (set again once this one is left behind)
+    const img = this.art(this.add.image(0, 0, def.key)).setOrigin(0, 1).setDepth(1.9);
+    const k = img.displayWidth / def.w;
+    const left = x + 60;
+    const gy = this.groundAt(left + img.displayWidth / 2);
+    img.setPosition(left, gy + def.sink * k);
+    const anchor = this.add.image(left + def.roof[0] * k, 0, 'shadow').setVisible(false);
+    const ledge: Ledge = { img: anchor, pillars: [], w: (def.roof[1] - def.roof[0]) * k, top: img.y - (def.h - def.top) * k };
+    this.ledges.push(ledge);
+    this.ride = { def, img, ledge, k, state: 'waiting', leftPx: RIDE.lengthM * SCORE.pixelsPerMeter, hopped: false };
+    if (this.level.ride!.kind === 'boat') this.addRideWater(left - 40);
+    this.nextSpawnIn = 200;
+    this.hint(`ride-${this.level.ride!.kind}`, this.say('Hop on for a ride! Tap to jump on', 'Hop on for a ride! Press Space to jump on'));
+  }
+
+  /** A boat's water: from the end of the pier (trail px) on past the boat, until the ride is over. */
+  private addRideWater(screenX: number): void {
+    const top = SURFACE_Y - WATER_SURFACE;
+    const blend = this.textures.exists('water-cap-blend');
+    const cap = blend ? 'water-cap-blend' : this.softCap();
+    const fade = blend ? CAP_BLEND_FADE : CAP_FADE;
+    const strip = this.add.tileSprite(0, top, GAME_WIDTH + STRIP_MARGIN * 2, GAME_HEIGHT - top, 'water').setOrigin(0, 0).setTileScale(artScale(this, 'water')).setDepth(2.6);
+    const ends = [0, 1].map((i) => this.art(this.add.image(0, top, cap).setOrigin(i ? 0 : 1, 0).setFlipX(i === 1).setDepth(2.6)));
+    ends.forEach((e) => e.setScale(e.scaleX, ((GAME_HEIGHT - top) / e.height) * 1.0001));
+    const from = this.distancePx + screenX;
+    this.ride!.water = { from, to: from + GAME_WIDTH * 2, strip, ends, fade };
+  }
+
+  /** Each frame: boarding, riding (the ride stays under the pet), the hop off, and the ride left behind. */
+  private updateRide(dx: number): void {
+    const r = this.ride;
+    if (!r) return;
+    const anchor = r.ledge.img;
+    if (r.state === 'riding') anchor.x += dx; // (the ledge scrolled with the trail: the ride goes along instead)
+    else if (r.state === 'parked') anchor.x -= dx;
+    r.img.x = anchor.x - r.def.roof[0] * r.k;
+    const mid = r.img.x + r.img.displayWidth / 2;
+    const base = this.groundAt(mid) + r.def.sink * r.k;
+    const bob = r.state === 'riding' ? Math.sin(this.time.now / (r.def.key === 'ride-boat' ? 320 : 110)) * (r.def.key === 'ride-sled' ? 0.6 : 1.4) : 0;
+    r.img.y = base + bob;
+    const top = base - (r.def.h - r.def.top) * r.k;
+    const on = this.onLedge === r.ledge;
+    if (top !== r.ledge.top) {
+      r.ledge.top = top;
+      // (over the hills: the pet rides up and down with it)
+      if (on) this.petBody.y = top - this.petBody.height;
+    }
+    const front = this.pet.x + this.petW / 2;
+    if (r.state === 'waiting') {
+      const over = this.pet.x > anchor.x + 10 && this.pet.x < anchor.x + r.ledge.w;
+      if (on || (over && this.petBody.bottom <= top + 6)) {
+        this.startRide();
+      } else if (over) {
+        // came in low beside it: up onto it
+        this.petBody.y = top - this.petBody.height;
+        this.petBody.setVelocityY(0);
+        this.startRide();
+      } else if (!r.hopped && this.grounded && front > r.img.x - RIDE.hopLeadPx && this.pet.x < anchor.x) {
+        r.hopped = true;
+        this.jump();
+      }
+    } else if (r.state === 'riding') {
+      r.leftPx -= dx;
+      if (r.water) r.water.to = this.distancePx + GAME_WIDTH + 400;
+      if (r.leftPx <= 0 && on && this.grounded) this.endRide();
+    } else if (r.img.x + r.img.displayWidth < -60 && (!r.water || r.water.to - this.distancePx < -200)) {
+      r.img.destroy();
+      anchor.destroy();
+      if (r.water) {
+        r.water.strip.destroy();
+        r.water.ends.forEach((e) => e.destroy());
+      }
+      this.ride = undefined;
+      const rd = this.level.ride!;
+      this.nextRideAt = this.distancePx + Phaser.Math.Between(rd.everyM[0], rd.everyM[1]) * SCORE.pixelsPerMeter;
+      return;
+    }
+    const w = r.water;
+    if (w) {
+      const x0 = w.from - this.distancePx;
+      const x1 = w.to - this.distancePx;
+      const start = x0 - w.fade;
+      const span = x1 - x0 + w.fade * 2;
+      w.strip.width = Math.max(1, Math.min(span, GAME_WIDTH + STRIP_MARGIN * 2));
+      const sx = Phaser.Math.Clamp(-STRIP_MARGIN, start, start + span - w.strip.width);
+      w.strip.x = sx;
+      w.strip.tilePositionX = (sx - start + (this.time.now / 1000) * 14) / w.strip.tileScaleX;
+      w.ends[0].x = x0;
+      w.ends[1].x = x1;
+    }
+  }
+
+  private startRide(): void {
+    const r = this.ride!;
+    r.state = 'riding';
+    sfx.ding();
+    this.petSound(1);
+    this.toast(r.def.hello, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    this.easeRide(RIDE.speed, 700);
+    this.challengeEvent('ride');
+    this.nextSpawnIn = 260;
+  }
+
+  /** The ride's over: the pet hops off forward, and the ride stays behind. */
+  private endRide(): void {
+    const r = this.ride!;
+    r.state = 'parked';
+    this.ledges = this.ledges.filter((l) => l !== r.ledge);
+    if (this.onLedge === r.ledge) this.onLedge = undefined;
+    this.jump();
+    this.toast(r.def.bye, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    this.easeRide(1, 900);
+    const end = this.distancePx + r.img.x + r.img.displayWidth;
+    if (r.water) r.water.to = end - 10 * r.k;
+    // the next obstacle comes after the hop off has landed
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, end + 160);
+    this.nextSpawnIn = 300;
+  }
+
+  private easeRide(to: number, ms: number): void {
+    this.rideTween?.stop();
+    this.rideTween = this.tweens.addCounter({ from: this.rideFactor, to, duration: ms, onUpdate: (tw) => (this.rideFactor = tw.getValue() ?? to) });
+  }
+
+  /** Treats up on the ride: a row to run through, or an arc to jump for (jumping from the ride). */
+  private spawnOnRide(x: number): void {
+    const r = this.ride!;
+    const scale = this.baseSpeed / this.level.speed.start;
+    if (r.leftPx < 900) {
+      // nothing more near the end, so the hop off is clear
+      this.nextSpawnIn = 200;
+      return;
+    }
+    const top = r.ledge.top;
+    const made: Img[] = [];
+    if (Math.random() < 0.5) {
+      for (let i = 0; i < 6; i++) made.push(this.addTreat(x + i * 45, top - this.petH * 0.45));
+    } else {
+      const g = this.physics.world.gravity.y;
+      const v = -PET.jumpVelocity * (this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1);
+      const speed = Math.max(150, this.speed);
+      const mid = x + 120;
+      const peak = (v * v) / (2 * g);
+      for (let i = 0; i < 5; i++) {
+        const tx = mid + (i - 2) * 45;
+        const dt = (tx - mid) / speed;
+        made.push(this.addTreat(tx, top - (peak - (g * dt * dt) / 2) - this.petH * 0.45));
+      }
+    }
+    this.letterInto(made[made.length - 1]);
+    this.nextSpawnIn = Phaser.Math.Between(380, 520) * scale;
+  }
+
   // ---------- Springboards and speed strips ----------
 
   /** A springboard or a speed strip on the trail at x (whichever this level has). */
@@ -5285,6 +5478,7 @@ export class GameScene extends Phaser.Scene {
     this.nextPowerAt = Infinity;
     this.nextRocketAt = Infinity;
     this.nextBoostAt = Infinity;
+    this.nextRideAt = Infinity;
     this.letterPlan = [];
     this.sniffPlan = [];
     this.letterIcons.forEach((l) => l.setVisible(false));
@@ -5665,6 +5859,10 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice): void {
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
     ...(l.rocket ? ['rocket-pack', l.rocket.rock] : []),
+    // a ride (and a boat's water), springboards and speed strips
+    ...(l.ride ? [RIDES[l.ride.kind].key] : []),
+    ...(l.ride?.kind === 'boat' ? ['water', 'water-cap', 'water-cap-blend'] : []),
+    ...(l.boost ? ['springboard', 'speed-strip'] : []),
     ...(l.ball ? [l.ball] : []),
     // (a cat chases a ball of yarn)
     ...(pet.species === 'cat' ? ['toss-yarn'] : []),

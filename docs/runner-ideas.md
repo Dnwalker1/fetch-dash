@@ -75,6 +75,23 @@ Levels: springboards on Sunset Beach, Snowy Night, Sunny Farm, Open Meadow and M
 Main Street, Desert Canyon, Fireworks Pier and Sunflower Road; both on Autumn Orchard and Blossom Garden.
 Code: `spawnSpring`, `spawnStrip`, `updateBoosts` in GameScene, art in `src/art/boostArt.ts`.
 
+## Rides
+
+A ride waits on the trail now and then: jump on (or just run up to it and the pet hops on by
+itself), stand on top while it goes 30% faster than running, catch the treats up there (rows to
+run through, arcs to jump for), and hop off when it stops. Nothing comes along the ground under it.
+
+| Level | Ride |
+|---|---|
+| Main Street | the bus roof |
+| Sunny Farm | a hay wagon behind a little red tractor |
+| Snowy Night | a big wooden toboggan |
+| Fireworks Pier | a swan paddle boat (the pier gives way to water for the ride) |
+
+The first comes after 110 m, then one every 230 to 300 m. Tuning and where the pet stands on
+each picture: `src/rides.ts`. Code: `spawnRide`, `updateRide`, `spawnOnRide`, `endRide` in
+GameScene; stand-in art in `src/art/rideArt.ts`. Boarding sends a `ride` event for challenges.
+
 ## Painting list
 
 | Key | Size | What |
@@ -83,3 +100,7 @@ Code: `spawnSpring`, `spawnStrip`, `updateBoosts` in GameScene, art in `src/art/
 | `warn-duck` | 88x104 | The same in sky blue with a down arrow. |
 | `springboard` | 152x60 | Side view: a wooden board with yellow stripes on a big red coil spring, on a small dark base. Transparent background. |
 | `speed-strip` | 300x32 | Side view, very flat: a dark pad set into the trail with glowing yellow-orange arrows pointing right. |
+| `ride-bus` | 480x240 | Side view, facing right: a city trolley bus, flat roof (the pet stands on it), windows lit warm for dusk. Wheels touch the bottom edge. |
+| `ride-wagon` | 500x200 | A hay wagon stacked with bales (flat top 60 px from the top), pulled by a small red tractor on the right. |
+| `ride-sled` | 340x96 | A long wooden toboggan with a curled front on the right; flat deck 52 px from the top. |
+| `ride-boat` | 400x192 | A white swan paddle boat, swan head at the front (right), flat deck 104 px from the top; the bottom 36 px sits under the water. |

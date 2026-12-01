@@ -1,6 +1,7 @@
 import { EASY_START, GROUND_Y } from './config';
 import type { LedgeStyle } from './art/ledges';
 import { BOSSES } from './bosses';
+import type { RideKind } from './rides';
 
 /**
  * The levels. Each one is a trail with its own look, obstacles and critters,
@@ -164,6 +165,8 @@ export interface LevelDef {
    * which ones this level has, and one every `everyM` meters.
    */
   boost?: { springs?: boolean; strips?: boolean; everyM: [number, number] };
+  /** A ride (see src/rides.ts): which one, and one every `everyM` meters after the first. */
+  ride?: { kind: RideKind; everyM: [number, number] };
   theme: Theme;
 }
 
@@ -285,6 +288,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'dog',
     gawk: ['pigeon', 'person'],
     boost: { strips: true, everyM: [150, 210] },
+    ride: { kind: 'bus', everyM: [230, 300] },
     theme: {
       skyTop: 0x3d3f7a,
       skyBottom: 0xf2a07a,
@@ -352,6 +356,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'cardinal',
     gawk: ['owl', 'den'],
     boost: { springs: true, everyM: [160, 220] },
+    ride: { kind: 'sled', everyM: [230, 300] },
     theme: {
       skyTop: 0x0f1a3a,
       skyBottom: 0x34477a,
@@ -452,6 +457,7 @@ const SPECS: LevelSpec[] = [
     gawk: ['bird', 'person', 'butterfly'],
     dig: { firstM: 200, everyM: [420, 520] },
     boost: { springs: true, everyM: [150, 210] },
+    ride: { kind: 'wagon', everyM: [230, 300] },
     theme: {
       skyTop: 0x6ec4ff,
       skyBottom: 0xe8f6ff,
@@ -545,6 +551,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'seagull',
     gawk: ['balloon', 'person'],
     boost: { strips: true, everyM: [140, 200] },
+    ride: { kind: 'boat', everyM: [230, 300] },
     theme: {
       skyTop: 0x0d1436,
       skyBottom: 0x3a2d6b,
