@@ -60,9 +60,26 @@ treat in your lane go by (into the screen) ends the streak. Code: `addToStreak` 
 On a win the pet hops and spins, gold stars pop up over it one by one, and the end card comes in
 a beat later (1.5 seconds) with its stars slamming in. Code: `happySpin` in GameScene, `starslam` in cards.css.
 
+## Springboards and speed strips
+
+On side-on trails, now and then (`boost` on the level in levels.ts, tuning in `BOOST` in config.ts):
+
+- **Springboard:** run onto it without jumping and it throws the pet into a big, floaty jump
+  (about 290 px high, 1.9 seconds), with seven treats along the arc and an obstacle to sail over
+  under the top. Jumping early skips it, and the obstacle is then jumped the usual way.
+  Counts for "Ride springboards" challenges.
+- **Speed strip:** a glowing strip of arrows in the trail. Running over it gives a 2.6 second burst
+  of the Zoomies (faster, and obstacles go flying), with a line of ten treats to zoom through.
+
+Levels: springboards on Sunset Beach, Snowy Night, Sunny Farm, Open Meadow and Moon Run; strips on
+Main Street, Desert Canyon, Fireworks Pier and Sunflower Road; both on Autumn Orchard and Blossom Garden.
+Code: `spawnSpring`, `spawnStrip`, `updateBoosts` in GameScene, art in `src/art/boostArt.ts`.
+
 ## Painting list
 
 | Key | Size | What |
 |---|---|---|
 | `warn-jump` | 88x104 | Yellow diamond road sign with "!", a small up arrow underneath. Transparent background. In `public/art/props/`, add to `PROPS` in artFiles.ts. |
 | `warn-duck` | 88x104 | The same in sky blue with a down arrow. |
+| `springboard` | 152x60 | Side view: a wooden board with yellow stripes on a big red coil spring, on a small dark base. Transparent background. |
+| `speed-strip` | 300x32 | Side view, very flat: a dark pad set into the trail with glowing yellow-orange arrows pointing right. |

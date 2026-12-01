@@ -159,6 +159,11 @@ export interface LevelDef {
    * pack comes `everyM` after landing.
    */
   rocket?: { firstM: number; everyM: [number, number]; lengthM: number; rock: ObstacleKind };
+  /**
+   * Springboards and speed strips on the side-on trail (see BOOST in config.ts):
+   * which ones this level has, and one every `everyM` meters.
+   */
+  boost?: { springs?: boolean; strips?: boolean; everyM: [number, number] };
   theme: Theme;
 }
 
@@ -245,6 +250,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'crab',
     catChaser: 'crab',
     gawk: ['gull', 'butterfly'],
+    boost: { springs: true, everyM: [150, 210] },
     theme: {
       skyTop: 0x5a4a9c,
       skyBottom: 0xffb36b,
@@ -278,6 +284,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'cat',
     catChaser: 'dog',
     gawk: ['pigeon', 'person'],
+    boost: { strips: true, everyM: [150, 210] },
     theme: {
       skyTop: 0x3d3f7a,
       skyBottom: 0xf2a07a,
@@ -344,6 +351,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'fox',
     catChaser: 'cardinal',
     gawk: ['owl', 'den'],
+    boost: { springs: true, everyM: [160, 220] },
     theme: {
       skyTop: 0x0f1a3a,
       skyBottom: 0x34477a,
@@ -379,6 +387,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'chipmunk',
     catChaser: 'mouse',
     gawk: ['crow', 'den'],
+    boost: { springs: true, strips: true, everyM: [130, 180] },
     theme: {
       skyTop: 0x7fb6e0,
       skyBottom: 0xffe2b0,
@@ -411,6 +420,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'lizard',
     gawk: ['hawk', 'den'],
     climb: { style: 'sandstone', firstM: 180, everyM: [280, 360] },
+    boost: { strips: true, everyM: [170, 230] },
     theme: {
       skyTop: 0x4f9ee8,
       skyBottom: 0xffd9a0,
@@ -441,6 +451,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['bird', 'person', 'butterfly'],
     dig: { firstM: 200, everyM: [420, 520] },
+    boost: { springs: true, everyM: [150, 210] },
     theme: {
       skyTop: 0x6ec4ff,
       skyBottom: 0xe8f6ff,
@@ -470,6 +481,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'den', 'bird'],
+    boost: { springs: true, strips: true, everyM: [130, 180] },
     theme: {
       skyTop: 0x9fd0f5,
       skyBottom: 0xffe6ef,
@@ -532,6 +544,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'seagull',
     catChaser: 'seagull',
     gawk: ['balloon', 'person'],
+    boost: { strips: true, everyM: [140, 200] },
     theme: {
       skyTop: 0x0d1436,
       skyBottom: 0x3a2d6b,
@@ -568,6 +581,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'bird',
     gawk: ['butterfly', 'bird', 'den'],
     horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow' },
+    boost: { springs: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x8fd3ff,
       skyBottom: 0xe8f6ff,
@@ -598,6 +612,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['crow', 'bird', 'den'],
     horizon: { firstM: 60, lengthM: 220, gapM: [70, 110], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers' },
+    boost: { strips: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x7fb6e0,
       skyBottom: 0xffe8b8,
@@ -752,6 +767,7 @@ const SPECS: LevelSpec[] = [
     gawk: ['ufo'],
     gravity: 0.45,
     ball: 'moon-ball',
+    boost: { springs: true, everyM: [140, 190] },
     theme: {
       skyTop: 0x05060f,
       skyBottom: 0x141a33,

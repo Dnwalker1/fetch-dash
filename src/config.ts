@@ -324,6 +324,22 @@ export const SAVE_ME = {
 };
 
 /**
+ * Springboards and speed strips on side-on trails (1 December, from the runner
+ * ads). Run onto a springboard (don't jump) for a big, floaty jump with treats
+ * along its arc; run over a speed strip for a short burst of the Zoomies.
+ * Which levels have them: `boost` in levels.ts.
+ */
+export const BOOST = {
+  firstM: 60, // the first one comes after this far
+  springHeight: 290, // how high a springboard throws the pet (px)
+  springAirS: 1.9, // and how long it floats (a usual jump is about 1.2 s)
+  springW: 76, // the board's width on the trail
+  stripW: 150, // the strip's width
+  stripMs: 2600, // how long its Zoomies burst lasts
+  stripTreats: 10, // treats in a line after the strip
+};
+
+/**
  * How cats differ on the new kinds of trail. A level is written once, and
  * these numbers bend it for each species (more of this comes with the cat
  * round: see the closed-testing plan).

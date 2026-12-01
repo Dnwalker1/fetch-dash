@@ -18,7 +18,7 @@ import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/power
 import * as sfx from '../audio/sfx';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
-import { BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
+import { BOOST, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
@@ -28,6 +28,7 @@ import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
 import { CHALLENGE_TREATS, challengeDone, challengesFor, counts, markChallenge, type Challenge } from '../challenges';
 import { paintWarnArt } from '../art/warnArt';
+import { paintBoostArt } from '../art/boostArt';
 import { rewardedReady, showRewarded } from '../ads';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
@@ -513,7 +514,7 @@ export class GameScene extends Phaser.Scene {
   private chewyTop?: Phaser.GameObjects.Image;
 
   // Power bonuses (see art/powers.ts): the one that's on, and the bubble shield
-  private power?: { kind: PowerKind; leftMs: number; badge: Phaser.GameObjects.Container; bar: Rect };
+  private power?: { kind: PowerKind; leftMs: number; totalMs: number; badge: Phaser.GameObjects.Container; bar: Rect };
   private shield?: { bubble: Img; badge: Phaser.GameObjects.Container };
   /** Zoomies makes the run this much faster (eased in and out) */
   private powerFactor = 1;
@@ -539,6 +540,12 @@ export class GameScene extends Phaser.Scene {
   private chalReady?: Phaser.GameObjects.Text;
   /** Warning signs over hard obstacles coming up, and the kinds already seen this run */
   private warnSigns: { o: Img; sign: Img }[] = [];
+  /** Springboards and speed strips on the trail ahead (see BOOST). */
+  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean }[] = [];
+  private nextBoostAt = Infinity;
+  /** In the air off a springboard: a lighter pull, until the pet lands. */
+  private springFlight = false;
+  private springAt = 0;
   private warnSeen = new Set<string>();
   /** Save me was offered this run (it comes once a run) */
   private saveOffered = false;
@@ -745,6 +752,9 @@ export class GameScene extends Phaser.Scene {
     this.planSecrets();
     this.warnSigns = [];
     this.warnSeen = new Set<string>();
+    this.boosts = [];
+    this.nextBoostAt = this.level.boost ? BOOST.firstM * SCORE.pixelsPerMeter : Infinity;
+    this.springFlight = false;
     this.saveOffered = false;
     this.streak = 0;
     this.streakBest = 0;
@@ -766,6 +776,7 @@ export class GameScene extends Phaser.Scene {
     paintMoonArt(this);
     paintPowerArt(this);
     paintWarnArt(this);
+    paintBoostArt(this);
     this.makeAnimations();
     this.choice = loadPet();
     makePetTextures(this, this.choice);
@@ -1333,6 +1344,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private endRun(reason: string, won = false): void {
+    if (this.springFlight) this.endSpringFlight();
     if (this.state !== 'playing' && this.state !== 'finish') return;
     // caught the ball and already trotted to a stop (the cheer was at the catch)
     const finished = this.state === 'finish';
@@ -1621,6 +1633,7 @@ export class GameScene extends Phaser.Scene {
     this.updateRocket(dt);
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
+    this.updateBoosts();
     this.updateClears();
     this.updateWarnings();
     this.updateMissedTreats();
@@ -1937,6 +1950,11 @@ export class GameScene extends Phaser.Scene {
       this.sniffPlan.shift();
       this.spawnSniff(x + 160, sniffNext.prize);
       this.nextSpawnIn = 900 * (this.baseSpeed / this.level.speed.start);
+      return;
+    }
+    // A springboard or a speed strip, now and then
+    if (this.distancePx >= this.nextBoostAt && !this.tut && !this.greet && !this.sniff && !this.distraction && this.power?.kind !== 'zoomies') {
+      this.spawnBoost(x);
       return;
     }
     const kind = this.pickObstacle();
@@ -3454,12 +3472,13 @@ export class GameScene extends Phaser.Scene {
     this.addToStreak();
   }
 
-  private startPower(kind: PowerKind): void {
+  /** `ms` and `tip`: a shorter burst with its own line (a speed strip's Zoomies). */
+  private startPower(kind: PowerKind, ms?: number, tip?: string): void {
     if (this.state !== 'playing') return;
     const def = POWERS[kind];
     sfx.ding();
     this.petSound(1);
-    this.toast(def.tip, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    this.toast(tip ?? def.tip, this.darkSky ? '#fff8e8' : '#1d2b1f');
     if (kind === 'shield') {
       if (this.shield) return;
       const bubble = this.art(this.add.image(0, 0, 'shield-bubble'));
@@ -3470,7 +3489,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.endPower(true);
     const badge = this.makeBadge(kind, 106);
-    this.power = { kind, leftMs: def.ms, badge, bar: badge.getData('bar') as Rect };
+    this.power = { kind, leftMs: ms ?? def.ms, totalMs: ms ?? def.ms, badge, bar: badge.getData('bar') as Rect };
     if (kind === 'zoomies') {
       this.easePower(ZOOMIES_SPEED, 300);
       // nothing distracts a pet with the zoomies
@@ -3532,7 +3551,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.power;
     if (p) {
       p.leftMs -= deltaMs;
-      p.bar.width = 104 * Math.max(0, p.leftMs / POWERS[p.kind].ms);
+      p.bar.width = 104 * Math.max(0, p.leftMs / p.totalMs);
       if (p.leftMs <= 0) this.endPower();
     }
     const kind = this.power?.kind;
@@ -4158,6 +4177,123 @@ export class GameScene extends Phaser.Scene {
       }
       this.refreshChallenges(i);
     });
+  }
+
+  // ---------- Springboards and speed strips ----------
+
+  /** A springboard or a speed strip on the trail at x (whichever this level has). */
+  private spawnBoost(x: number): void {
+    const bo = this.level.boost!;
+    this.nextBoostAt = this.distancePx + Phaser.Math.Between(bo.everyM[0], bo.everyM[1]) * SCORE.pixelsPerMeter;
+    const kinds: ('spring' | 'strip')[] = [];
+    if (bo.springs) kinds.push('spring');
+    if (bo.strips) kinds.push('strip');
+    if (Phaser.Utils.Array.GetRandom(kinds) === 'spring') this.spawnSpring(x);
+    else this.spawnStrip(x);
+  }
+
+  /** How a springboard jump goes: its starting speed up and its (lighter) pull down. */
+  private springArc(): { vy: number; g: number; t: number; h: number } {
+    const t = BOOST.springAirS;
+    const h = BOOST.springHeight;
+    return { vy: (4 * h) / t, g: (8 * h) / (t * t), t, h };
+  }
+
+  /**
+   * A springboard: run onto it (don't jump) and it throws the pet up in a big,
+   * floaty jump, with treats along the arc and something to sail over under the top.
+   */
+  private spawnSpring(x: number): void {
+    const gy = this.groundAt(x);
+    const img = this.art(this.add.image(x, gy + 1, 'springboard').setOrigin(0.5, 1).setDepth(0.98));
+    this.addDecor(img);
+    this.boosts.push({ img, kind: 'spring', used: false });
+    this.addDecor(this.add.image(x, gy, 'shadow').setDisplaySize(BOOST.springW * 1.1, 8).setDepth(0.97));
+    // where the pet will be when the board throws it (just onto the board's near end)
+    const from = x - BOOST.springW / 2 + 8;
+    const a = this.springArc();
+    const speed = Math.max(150, this.speed);
+    const reach = speed * a.t;
+    const made: Img[] = [];
+    for (let i = 1; i <= 7; i++) {
+      const f = i / 8;
+      const tx = from + reach * f;
+      made.push(this.addTreat(tx, this.groundAt(from) - 4 * a.h * f * (1 - f) - this.petH * 0.45));
+    }
+    this.letterInto(made[3]);
+    // something to sail over, under the top of the jump (jumped the usual way if the board was missed)
+    const jumps = (Object.keys(this.level.obstacles) as ObstacleKind[]).filter((k) => !OBSTACLES[k].slide && !OBSTACLES[k].decor);
+    if (jumps.length && reach > 420) this.placeObstacle(from + reach * 0.5, Phaser.Utils.Array.GetRandom(jumps));
+    // the next obstacle waits until after the landing
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + from + reach);
+    const scale = this.baseSpeed / this.level.speed.start;
+    this.nextSpawnIn = reach + SPAWN.minGap * scale;
+    this.hint('springboard', this.say('A springboard! Run onto it (don\u2019t tap) for a big jump', 'A springboard! Run onto it (don\u2019t jump) for a big jump'));
+  }
+
+  /** A speed strip: run over it for a short burst of the Zoomies, with a line of treats to zoom through. */
+  private spawnStrip(x: number): void {
+    const gy = this.groundAt(x);
+    const img = this.art(this.add.image(x, gy + 4, 'speed-strip').setOrigin(0.5, 1).setDepth(0.96));
+    img.setRotation(Math.atan2(this.groundAt(x + 40) - this.groundAt(x - 40), 80));
+    this.addDecor(img);
+    this.boosts.push({ img, kind: 'strip', used: false });
+    this.tweens.add({ targets: img, alpha: { from: 1, to: 0.55 }, duration: 380, yoyo: true, repeat: -1 });
+    const made: Img[] = [];
+    for (let i = 0; i < BOOST.stripTreats; i++) {
+      const tx = x + 160 + i * 48;
+      made.push(this.addTreat(tx, this.groundAt(tx) - 30));
+    }
+    this.letterInto(made[made.length - 1]);
+    this.nextSpawnIn = 380 * (this.baseSpeed / this.level.speed.start);
+    this.hint('speed-strip', 'A speed strip! Run over it for a burst of the Zoomies');
+  }
+
+  /** Each frame: the pet running onto a springboard or over a strip, and landing from a springboard jump. */
+  private updateBoosts(): void {
+    if (this.springFlight && this.grounded && this.time.now - this.springAt > 200) this.endSpringFlight();
+    if (!this.boosts.length) return;
+    const px = this.pet.x;
+    for (const b of this.boosts) {
+      if (b.used || !b.img.active) continue;
+      const half = (b.kind === 'spring' ? BOOST.springW : BOOST.stripW) / 2;
+      if (px > b.img.x + half) {
+        b.used = true; // went over it in the air
+        continue;
+      }
+      if (px < b.img.x - half + 6) continue;
+      if (b.kind === 'spring') {
+        if (!this.grounded || this.chasing || this.state !== 'playing') continue;
+        b.used = true;
+        this.springLaunch(b.img);
+      } else if (this.petBody.bottom >= this.groundAt(px) - 24 && this.state === 'playing' && !this.chasing) {
+        b.used = true;
+        this.startPower('zoomies', BOOST.stripMs, 'Speed strip! Zoom!');
+        const ring = this.add.circle(px, this.petBody.bottom - 8, 14, 0xffffff, 0).setStrokeStyle(4, 0xffa63c).setDepth(5);
+        this.tweens.add({ targets: ring, scaleX: 5, scaleY: 1.6, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
+      }
+    }
+    this.boosts = this.boosts.filter((b) => b.img.active && b.img.x > -100);
+  }
+
+  /** Thrown up by a springboard: a big jump with a lighter pull, until the pet lands. */
+  private springLaunch(board: Img): void {
+    this.jump();
+    this.jumpFromKey = false; // (holding Space doesn't change this one)
+    const a = this.springArc();
+    this.petBody.setVelocityY(-a.vy);
+    this.petBody.setGravityY(a.g - this.physics.world.gravity.y);
+    this.springFlight = true;
+    this.springAt = this.time.now;
+    this.time.delayedCall(90, () => sfx.jump());
+    const sy = board.scaleY;
+    this.tweens.add({ targets: board, scaleY: { from: sy * 0.55, to: sy }, duration: 420, ease: 'Back.easeOut' });
+    this.challengeEvent('spring');
+  }
+
+  private endSpringFlight(): void {
+    this.springFlight = false;
+    this.petBody.setGravityY(0);
   }
 
   /**
@@ -5148,6 +5284,7 @@ export class GameScene extends Phaser.Scene {
     this.nextHorizonAt = Infinity;
     this.nextPowerAt = Infinity;
     this.nextRocketAt = Infinity;
+    this.nextBoostAt = Infinity;
     this.letterPlan = [];
     this.sniffPlan = [];
     this.letterIcons.forEach((l) => l.setVisible(false));
