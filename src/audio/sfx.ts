@@ -45,6 +45,11 @@ export function unlock(): void {
   if (ctx.state === 'suspended') void ctx.resume();
 }
 
+/** The shared sound output, once unlock() has made it (music.ts plays through it, so the speaker button mutes music too). */
+export function audioOut(): { ac: AudioContext; out: GainNode } | undefined {
+  return ctx && master ? { ac: ctx, out: master } : undefined;
+}
+
 function ready(): { ac: AudioContext; out: GainNode; t: number } | undefined {
   if (!ctx || !master || muted || ctx.state !== 'running') return undefined;
   return { ac: ctx, out: master, t: ctx.currentTime };
