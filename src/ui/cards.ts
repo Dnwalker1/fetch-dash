@@ -38,7 +38,7 @@ import {
 } from '../hero/store';
 import { adBreak, addPrivacyButton } from '../ads';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
-import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, type BossDef } from '../bosses';
+import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 
 /**
  * The cards shown over the game: make your hero (start), meet your hero
@@ -94,6 +94,8 @@ export interface RunResult {
   boss?: { id: string; tags: number; chest: number };
   /** a Daily Trail: its length, the treats it paid (0 if already done today), and the streak now */
   daily?: { goalMeters: number; reward: number; streak: number };
+  /** the boss who ran off with the ball at the end of the level (it's chased next) */
+  thief?: string;
 }
 
 /**
@@ -104,7 +106,8 @@ function stepAfter(host: CardHost, level: number): { boss?: BossDef; gated: bool
   const p = host.progress();
   const b = bossAfter(level);
   if (!b || bossBeaten(p, b) || !host.playBoss) return { gated: false };
-  return { boss: b, gated: p.unlocked <= level };
+  // (after a lost chase the level before has to be won again: no boss until then)
+  return { boss: bossOpen(p, b) ? b : undefined, gated: p.unlocked <= level };
 }
 
 function starRow(n: number): string {
@@ -1387,9 +1390,10 @@ export function openMap(host: CardHost): void {
   const bossStops = BOSSES.filter((b) => bossAt.has(b.id)).map((b) => {
     const { x, y } = bossAt.get(b.id)!;
     const open = p.done.includes(b.after);
+    const ready = bossOpen(p, b);
     const beaten = bossBeaten(p, b);
-    return `<button class="bstop boss${open ? '' : ' locked'}${beaten ? ' beaten' : ''}" data-boss="${b.id}" style="left:${x / 10}%; top:${y / 2.6}%" ${open ? '' : 'disabled'}
-        title="${open ? esc(b.name) : `${esc(b.name)}: finish level ${b.after} first`}" aria-label="Boss after level ${b.after}: ${esc(b.name)}">${b.icon}${beaten ? '<em>✓</em>' : ''}</button>`;
+    return `<button class="bstop boss${open && ready ? '' : ' locked'}${beaten ? ' beaten' : ''}" data-boss="${b.id}" style="left:${x / 10}%; top:${y / 2.6}%" ${open ? '' : 'disabled'}
+        title="${!open ? `${esc(b.name)}: finish level ${b.after} first` : ready ? esc(b.name) : `${esc(b.name)}: win level ${b.after} again for another try`}" aria-label="Boss after level ${b.after}: ${esc(b.name)}">${b.icon}${beaten ? '<em>✓</em>' : ''}</button>`;
   }).join('');
 
   const r = show(
@@ -1456,11 +1460,23 @@ export function openMap(host: CardHost): void {
     standPet(bossAt.get(id)!);
     const beaten = bossBeaten(host.progress(), b);
     const info = r.querySelector('.info');
+    const play = r.querySelector('.play');
+    if (!bossOpen(host.progress(), b)) {
+      // lost the last chase: back to the level before, where the boss steals the ball again
+      const before = levelById(b.after);
+      bossPick = undefined;
+      host.progress().current = b.after;
+      if (info) {
+        info.innerHTML = `<b>${b.icon} Boss chase · ${esc(b.name)}</b>
+          <small>${esc(b.short)} got away! Win Level ${b.after} again and chase ${b.he === 'it' ? 'it' : 'him'} at the end</small>`;
+      }
+      if (play) play.textContent = `Level ${before.id}: ${before.name} ▶`;
+      return;
+    }
     if (info) {
       info.innerHTML = `<b>${b.icon} Boss chase · ${esc(b.name)}</b>
         <small>${esc(b.blurb)} · ${beaten ? 'Beaten!' : `Beat ${b.he === 'it' ? 'it' : 'him'} to open Level ${b.after + 1}`}</small>`;
     }
-    const play = r.querySelector('.play');
     if (play) play.textContent = `Chase ${b.short} ▶`;
   };
   const pickBonus = (after: number) => {
@@ -1550,9 +1566,13 @@ export function openEnd(host: CardHost, res: RunResult): void {
   const step = res.won ? stepAfter(host, res.level) : { gated: false };
   const name = displayName(hero, host.choice().species);
   const ribbon = res.won ? `Level ${level.id} complete!` : `${Math.min(res.meters, level.goalMeters)} of ${level.goalMeters} m`;
-  const title = res.won
-    ? `${esc(cap(name))} caught the ball!`
-    : esc(res.reason.replace('!', '')) + '!';
+  const thief = bossById(res.thief);
+  const him = thief?.he === 'it' ? 'it' : 'him';
+  const title = thief
+    ? `${esc(thief.short)} stole the ball!`
+    : res.won
+      ? `${esc(cap(name))} caught the ball!`
+      : esc(res.reason.replace('!', '')) + '!';
   const boss = step.boss;
   const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : res.won && next ? `Level ${next.id}: ${next.name} ▶` : res.won ? 'Play again ▶' : 'Run again ▶';
   // (with the boss in the way, the next level isn't open yet: the map stays on this one)
@@ -1570,11 +1590,11 @@ export function openEnd(host: CardHost, res: RunResult): void {
         <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
         <div class="col right">
           <h1>${title}</h1>
-          <p class="lead">${level.name}${res.won && !next ? ' · You finished every level!' : ''}</p>
+          <p class="lead">${level.name}${thief ? ` · Chase ${him} down to get it back!` : res.won && !next ? ' · You finished every level!' : ''}</p>
           <div class="goals">
             <div class="bigstars">${starRow(res.stars)}</div>
             <ul>
-              <li class="${res.goals.finish ? 'ok' : ''}">Catch the ball</li>
+              <li class="${res.goals.finish ? 'ok' : ''}">${thief ? 'Reach the ball' : 'Catch the ball'}</li>
               ${res.treatsTotal ? `<li class="${res.goals.treats ? 'ok' : ''}">Grab most of the treats (${res.treats} of ${res.treatsTotal})</li>` : ''}
               <li class="${res.goals.clean ? 'ok' : ''}">No bumps</li>
             </ul>
@@ -1707,11 +1727,17 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   const next = LEVELS.find((l) => l.id === b.after + 1);
   const ribbon = res.won ? 'Boss beaten!' : `${tags} of ${BOSS_TAGS} tags`;
   const title = res.won ? `${esc(cap(name))} beat ${esc(b.short)}!` : `${esc(b.short)} got away!`;
+  // (lost against a boss not beaten yet: the level before has to be won again first)
+  const before = levelById(b.after);
+  const retry = !res.won && !bossOpen(host.progress(), b);
+  const him = b.he === 'it' ? 'it' : 'him';
   const lead = res.won
     ? `${esc(b.name)} dropped the ball and ran off${next ? ` · Level ${next.id} is open` : ''}`
-    : `${esc(b.name)} · ${tags ? 'So close! ' : ''}Dodge what ${b.he} throws, then jump into ${b.he === 'it' ? 'it' : 'him'} while ${b.he}\'s dizzy`;
-  const primary = res.won ? (next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶') : 'Chase again ▶';
-  const go = () => adBreak(() => (!res.won ? host.playBoss!(b.id) : next ? host.play(next.id) : openHome(host)));
+    : retry
+      ? `${tags ? 'So close! ' : ''}Win Level ${b.after} again to catch up with ${esc(b.short)}. Next time, dodge what ${b.he} throws, then jump into ${him} while ${b.he}\'s dizzy`
+      : `${esc(b.name)} · ${tags ? 'So close! ' : ''}Dodge what ${b.he} throws, then jump into ${him} while ${b.he}\'s dizzy`;
+  const primary = res.won ? (next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶') : retry ? `Level ${before.id}: ${before.name} ▶` : 'Chase again ▶';
+  const go = () => adBreak(() => (!res.won ? (retry ? host.play(before.id) : host.playBoss!(b.id)) : next ? host.play(next.id) : openHome(host)));
   const r = show(
     `<div class="card end bossend${res.won ? ' won' : ''}">
       <div class="cols">
@@ -1785,8 +1811,9 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     ['Golden treats', res.golden],
     [`Streak bonus (${res.streaks} × ${BONUS.streak.bonus})`, res.streaks * BONUS.streak.bonus],
   ];
-  const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶';
-  const go = () => adBreak(() => (boss ? host.playBoss!(boss.id) : next ? host.play(next.id) : openHome(host)));
+  const ahead = next && !step.gated ? next : undefined;
+  const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : ahead ? `Level ${ahead.id}: ${ahead.name} ▶` : 'Trail map ▶';
+  const go = () => adBreak(() => (boss ? host.playBoss!(boss.id) : ahead ? host.play(ahead.id) : openHome(host)));
   const r = show(
     `<div class="card end won bonusend">
       <div class="cols">

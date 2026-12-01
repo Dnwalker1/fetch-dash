@@ -79,3 +79,17 @@ a trail from the ones the player has opened, and a free bonus to start with (Zoo
   tag, so it doesn't read as an obstacle.
 - Runs into the screen (Level 21) crouch with a squashed run from behind
   until a rear-view slide is painted.
+
+## The boss steals the ball, and a lost chase sends you back (Don, Dec 1)
+
+- At the end of the level before a boss that isn't beaten yet, the boss runs
+  in on foot as the ball comes into view, grabs it and runs off with it
+  (`updateThief` in GameScene.ts, THIEF timings; `carry` in BossDef is where
+  it holds the ball in its running picture). The level still counts as won,
+  and the end card says the boss stole the ball and leads to the chase.
+- Winning that level makes the boss ready to chase (`progress.bossTry`,
+  `armBoss`). Losing the chase takes it away again (`disarmBoss`), so the
+  level has to be won again (and the ball stolen again) before the next try.
+  The map's boss stop then offers that level. A beaten boss can always be
+  chased again for fun.
+- Saves from before this get every boss whose level is done marked ready.

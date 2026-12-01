@@ -43,6 +43,8 @@ export interface BossDef {
   flyName: string;
   /** how the game talks about it: 'he' or 'it' */
   he: 'he' | 'it';
+  /** where it holds the stolen ball in its running picture (share of width, height, facing right) */
+  carry: { x: number; y: number };
   /** one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws */
   phases: { throws: BossThrow[]; gapMs: [number, number] }[];
   /** the trail's speed in the chase (px per second); it doesn't speed up */
@@ -69,6 +71,7 @@ export const BOSSES: BossDef[] = [
     dizzy: 'Bandit hit a pothole! Jump to tag him!',
     flyName: 'the lid',
     he: 'he',
+    carry: { x: 0.93, y: 0.45 },
     phases: [
       { throws: ['roll', 'drop', 'roll', 'fly'], gapMs: [1700, 2100] },
       { throws: ['fly', 'roll', 'drop', 'fly', 'roll'], gapMs: [1450, 1800] },
@@ -91,6 +94,7 @@ export const BOSSES: BossDef[] = [
     dizzy: 'Big Honk wobbled off balance! Jump to tag him!',
     flyName: 'the bread',
     he: 'he',
+    carry: { x: 0.86, y: 0.17 },
     phases: [
       { throws: ['roll', 'fly', 'drop', 'roll', 'fly'], gapMs: [1600, 2000] },
       { throws: ['fly', 'drop', 'roll', 'fly', 'roll'], gapMs: [1400, 1700] },
@@ -113,6 +117,7 @@ export const BOSSES: BossDef[] = [
     dizzy: 'Billy\u2019s kart hit a bump! Jump to tag him!',
     flyName: 'the boot',
     he: 'he',
+    carry: { x: 0.74, y: 0.34 },
     phases: [
       { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1500, 1900] },
       { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1300, 1600] },
@@ -135,6 +140,7 @@ export const BOSSES: BossDef[] = [
     dizzy: 'Vroom-9000\u2019s battery is low! Jump to tag it!',
     flyName: 'the slipper',
     he: 'it',
+    carry: { x: 0.55, y: 0.24 },
     phases: [
       { throws: ['roll', 'fly', 'drop', 'roll', 'fly'], gapMs: [1450, 1800] },
       { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1250, 1550] },
@@ -159,11 +165,35 @@ export function bossBeaten(p: Progress, b: BossDef): boolean {
 }
 
 /**
- * The boss a player has to beat next: its level is done, it isn't beaten,
- * and the level after it isn't open yet (so it stands in the way).
+ * A boss can be chased once the level before it has been won since the last
+ * lost chase (Don, 1 Dec: lose the chase and you win that level again, with
+ * the boss running off with the ball at its end, before the next try). A
+ * beaten boss can always be chased again for fun.
+ */
+export function bossReady(p: Progress, b: BossDef): boolean {
+  return !bossBeaten(p, b) && (p.bossTry ?? []).includes(b.id);
+}
+
+export function bossOpen(p: Progress, b: BossDef): boolean {
+  return bossBeaten(p, b) || bossReady(p, b);
+}
+
+/** The level before the boss was won: the boss can be chased. */
+export function armBoss(p: Progress, b: BossDef): void {
+  p.bossTry = [...new Set([...(p.bossTry ?? []), b.id])];
+}
+
+/** The chase was lost: the level before has to be won again first. */
+export function disarmBoss(p: Progress, b: BossDef): void {
+  p.bossTry = (p.bossTry ?? []).filter((id) => id !== b.id);
+}
+
+/**
+ * The boss a player has to beat next: it's ready to chase, and the level
+ * after it isn't open yet (so it stands in the way).
  */
 export function bossDue(p: Progress): BossDef | undefined {
-  return BOSSES.find((b) => p.done.includes(b.after) && !bossBeaten(p, b) && p.unlocked <= b.after);
+  return BOSSES.find((b) => bossReady(p, b) && p.unlocked <= b.after);
 }
 
 /** The painted pictures a boss chase needs. */
