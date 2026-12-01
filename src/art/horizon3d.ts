@@ -20,7 +20,7 @@ import { blade, circle, css, ellipse, fillOut, leaf, line, lin, paint, rrect, se
  * <look> is the level's horizon scenery: meadow, sunflowers or canyon.
  */
 
-export type HorizonLook = 'meadow' | 'sunflowers' | 'canyon' | 'street';
+export type HorizonLook = 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow';
 
 /** Tiles are this many texels square. */
 export const TILE = 512;
@@ -95,6 +95,8 @@ function pebbles(c: CanvasRenderingContext2D, r: () => number, n: number, base: 
 /** The land beside the trail. */
 export function groundTile(scene: Phaser.Scene, look: HorizonLook, t: Theme): string {
   if (look === 'street') return streetGround(scene, t);
+  if (look === 'woods') return zoneTiles(scene, 'forest', 'meadow', t).ground;
+  if (look === 'burrow') return burrowGround(scene, t);
   return tile(scene, `hz-ground-${look}`, (c) => {
     const r = seeded(look === 'canyon' ? 31 : look === 'sunflowers' ? 23 : 17);
     c.fillStyle = css(t.grass);
@@ -146,6 +148,7 @@ const LANE_U = 0.5 / (2 * ROAD_HALF); // between lanes, from the middle
 
 export function roadTile(scene: Phaser.Scene, look: HorizonLook, t: Theme): string {
   if (look === 'street') return streetRoad(scene, t);
+  if (look === 'burrow') return burrowRoad(scene, t);
   return tile(scene, `hz-road-${look}`, (c) => {
     const r = seeded(look === 'canyon' ? 7 : 5);
     const e = EDGE_U * TILE;
@@ -539,5 +542,98 @@ export function paintStreetArt(scene: Phaser.Scene): void {
     rrect(c, 9, 26, 20, 10, 2);
     c.fillStyle = css(0xf4f0e8);
     c.fill();
+  });
+}
+
+// ---------- Dark runs into the screen: Night Woods and Burrow Run (1 December) ----------
+
+/**
+ * A short run into the screen in the dark: everything is dark but a cone of
+ * light from the pet's little light, reaching up the trail ahead.
+ *
+ *   hz-dark            the dark with the light cone cut out of it (painted here, not a file)
+ *   hz-ground-burrow   512x512, tiles both ways: a tunnel's soil from above, roots and stones
+ *   hz-road-burrow     512x512, tiles top to bottom: the packed dirt down the middle of the tunnel
+ */
+export function paintDark(scene: Phaser.Scene, w: number, h: number, apexY: number, topY: number): string {
+  const key = 'hz-dark';
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, w * 2, h);
+  if (!tex) return key;
+  const c = tex.getContext();
+  c.fillStyle = 'rgba(6, 8, 22, 0.9)';
+  c.fillRect(0, 0, w * 2, h);
+  c.globalCompositeOperation = 'destination-out';
+  const cx = w;
+  // the cone, in soft layers (each a little narrower, so its edges fade)
+  // (down past the bottom of the screen too, so the trail under the pet is lit)
+  for (let k = 0; k < 10; k++) {
+    const near = 170 - k * 9;
+    const far = 300 - k * 20;
+    c.fillStyle = 'rgba(0, 0, 0, 0.13)';
+    c.beginPath();
+    c.moveTo(cx - near, h + 10);
+    c.lineTo(cx - far, topY + k * 6);
+    c.lineTo(cx + far, topY + k * 6);
+    c.lineTo(cx + near, h + 10);
+    c.closePath();
+    c.fill();
+  }
+  // a glow around the pet
+  const g = c.createRadialGradient(cx, apexY - 20, 10, cx, apexY - 20, 170);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0.95)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  c.fillStyle = g;
+  c.fillRect(cx - 200, apexY - 220, 400, 400);
+  c.globalCompositeOperation = 'source-over';
+  // a faint warm tint inside the light
+  const warm = c.createLinearGradient(0, apexY, 0, topY);
+  warm.addColorStop(0, 'rgba(255, 220, 150, 0.10)');
+  warm.addColorStop(1, 'rgba(255, 220, 150, 0)');
+  c.fillStyle = warm;
+  c.beginPath();
+  c.moveTo(cx - 170, h);
+  c.lineTo(cx - 300, topY);
+  c.lineTo(cx + 300, topY);
+  c.lineTo(cx + 170, h);
+  c.closePath();
+  c.fill();
+  tex.refresh();
+  return key;
+}
+
+function burrowGround(scene: Phaser.Scene, t: Theme): string {
+  return tile(scene, 'hz-ground-burrow', (c) => {
+    const r = seeded(83);
+    c.fillStyle = css(0x4a3424);
+    c.fillRect(0, 0, TILE, TILE);
+    blotches(c, r, 40, 0x2e2016, 0.6, [40, 110]);
+    blotches(c, r, 26, 0x6a4a30, 0.4, [30, 80]);
+    pebbles(c, r, 60, 0x7a6a5a);
+    // roots winding through the soil
+    for (let i = 0; i < 10; i++) {
+      const x = r() * TILE;
+      const y = r() * TILE;
+      wrapped(x, y, 60, (px, py) => line(c, [[px, py], [px + 18, py + 10], [px + 30, py + 30], [px + 50, py + 36]], 0x6e4a2a, 3, 0.8));
+    }
+    void t;
+  });
+}
+
+function burrowRoad(scene: Phaser.Scene, t: Theme): string {
+  return tile(scene, 'hz-road-burrow', (c) => {
+    const r = seeded(89);
+    const e = EDGE_U * TILE;
+    c.fillStyle = css(0x7a5a3a);
+    c.fillRect(e, 0, TILE - e * 2, TILE);
+    blotches(c, r, 30, 0x5a4028, 0.5, [30, 80], 1.4);
+    blotches(c, r, 20, 0x9a7a52, 0.35, [20, 60], 1.6);
+    pebbles(c, r, 40, 0x8a7a6a, e + 6, TILE - e - 6);
+    for (const side of [0, 1]) {
+      const x = side ? TILE - e - 10 : e;
+      c.fillStyle = css(0x3a281a, 0.9);
+      c.fillRect(x, 0, 10, TILE);
+    }
+    void t;
   });
 }

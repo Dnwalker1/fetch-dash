@@ -6,7 +6,7 @@ import { GAME_HEIGHT, GAME_WIDTH, HORIZON, WARN, skyPlacement } from '../config'
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 import type { BossDef, BossThrow } from '../bosses';
-import { groundTile, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
+import { groundTile, paintDark, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
 
 /**
  * A run into the screen: the trail turns and heads for a vanishing point on
@@ -227,6 +227,8 @@ export class HorizonRun {
   private zones: { from: number; to: number; kind: HorizonZone; ground: string; road: string }[] = [];
   private zoneNow?: HorizonZone;
   private landKeys = { ground: '', road: '' };
+  /** In the dark: everything but the pet's cone of light (see LevelDef.horizon.dark). */
+  private dark?: Img;
 
   constructor(
     private host: HorizonHost,
@@ -250,6 +252,11 @@ export class HorizonRun {
     this.vanishX = host.back ? GAME_WIDTH / 2 + 16 : HORIZON.vanishX;
     paintRamp(host.scene);
     this.drawBack();
+    if (host.level.horizon?.dark) {
+      const key = paintDark(host.scene, GAME_WIDTH, GAME_HEIGHT, HORIZON.nearY - 40, HORIZON.horizonY - 10);
+      this.dark = host.scene.add.image(0, 0, key).setOrigin(0.5, 0).setDepth(DEPTH_NEAR + 0.06);
+      this.back.push(this.dark);
+    }
     if (host.boss) this.bossSetup(host.boss);
     // Fill the trail ahead with scenery so it doesn't start empty
     for (let z = HORIZON.spawnZ; z > -60; z -= 140) {
@@ -521,7 +528,12 @@ export class HorizonRun {
       return o;
     };
     const skyKey = `sky-${this.host.level.art}`;
-    if (sc.textures.exists(skyKey)) {
+    if (this.look === 'burrow') {
+      // underground: dark earth all the way up
+      const g = add(sc.add.graphics().setDepth(DEPTH_BACK));
+      g.fillGradientStyle(0x120c08, 0x120c08, 0x3a2818, 0x3a2818, 1);
+      g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    } else if (sc.textures.exists(skyKey)) {
       const sky = add(sc.add.image(0, 0, skyKey).setOrigin(0, 0).setDepth(DEPTH_BACK));
       const at = skyPlacement(sky.width, sky.height, undefined, HORIZON.horizonY);
       sky.setPosition(at.x, at.y).setScale(at.scaleX, at.scaleY);
@@ -530,8 +542,8 @@ export class HorizonRun {
       g.fillGradientStyle(t.skyTop, t.skyTop, t.skyBottom, t.skyBottom, 1);
       g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     }
-    // the level's farthest painted layer, sitting on the horizon
-    const far = t.layers.find((l) => sc.textures.exists(l.key));
+    // the level's farthest painted layer, sitting on the horizon (not underground)
+    const far = this.look === 'burrow' ? undefined : t.layers.find((l) => sc.textures.exists(l.key));
     if (far) {
       const src = sc.textures.get(far.key).getSourceImage() as HTMLImageElement;
       const scale = far.src ? (far.scale ?? 1) * 0.55 : artScale(sc, far.key, 0.55);
@@ -550,8 +562,10 @@ export class HorizonRun {
       this.farTile = tile;
     }
     // the land under the strips, for the sliver just under the horizon
+    // (underground the haze is dark)
+    const haze = this.look === 'burrow' ? 0x1a120c : t.haze;
     const g = add(sc.add.graphics().setDepth(DEPTH_BACK + 0.02));
-    g.fillGradientStyle(t.haze, t.haze, t.grass, t.grass, 1);
+    g.fillGradientStyle(haze, haze, t.grass, t.grass, 1);
     g.fillRect(0, HORIZON.horizonY, GAME_WIDTH, 40);
     g.fillStyle(t.grass, 1);
     g.fillRect(0, HORIZON.horizonY + 40, GAME_WIDTH, GAME_HEIGHT - HORIZON.horizonY - 40);
@@ -577,9 +591,9 @@ export class HorizonRun {
     // haze over the far end (things farther than HORIZON.fogZ are drawn under it)
     const fog = add(sc.add.graphics().setDepth(this.depthOf(HORIZON.fogZ)));
     const fogBottom = this.yAt(HORIZON.fogZ);
-    fog.fillGradientStyle(t.haze, t.haze, t.haze, t.haze, 0, 0, HORIZON.fogAlpha, HORIZON.fogAlpha);
+    fog.fillGradientStyle(haze, haze, haze, haze, 0, 0, HORIZON.fogAlpha, HORIZON.fogAlpha);
     fog.fillRect(0, HORIZON.horizonY - 26, GAME_WIDTH, 26);
-    fog.fillGradientStyle(t.haze, t.haze, t.haze, t.haze, HORIZON.fogAlpha, HORIZON.fogAlpha, 0, 0);
+    fog.fillGradientStyle(haze, haze, haze, haze, HORIZON.fogAlpha, HORIZON.fogAlpha, 0, 0);
     fog.fillRect(0, HORIZON.horizonY, GAME_WIDTH, fogBottom - HORIZON.horizonY);
     this.edges = add(sc.add.graphics().setDepth(DEPTH_BACK + 0.035));
     this.cue = add(sc.add.graphics().setDepth(DEPTH_BACK + 0.04));
@@ -717,6 +731,7 @@ export class HorizonRun {
       .setScale(ss * (back ? 0.6 : 1) * PET_BOOST, ss * PET_BOOST)
       .setAlpha(Math.max(0.6, 1 - h / 400))
       .setDepth(this.depthOf(0) - 0.002);
+    this.dark?.setPosition(x, 0);
     this.placeChase();
     this.drawCues();
   }
@@ -1100,7 +1115,7 @@ export class HorizonRun {
     const sc = this.host.scene;
     // (until one is painted for it, the level's own tree, sunflower or cactus, shown bigger)
     const painted = `hz-near-${this.look}`;
-    const key = sc.textures.exists(painted) ? painted : this.zoneAt(this.traveled + z) === 'forest' ? 'hz-tree' : { meadow: 'hz-tree', sunflowers: 'hz-sunflower', canyon: 'cactus', street: 'hz-lamp' }[this.look];
+    const key = sc.textures.exists(painted) ? painted : this.zoneAt(this.traveled + z) === 'forest' ? 'hz-tree' : { meadow: 'hz-tree', sunflowers: 'hz-sunflower', canyon: 'cactus', street: 'hz-lamp', woods: 'hz-tree', burrow: 'rock' }[this.look];
     if (!sc.textures.exists(key)) return;
     const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
     const big = (key === painted ? 1.1 : key === 'hz-tree' ? 2 : key === 'hz-lamp' ? 1.7 : 2.6) * (1 + Math.random() * 0.35);
@@ -1159,6 +1174,10 @@ export class HorizonRun {
       this.addStreetScenery(side, z);
       return;
     }
+    if (scenery === 'woods' || scenery === 'burrow') {
+      this.addDarkScenery(scenery, side, z);
+      return;
+    }
     const kinds =
       scenery === 'sunflowers'
         ? ['hz-sunflower', 'hz-sunflower', 'hz-sunflower', 'hz-bush', 'hz-post']
@@ -1174,6 +1193,19 @@ export class HorizonRun {
     // (the canyon's cacti and boulders are the trail's own pictures, shown bigger out by the road)
     const big = key === 'hz-tree' ? 1.4 : scenery === 'canyon' && key !== 'hz-post' ? 1.5 + Math.random() * 0.8 : 1;
     const shadow = key === 'hz-flowers' ? undefined : sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
+    this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
+  }
+
+  /** Night Woods: trees and bushes close to the trail. Burrow Run: boulders along the tunnel's sides. */
+  private addDarkScenery(scenery: 'woods' | 'burrow', side: number, z: number): void {
+    const sc = this.host.scene;
+    const key = scenery === 'burrow' ? 'rock' : Math.random() < 0.7 ? 'hz-tree' : 'hz-bush';
+    if (!sc.textures.exists(key)) return;
+    const img = sc.add.image(0, 0, key).setOrigin(0.5, 1).setTint(scenery === 'burrow' ? 0x9a8070 : 0x8a98b8);
+    const rock = key === 'rock';
+    const lane = side * (rock ? 2.3 + Math.random() * 1.6 : 2.4 + Math.random() * 2.2);
+    const big = rock ? 2.2 + Math.random() * 1.6 : key === 'hz-tree' ? 1.5 + Math.random() * 0.5 : 1;
+    const shadow = sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
     this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
   }
 

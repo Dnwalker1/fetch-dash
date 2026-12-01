@@ -137,6 +137,10 @@ went from 6 to 5, since some of the level is now this run. Look `street` in hori
 `spawnDuckFamily`, `updateDuckFamily` in GameScene. The pads are the painted `lily`, bigger;
 the ducks are `hz-duck` and `hz-duckling`. Events `chain` and `ducks` can be used for challenges.
 
+## Short dark runs into the screen: Night Woods and Burrow Run
+
+Night Woods now turns into the screen for a short run (110 m) through the trees, and Burrow Run does the same deep in the tunnels (100 m), in the dark. The pet's light becomes a cone reaching up the trail from the pet, so things show up only as they come into the light. The score text turns light for the dark and back after. In Burrow Run the turn into the screen happens only underground, never in the deep caves, and never up on the grass.
+
 ## Painting list
 
 | Key | Size | What |
@@ -161,3 +165,5 @@ the ducks are `hz-duck` and `hz-duckling`. Events `chain` and `ducks` can be use
 | `hz-lamp` | 80x300 | A street lamp, lit for dusk. |
 | `hz-shop` | 340x300 | A shop front: brick, a warm lit window, a striped awning, a door. |
 | `cone` / `mailbox` | 68x88 / 76x104 | A traffic cone, and a blue mailbox, seen from the front. In `public/art/props/`. |
+| `hz-ground-burrow` | 512x512 | Tiles both ways, from above: dark packed earth with roots and pebbles. In `public/art/horizon/`. |
+| `hz-road-burrow` | 512x512 | Tiles top to bottom, from above: a worn tunnel floor, edges at the same place as the other trail tiles. |

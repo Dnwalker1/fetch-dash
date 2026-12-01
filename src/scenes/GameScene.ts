@@ -1925,6 +1925,16 @@ export class GameScene extends Phaser.Scene {
     this.flats = this.flats.filter((f) => f.to > this.distancePx - 200);
     const remainingPx = this.level.goalMeters * SCORE.pixelsPerMeter - this.distancePx;
     if (this.tunnel) {
+      // Burrow Run: the tunnel turns into the screen now and then, in the dark (not in or near a deep cave)
+      const hz0 = this.level.horizon;
+      if (this.horizon || this.horizonAt < Infinity) {
+        this.nextSpawnIn = 200;
+        return;
+      }
+      if (hz0 && this.distancePx >= this.nextHorizonAt && !this.deep && !this.deepSpot && remainingPx > hz0.lengthM * SCORE.pixelsPerMeter + this.finishClearPx() + 3200) {
+        this.turnToHorizon();
+        return;
+      }
       this.spawnInTunnel(x);
       return;
     }
@@ -1940,7 +1950,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const hz = this.level.horizon;
-    if (hz && this.distancePx >= this.nextHorizonAt && remainingPx > hz.lengthM * SCORE.pixelsPerMeter + 2600) {
+    // (Burrow Run's dark run is in the tunnel: see above)
+    if (hz && !this.level.dig?.burrow && this.distancePx >= this.nextHorizonAt && remainingPx > hz.lengthM * SCORE.pixelsPerMeter + 2600) {
       this.turnToHorizon();
       return;
     }
@@ -2971,7 +2982,9 @@ export class GameScene extends Phaser.Scene {
   private turnToHorizon(): void {
     this.horizonAt = this.distancePx + GAME_WIDTH * 0.7;
     this.nextSpawnIn = 200;
-    this.toast('The trail turns toward the horizon!', this.darkSky ? '#fff8e8' : '#1f6f2a');
+    const sc = this.level.horizon?.scenery;
+    const line = sc === 'burrow' ? 'The tunnel turns! Follow your light' : sc === 'woods' ? 'Into the dark woods! Follow your light' : 'The trail turns toward the horizon!';
+    this.toast(line, this.darkSky ? '#fff8e8' : '#1f6f2a');
   }
 
   private updateHorizon(dt: number): void {
@@ -3034,6 +3047,7 @@ export class GameScene extends Phaser.Scene {
     for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
     const cam = this.cameras.main;
     cam.flash(250, 255, 255, 255);
+    if (hz.dark) this.setHudDark(true);
     this.hint('horizon', this.sys.game.device.input.touch ? 'Swipe left and right to change lanes, tap to jump' : '\u2190 \u2192 change lanes, Space jumps');
   }
 
@@ -3048,6 +3062,7 @@ export class GameScene extends Phaser.Scene {
     this.backLook = undefined;
     this.applyPet();
     this.updatePetSprite();
+    if (hz.dark) this.setHudDark(!!this.tunnel || this.skyIsDark);
     this.calmUntil = this.time.now + CALM_AFTER_MS;
     this.toast('Back on the trail!', this.darkSky ? '#fff8e8' : '#1d2b1f');
   }

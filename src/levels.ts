@@ -138,7 +138,9 @@ export interface LevelDef {
     lengthM: number;
     gapM: [number, number];
     obstacles: ObstacleKind[];
-    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street';
+    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow';
+    /** In the dark (Night Woods, Burrow Run): only the pet's cone of light shows the trail ahead. */
+    dark?: boolean;
     /**
      * More to do on a long run into the screen (Canyon Highway): rock arches to
      * duck under (swipe down), tumbleweeds rolling across the lanes, and treats
@@ -756,6 +758,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['owl', 'den'],
     dark: true,
+    horizon: { firstM: 130, lengthM: 110, gapM: [220, 300], obstacles: ['log', 'rock', 'stump'], scenery: 'woods', dark: true },
     theme: {
       skyTop: 0x0c1430,
       skyBottom: 0x26335e,
@@ -822,6 +825,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['den', 'bird'],
     dig: { firstM: 25, everyM: [35, 50], burrow: true },
+    horizon: { firstM: 170, lengthM: 100, gapM: [300, 380], obstacles: ['rock', 'log'], scenery: 'burrow', dark: true },
     theme: {
       // up top it's the hills (Hilltop's painted art), for the few steps before digging in
       skyTop: 0x6fb8f0,
