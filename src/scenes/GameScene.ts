@@ -31,6 +31,7 @@ import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
 import { paintNearArt } from '../art/nearArt';
+import { paintZoneArt } from '../art/horizon3d';
 import { RIDE, RIDES, type RideDef } from '../rides';
 import { rewardedReady, showRewarded } from '../ads';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
@@ -569,6 +570,10 @@ export class GameScene extends Phaser.Scene {
   private nearKey: string | null = null;
   private nears: Img[] = [];
   private nearInMs = 0;
+  /** A row of lily pads to hop along (see spawnLilyChain): its pads, and how many the pet landed on. */
+  private chain?: { pads: Img[]; landed: Set<Img> };
+  /** A duck family paddling ahead with a trail of treats (see spawnDuckFamily). */
+  private duckFamily?: { imgs: Img[]; dropMs: number; done: boolean };
   private rideFactor = 1;
   private rideTween?: Phaser.Tweens.Tween;
   private warnSeen = new Set<string>();
@@ -783,6 +788,8 @@ export class GameScene extends Phaser.Scene {
     this.nextRideAt = this.level.ride ? RIDE.firstM * SCORE.pixelsPerMeter : Infinity;
     this.nears = [];
     this.nearInMs = 4000;
+    this.chain = undefined;
+    this.duckFamily = undefined;
     this.boosts = [];
     this.nextBoostAt = this.level.boost ? BOOST.firstM * SCORE.pixelsPerMeter : Infinity;
     this.springFlight = false;
@@ -809,6 +816,7 @@ export class GameScene extends Phaser.Scene {
     paintWarnArt(this);
     paintBoostArt(this);
     paintRideArt(this);
+    if (this.level.swim?.extras?.includes('ducks')) paintZoneArt(this);
     this.makeAnimations();
     this.choice = loadPet();
     makePetTextures(this, this.choice);
@@ -1823,7 +1831,7 @@ export class GameScene extends Phaser.Scene {
     const lean = onGround && !this.onLedge ? Phaser.Math.RadToDeg(Math.atan(slope)) * (sp.flipX ? -1 : 1) : 0;
     sp.setAngle(d?.kind === 'gawk' && d.active ? -12 : lean); // looking up at the bird or den
     // bobbing along in the water, or under it on a dive
-    if (this.swimming && onGround) {
+    if (this.swimming && onGround && !this.onLedge) {
       const painted = this.sliding ? this.extra.dive : this.extra.swim;
       // (the painted swim and dive pictures have their water line on the surface, at every size)
       if (painted) sp.y = SURFACE_Y + SWIM_ART_LINE * sp.scaleY + (this.sliding ? 0 : Math.sin(this.time.now / 170) * 1.2);
@@ -1857,7 +1865,7 @@ export class GameScene extends Phaser.Scene {
       sp.setTexture(look.jump);
     } else if (catchArt) {
       this.playPose(this.brakeFactor > 0.2 ? `${catchArt}-trot` : `${catchArt}-stop`);
-    } else if (this.swimming && extra.swim) {
+    } else if (this.swimming && extra.swim && !this.onLedge) {
       this.playPose(extra.swim);
     } else if (stopped && extra.ready) {
       // standing still, wagging
@@ -2828,10 +2836,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
     // Slower in the water (cats more so), and back up to speed on land
-    const want = this.swimming ? SPECIES[this.choice.species].swimSpeed : 1;
+    const onPad = !!this.onLedge?.img.getData('pad');
+    const want = this.swimming && !onPad ? SPECIES[this.choice.species].swimSpeed : 1;
     this.waterFactor += (want - this.waterFactor) * Math.min(1, dt * 3);
     if (Math.abs(want - this.waterFactor) < 0.002) this.waterFactor = want;
     this.updateDiveBubbles();
+    this.updateChain();
+    this.updateDuckFamily(dt);
     // a ripple now and then behind the paddling pet, bubbles while it dives
     if (this.swimming && this.grounded && Math.random() < dt * 6) {
       if (this.sliding) this.bubbles(2);
@@ -2898,6 +2909,19 @@ export class GameScene extends Phaser.Scene {
 
   /** Something in the water: a floating log, crate or lily pad to hop, or a footbridge to dive under. */
   private spawnInWater(x: number): void {
+    // a lily pad chain or a duck family now and then, if there's room before the far bank
+    const ex = this.level.swim!.extras ?? [];
+    const wx = this.distancePx + x;
+    const water = this.waters.find((w) => wx > w.from && wx < w.to);
+    const room = water ? water.to - SWIM.bankPx - 260 - wx : 0;
+    if (ex.includes('chain') && !this.chain && Math.random() < 0.3 && room > 4 * this.lilyPitch() + 200) {
+      this.spawnLilyChain(x);
+      return;
+    }
+    if (ex.includes('ducks') && !this.duckFamily && Math.random() < 0.25 && room > 1600) {
+      this.spawnDuckFamily(x);
+      return;
+    }
     const kinds = this.level.swim!.obstacles;
     const kind = Phaser.Utils.Array.GetRandom(kinds);
     const def = SWIMMERS[kind];
@@ -4245,6 +4269,117 @@ export class GameScene extends Phaser.Scene {
       }
       this.refreshChallenges(i);
     });
+  }
+
+  // ---------- Lily pad chains and duck families (swimming) ----------
+
+  /** How far apart a chain's pads are: one hop out of the water at full speed. */
+  private lilyPitch(): number {
+    const v = -PET.jumpVelocity * SPECIES[this.choice.species].swimHop;
+    return Math.max(150, this.baseSpeed) * ((2 * v) / this.physics.world.gravity.y);
+  }
+
+  /**
+   * Four big lily pads in a row, one hop apart: hop up onto the first and on
+   * along them, pad to pad, running at full speed instead of swimming, with
+   * treats over each hop. All four is a hop chain bonus.
+   */
+  private spawnLilyChain(x: number): void {
+    const pitch = this.lilyPitch();
+    const pads: Img[] = [];
+    const v = -PET.jumpVelocity * SPECIES[this.choice.species].swimHop;
+    const top = (v * v) / (2 * this.physics.world.gravity.y);
+    for (let i = 0; i < 4; i++) {
+      // (the first is bigger: hopping up onto it out of the water lands a little short)
+      const W = i ? 130 : 170;
+      const left = x + i * pitch - (i ? 0 : 40);
+      const pad = this.art(this.add.image(left, SURFACE_Y + 3, 'lily')).setOrigin(0, 0.5).setDepth(2.65);
+      pad.setScale((W / pad.width) * (pad.scaleX / Math.abs(pad.scaleX)), (W / pad.width) * 0.9);
+      pad.setData('pad', true);
+      pads.push(pad);
+      this.ledges.push({ img: pad, pillars: [], w: W, top: SURFACE_Y - 3 });
+      // treats over the hop to the next pad
+      if (i < 3) {
+        for (const f of [0.3, 0.5, 0.7]) {
+          this.addTreat(left + W / 2 + pitch * f, SURFACE_Y - 3 - 4 * top * f * (1 - f) - this.petH * 0.45);
+        }
+      }
+    }
+    this.chain = { pads, landed: new Set() };
+    this.nextSpawnIn = 4 * pitch + 260;
+    this.hint('lily-chain', this.say('Lily pads! Hop on and hop along them, pad to pad', 'Lily pads! Hop on (Space) and hop along them, pad to pad'));
+  }
+
+  private updateChain(): void {
+    const c = this.chain;
+    if (!c) return;
+    const pad = this.onLedge?.img;
+    if (pad && c.pads.includes(pad) && !c.landed.has(pad)) {
+      c.landed.add(pad);
+      this.splash(3);
+      this.tweens.add({ targets: pad, y: pad.y + 3, duration: 120, yoyo: true });
+      if (c.landed.size === c.pads.length) {
+        this.bonus += 50;
+        sfx.ding();
+        this.toast('Hop chain! +50', '#1f6f2a');
+        this.challengeEvent('chain');
+      }
+    }
+    if (c.pads.every((p) => !p.active || p.x < -140)) this.chain = undefined;
+  }
+
+  /**
+   * A mother duck and three ducklings paddle along ahead of the pet, a bit
+   * slower than it swims, leaving a trail of treats to follow. When the pet
+   * catches up they flap off out of the way, with a bonus.
+   */
+  private spawnDuckFamily(x: number): void {
+    const imgs = ['hz-duck', 'hz-duckling', 'hz-duckling', 'hz-duckling'].map((key, i) => {
+      const img = this.art(this.add.image(x - i * (i ? 26 : 0) - (i ? 20 : 0), SURFACE_Y + 9, key), 1.2).setOrigin(0.5, 1).setDepth(1.96);
+      return img;
+    });
+    this.duckFamily = { imgs, dropMs: 0, done: false };
+    this.nextSpawnIn = 1800;
+    this.hint('duck-family', 'A duck family! Follow their trail of treats');
+  }
+
+  private updateDuckFamily(dt: number): void {
+    const f = this.duckFamily;
+    if (!f) return;
+    if (f.done) {
+      if (f.imgs.every((d) => !d.active)) this.duckFamily = undefined;
+      return;
+    }
+    // they paddle forward at about half the pet's pace, so it slowly catches up
+    const dx = this.speed * dt * 0.5;
+    f.imgs.forEach((d, i) => {
+      d.x -= dx;
+      d.y = SURFACE_Y + 9 + Math.sin(this.time.now / 260 + i) * 1.5;
+    });
+    // a treat bobbing behind the last duckling now and then
+    f.dropMs -= dt * 1000;
+    const last = f.imgs[f.imgs.length - 1];
+    const wx = this.distancePx + last.x - 30;
+    const inWater = this.waters.some((w) => wx > w.from + SWIM.bankPx && wx < w.to - SWIM.bankPx);
+    if (f.dropMs <= 0 && inWater && last.x < GAME_WIDTH) {
+      f.dropMs = 320;
+      this.addTreat(last.x - 30, SURFACE_Y - 24);
+    }
+    // caught up: they flap off out of the way
+    if (f.imgs[0].x - this.pet.x < 150 || !inWater) {
+      f.done = true;
+      const caught = f.imgs[0].x - this.pet.x < 150;
+      f.imgs.forEach((d, i) => {
+        this.tweens.add({ targets: d, x: d.x + 160 + i * 30, y: d.y - 160 - i * 20, alpha: 0, angle: -20, duration: 900, delay: i * 80, ease: 'Quad.easeOut', onComplete: () => d.destroy() });
+      });
+      this.splash(6);
+      if (caught) {
+        this.bonus += 30;
+        sfx.ding();
+        this.toast('Quack! Thanks for following! +30', '#1f6f2a');
+        this.challengeEvent('ducks');
+      }
+    }
   }
 
   // ---------- Near things ----------

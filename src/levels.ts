@@ -127,7 +127,7 @@ export interface LevelDef {
    * after `firstM` meters; each is `lengthM` long, with `gapM` of dry trail
    * before the next.
    */
-  swim?: { firstM: number; lengthM: [number, number]; gapM: [number, number]; obstacles: SwimObstacle[] };
+  swim?: { firstM: number; lengthM: [number, number]; gapM: [number, number]; obstacles: SwimObstacle[]; extras?: SwimExtra[] };
   /**
    * Runs into the screen: the trail turns toward the horizon for `lengthM`
    * meters, with `gapM` of side-on trail between. Obstacles come in three
@@ -180,6 +180,13 @@ export interface LevelDef {
 /** See LevelDef.horizon.extras. */
 /** `ducks`: a mother duck and her ducklings waddle across the lanes from a pond beside the trail. */
 export type HorizonExtra = 'arch' | 'roll' | 'weave' | 'ducks';
+
+/**
+ * More in the water (1 December): `chain`, a row of big lily pads to hop
+ * along, pad to pad, faster than swimming; `ducks`, a duck family paddling
+ * ahead and leaving a trail of treats to follow, until the pet catches up.
+ */
+export type SwimExtra = 'chain' | 'ducks';
 
 /** What floats in the water or hangs over it: hop over logs, crates and lily pads, dive under the footbridge. */
 export type SwimObstacle = 'float-log' | 'float-crate' | 'lily' | 'footbridge';
@@ -529,7 +536,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'monkey',
     catChaser: 'parrot',
     gawk: ['parrot', 'den'],
-    swim: { firstM: 220, lengthM: [70, 100], gapM: [240, 320], obstacles: ['float-log', 'lily', 'footbridge'] },
+    swim: { firstM: 220, lengthM: [70, 100], gapM: [240, 320], obstacles: ['float-log', 'lily', 'footbridge'], extras: ['chain'] },
     theme: {
       skyTop: 0x5fb8d8,
       skyBottom: 0xdaf2e0,
@@ -658,7 +665,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'frog',
     catChaser: 'frog',
     gawk: ['duck', 'butterfly'],
-    swim: { firstM: 50, lengthM: [170, 230], gapM: [40, 70], obstacles: ['float-log', 'float-crate', 'lily', 'footbridge'] },
+    swim: { firstM: 50, lengthM: [170, 230], gapM: [40, 70], obstacles: ['float-log', 'float-crate', 'lily', 'footbridge'], extras: ['chain', 'ducks'] },
     theme: {
       skyTop: 0x8fc8f0,
       skyBottom: 0xfbe6d8,
@@ -687,7 +694,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'mouse',
     gawk: ['duck', 'den'],
-    swim: { firstM: 110, lengthM: [55, 90], gapM: [110, 170], obstacles: ['float-log', 'float-crate', 'footbridge'] },
+    swim: { firstM: 110, lengthM: [55, 90], gapM: [110, 170], obstacles: ['float-log', 'float-crate', 'footbridge'], extras: ['ducks'] },
     theme: {
       skyTop: 0x4a5462,
       skyBottom: 0x8d97a3,

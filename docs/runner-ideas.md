@@ -124,6 +124,19 @@ and trees, jumping trash cans, fire hydrants, traffic cones and mailboxes. "Jump
 went from 6 to 5, since some of the level is now this run. Look `street` in horizon3d.ts
 (`streetGround`, `streetRoad`, `paintStreetArt`), scenery in `addStreetScenery` (horizon.ts).
 
+## Swimming: lily pad chains and duck families
+
+- **Lily pad chain (Lake Crossing, Jungle Falls):** four big lily pads in a row, one hop apart.
+  Hop up onto the first (it's bigger) and along them pad to pad; on a pad the pet runs at full
+  speed instead of swimming, and treats hang over each hop. All four is "Hop chain! +50".
+- **Duck family (Lake Crossing, Thunderstorm Trail):** a mother duck and three ducklings paddle
+  ahead, about half the pet's pace, leaving a trail of treats. Catch up and they flap off:
+  "Quack! Thanks for following! +30".
+
+`swim.extras` on the level (`chain`, `ducks`). Code: `spawnLilyChain`, `updateChain`,
+`spawnDuckFamily`, `updateDuckFamily` in GameScene. The pads are the painted `lily`, bigger;
+the ducks are `hz-duck` and `hz-duckling`. Events `chain` and `ducks` can be used for challenges.
+
 ## Painting list
 
 | Key | Size | What |
