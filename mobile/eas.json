@@ -23,6 +23,12 @@
         "EXPO_PUBLIC_REAL_ADS": "1"
       }
     },
+    "playtest": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_REAL_ADS": "0"
+      }
+    },
     "testflight": {
       "extends": "production",
       "env": {
