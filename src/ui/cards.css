@@ -566,14 +566,29 @@
 #ui .level .stars { font-style: normal; font-size: 0.95em; letter-spacing: 0.05em; }
 #ui .goals { display: flex; align-items: center; gap: 0.8em; margin-top: 0.4em; }
 #ui .bigstars { font-size: clamp(22px, 6vh, 38px); white-space: nowrap; letter-spacing: 0.04em; }
-#ui .bigstars .star.on { animation: starpop 0.4s ease-out backwards; }
-#ui .bigstars .star.on:nth-child(2) { animation-delay: 0.15s; }
-#ui .bigstars .star.on:nth-child(3) { animation-delay: 0.3s; }
+/* the stars slam in one by one (1 December: a bigger win moment) */
+#ui .bigstars .star { display: inline-block; }
+#ui .bigstars .star.on { animation: starslam 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; animation-delay: 0.25s; }
+#ui .bigstars .star.on:nth-child(2) { animation-delay: 0.6s; }
+#ui .bigstars .star.on:nth-child(3) { animation-delay: 0.95s; }
+@keyframes starslam {
+  from { transform: scale(3) rotate(-30deg); opacity: 0; filter: drop-shadow(0 0 0 #ffd23a); }
+  60% { transform: scale(0.85) rotate(4deg); opacity: 1; filter: drop-shadow(0 0 10px #ffd23a); }
+  to { transform: scale(1) rotate(0); filter: drop-shadow(0 0 0 #ffd23a); }
+}
 @keyframes starpop { from { transform: scale(0.2); opacity: 0; } 70% { transform: scale(1.3); } to { transform: scale(1); } }
 #ui .goals ul { margin: 0; padding: 0; list-style: none; font-size: 0.85em; color: var(--slate); }
 #ui .goals li::before { content: '○ '; }
 #ui .goals li.ok { color: var(--green); font-weight: bold; }
 #ui .goals li.ok::before { content: '✓ '; }
+#ui .chal { margin-top: 0.3em; font-size: 0.85em; color: var(--slate); }
+#ui .chal b { font-size: 0.9em; }
+#ui .chal ul { margin: 0.1em 0 0; padding: 0; list-style: none; }
+#ui .chal li::before { content: '🎯 '; }
+#ui .chal li.ok { color: var(--green); font-weight: bold; }
+#ui .chal li.ok::before { content: '✓ '; }
+#ui .chal li span { opacity: 0.75; }
+#ui .chal li em { color: #b8860b; font-style: normal; }
 
 /* Very small phones (iPhone SE sideways): the level map needs the room */
 @media (max-height: 340px) {
@@ -872,3 +887,77 @@
 @media (prefers-reduced-motion: reduce) {
   #ui .petpic.home, #ui .homescr .play { animation: none; }
 }
+
+/* Boss stops on the trail map (bosses.ts) and the boss end card */
+#ui .bstop.boss {
+  width: clamp(24px, 6vh, 36px);
+  border: 3px solid #b8432f;
+  background: #fff1e6;
+  font-size: clamp(13px, 3.3vh, 21px);
+  z-index: 3;
+}
+#ui .bstop.boss.on { box-shadow: 0 0 0 4px rgba(184, 67, 47, 0.4), 0 2px 0 rgba(0, 0, 0, 0.2); }
+#ui .bstop.boss.beaten { border-color: #3f7d3a; }
+#ui .bstop.boss em {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  font-style: normal;
+  font-size: 0.6em;
+  color: #fff;
+  background: #3f7d3a;
+  border-radius: 50%;
+  width: 1.4em;
+  line-height: 1.4em;
+}
+#ui .bosshead { display: flex; align-items: center; gap: 12px; }
+#ui .bosshead img { width: clamp(56px, 14vh, 96px); height: auto; flex: none; }
+#ui .bosshead h1 { margin-bottom: 0.1em; }
+
+/* Daily Trail button under Play on the home screen (daily.ts) */
+#ui .dailybtn {
+  font: bold calc(3.2 * var(--u)) inherit; color: #16202a; cursor: pointer;
+  background: #fbf6ea; border: 2px solid var(--gold); border-radius: 999px; padding: 0.35em 1.2em;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+#ui .dailybtn.done { background: #e7f1e2; border-color: #3f7d3a; }
+#ui .dailybtn.locked { opacity: 0.6; cursor: default; }
+
+/* Save me (1 December) */
+#ui .card.saveme { width: min(460px, calc(94vw - 2 * var(--fd-safe-x, 0px))); text-align: center; }
+#ui .card.saveme h1 { font-size: 2em; margin: 0.1em 0 0.2em; }
+#ui .card.saveme .actions { justify-content: center; }
+#ui .card.saveme .timer { height: 8px; margin: 1em 0 0.4em; border-radius: 4px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
+#ui .card.saveme .timer i { display: block; height: 100%; width: 100%; background: var(--green); transition-property: width; transition-timing-function: linear; }
+#ui .card.saveme small { color: var(--slate); }
+/* Awards (achievements and leaderboards, awards.ts) */
+#ui .homecard.awards .scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45em; }
+#ui .homecard.awards .scores div { background: #fff; border: 2px solid var(--aged); border-radius: 12px; padding: 0.4em 0.5em; text-align: center; color: var(--navy); }
+#ui .homecard.awards .scores b { display: block; font-size: 1.25em; font-variant-numeric: tabular-nums; }
+#ui .homecard.awards .scores small { color: var(--slate); }
+#ui .homecard.awards .gamesrow .actions { display: flex; gap: 0.4em; flex-wrap: wrap; justify-content: flex-end; }
+#ui .awardlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45em; }
+#ui .awardlist .award { display: flex; align-items: center; gap: 0.6em; background: #fff; border: 2px solid var(--aged); border-radius: 12px; padding: 0.45em 0.6em; color: var(--navy); }
+#ui .awardlist .award i { flex: none; width: 2.1em; height: 2.1em; display: grid; place-items: center; font-style: normal; font-size: 1.15em; border-radius: 50%; background: #efe6cf; filter: grayscale(1); opacity: 0.6; }
+#ui .awardlist .award.done { background: var(--cream); border-color: var(--gold); }
+#ui .awardlist .award.done i { filter: none; opacity: 1; background: radial-gradient(circle at 40% 35%, #fffdf6, #f3d98a); box-shadow: 0 0 0 2px var(--gold); }
+#ui .awardlist .award b { display: block; line-height: 1.2; }
+#ui .awardlist .award small { display: block; color: var(--slate); line-height: 1.25; font-size: 0.82em; }
+#ui .awardlist .award .bar { margin: 0.3em 0 0.1em; }
+#ui .awardlist .award .tick { font-style: normal; font-weight: bold; color: var(--green); font-size: 1.2em; }
+@media (max-width: 640px) {
+  #ui .awardlist { grid-template-columns: minmax(0, 1fr); }
+  #ui .homecard.awards .scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The note when an achievement is earned (outside #ui, so it shows over a run too) */
+.awardnote {
+  position: fixed; left: 50%; top: 12px; z-index: 50; transform: translate(-50%, -140%); transition: transform 0.35s ease-out;
+  display: flex; align-items: center; gap: 0.6em; padding: 0.45em 1.1em 0.45em 0.5em; pointer-events: none;
+  background: #16202a; color: #fbf6ea; border: 2px solid #c79a3e; border-radius: 999px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  font: 15px/1.2 Arial, sans-serif;
+}
+.awardnote.in { transform: translate(-50%, 0); }
+.awardnote i { font-style: normal; font-size: 1.5em; width: 1.6em; height: 1.6em; display: grid; place-items: center; background: #fbf6ea; border-radius: 50%; }
+.awardnote small { display: block; color: #c79a3e; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.08em; }
+.awardnote b { display: block; }

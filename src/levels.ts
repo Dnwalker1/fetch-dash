@@ -1,5 +1,8 @@
 import { EASY_START, GROUND_Y } from './config';
 import type { LedgeStyle } from './art/ledges';
+import { BOSSES } from './bosses';
+import type { RideKind } from './rides';
+import type { HorizonZone } from './art/horizon3d';
 
 /**
  * The levels. Each one is a trail with its own look, obstacles and critters,
@@ -18,8 +21,9 @@ export type ObstacleKind =
   | 'fence' | 'fence-rail' | 'puddle' | 'branch' | 'log' | 'rock' | 'sandcastle' | 'driftwood' | 'umbrella'
   | 'trashcan' | 'hydrant' | 'sign' | 'awning' | 'stump' | 'creek' | 'snowman' | 'sled' | 'snowbranch'
   | 'haybale' | 'pumpkin' | 'autumnbranch' | 'cactus' | 'tumbleweed' | 'arch' | 'trough' | 'clothesline'
-  | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner'
-  | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch';
+  | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner' | 'cone' | 'mailbox'
+  | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch'
+  | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater';
 
 export type ChaserKind =
   | 'squirrel' | 'rabbit' | 'crab' | 'bird' | 'cat' | 'dog' | 'frog' | 'fox' | 'cardinal'
@@ -82,7 +86,7 @@ export interface Theme {
 }
 
 /** The ways a level can play, shown on the trail map. */
-export type PlayStyle = 'run' | 'climb' | 'dig' | 'swim' | 'horizon' | 'dark' | 'space';
+export type PlayStyle = 'run' | 'climb' | 'dig' | 'swim' | 'horizon' | 'dark' | 'space' | 'rocket';
 
 export interface LevelDef {
   /** Its place on the trail map (1 = first). Worked out from ORDER. */
@@ -123,7 +127,7 @@ export interface LevelDef {
    * after `firstM` meters; each is `lengthM` long, with `gapM` of dry trail
    * before the next.
    */
-  swim?: { firstM: number; lengthM: [number, number]; gapM: [number, number]; obstacles: SwimObstacle[] };
+  swim?: { firstM: number; lengthM: [number, number]; gapM: [number, number]; obstacles: SwimObstacle[]; extras?: SwimExtra[] };
   /**
    * Runs into the screen: the trail turns toward the horizon for `lengthM`
    * meters, with `gapM` of side-on trail between. Obstacles come in three
@@ -134,13 +138,21 @@ export interface LevelDef {
     lengthM: number;
     gapM: [number, number];
     obstacles: ObstacleKind[];
-    scenery: 'meadow' | 'sunflowers' | 'canyon';
+    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow';
+    /** In the dark (Night Woods, Burrow Run): only the pet's cone of light shows the trail ahead. */
+    dark?: boolean;
     /**
      * More to do on a long run into the screen (Canyon Highway): rock arches to
      * duck under (swipe down), tumbleweeds rolling across the lanes, and treats
      * that step from lane to lane. It also gets busier the farther you go.
      */
     extras?: HorizonExtra[];
+    /**
+     * Stretches with their own look (1 December), from and to a share of the
+     * run (0 to 1): into the woods, or up onto a raised boardwalk over a marsh
+     * with gaps in it to jump.
+     */
+    zones?: { from: number; to?: number; kind: HorizonZone }[];
   };
   /** A dark level: the pet carries a little light, and the trail ahead is lit by it. */
   dark?: boolean;
@@ -148,11 +160,35 @@ export interface LevelDef {
   gravity?: number;
   /** What the thrown ball is here (a moon-cheese ball on the Moon). */
   ball?: string;
+  /** Said as the run starts on a low-gravity level (the Moon's line if not given). */
+  arrive?: string;
+  /**
+   * Rocket pack stretches (Mars Dash, Ring Planet): a rocket pack waits on the
+   * trail after `firstM` meters; run into it and hold to fly up, let go to come
+   * down, for `lengthM` meters, past floating `rock`s and treat trails. The next
+   * pack comes `everyM` after landing.
+   */
+  rocket?: { firstM: number; everyM: [number, number]; lengthM: number; rock: ObstacleKind };
+  /**
+   * Springboards and speed strips on the side-on trail (see BOOST in config.ts):
+   * which ones this level has, and one every `everyM` meters.
+   */
+  boost?: { springs?: boolean; strips?: boolean; everyM: [number, number] };
+  /** A ride (see src/rides.ts): which one, and one every `everyM` meters after the first. */
+  ride?: { kind: RideKind; everyM: [number, number] };
   theme: Theme;
 }
 
 /** See LevelDef.horizon.extras. */
-export type HorizonExtra = 'arch' | 'roll' | 'weave';
+/** `ducks`: a mother duck and her ducklings waddle across the lanes from a pond beside the trail. */
+export type HorizonExtra = 'arch' | 'roll' | 'weave' | 'ducks';
+
+/**
+ * More in the water (1 December): `chain`, a row of big lily pads to hop
+ * along, pad to pad, faster than swimming; `ducks`, a duck family paddling
+ * ahead and leaving a trail of treats to follow, until the pet catches up.
+ */
+export type SwimExtra = 'chain' | 'ducks';
 
 /** What floats in the water or hangs over it: hop over logs, crates and lily pads, dive under the footbridge. */
 export type SwimObstacle = 'float-log' | 'float-crate' | 'lily' | 'footbridge';
@@ -234,6 +270,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'crab',
     catChaser: 'crab',
     gawk: ['gull', 'butterfly'],
+    boost: { springs: true, everyM: [150, 210] },
     theme: {
       skyTop: 0x5a4a9c,
       skyBottom: 0xffb36b,
@@ -267,6 +304,9 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'cat',
     catChaser: 'dog',
     gawk: ['pigeon', 'person'],
+    boost: { strips: true, everyM: [150, 210] },
+    ride: { kind: 'bus', everyM: [230, 300] },
+    horizon: { firstM: 150, lengthM: 150, gapM: [160, 210], obstacles: ['trashcan', 'hydrant', 'cone', 'mailbox'], scenery: 'street' },
     theme: {
       skyTop: 0x3d3f7a,
       skyBottom: 0xf2a07a,
@@ -333,6 +373,8 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'fox',
     catChaser: 'cardinal',
     gawk: ['owl', 'den'],
+    boost: { springs: true, everyM: [160, 220] },
+    ride: { kind: 'sled', everyM: [230, 300] },
     theme: {
       skyTop: 0x0f1a3a,
       skyBottom: 0x34477a,
@@ -368,6 +410,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'chipmunk',
     catChaser: 'mouse',
     gawk: ['crow', 'den'],
+    boost: { springs: true, strips: true, everyM: [130, 180] },
     theme: {
       skyTop: 0x7fb6e0,
       skyBottom: 0xffe2b0,
@@ -400,6 +443,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'lizard',
     gawk: ['hawk', 'den'],
     climb: { style: 'sandstone', firstM: 180, everyM: [280, 360] },
+    boost: { strips: true, everyM: [170, 230] },
     theme: {
       skyTop: 0x4f9ee8,
       skyBottom: 0xffd9a0,
@@ -430,6 +474,8 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['bird', 'person', 'butterfly'],
     dig: { firstM: 200, everyM: [420, 520] },
+    boost: { springs: true, everyM: [150, 210] },
+    ride: { kind: 'wagon', everyM: [230, 300] },
     theme: {
       skyTop: 0x6ec4ff,
       skyBottom: 0xe8f6ff,
@@ -459,6 +505,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'den', 'bird'],
+    boost: { springs: true, strips: true, everyM: [130, 180] },
     theme: {
       skyTop: 0x9fd0f5,
       skyBottom: 0xffe6ef,
@@ -491,7 +538,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'monkey',
     catChaser: 'parrot',
     gawk: ['parrot', 'den'],
-    swim: { firstM: 220, lengthM: [70, 100], gapM: [240, 320], obstacles: ['float-log', 'lily', 'footbridge'] },
+    swim: { firstM: 220, lengthM: [70, 100], gapM: [240, 320], obstacles: ['float-log', 'lily', 'footbridge'], extras: ['chain'] },
     theme: {
       skyTop: 0x5fb8d8,
       skyBottom: 0xdaf2e0,
@@ -521,6 +568,8 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'seagull',
     catChaser: 'seagull',
     gawk: ['balloon', 'person'],
+    boost: { strips: true, everyM: [140, 200] },
+    ride: { kind: 'boat', everyM: [230, 300] },
     theme: {
       skyTop: 0x0d1436,
       skyBottom: 0x3a2d6b,
@@ -556,7 +605,8 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'bird', 'den'],
-    horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow' },
+    horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow', extras: ['ducks'], zones: [{ from: 0.5, kind: 'forest' }] },
+    boost: { springs: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x8fd3ff,
       skyBottom: 0xe8f6ff,
@@ -586,7 +636,8 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'chicken',
     catChaser: 'mouse',
     gawk: ['crow', 'bird', 'den'],
-    horizon: { firstM: 60, lengthM: 220, gapM: [70, 110], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers' },
+    horizon: { firstM: 60, lengthM: 220, gapM: [70, 110], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers', zones: [{ from: 0.35, to: 0.7, kind: 'boardwalk' }] },
+    boost: { strips: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x7fb6e0,
       skyBottom: 0xffe8b8,
@@ -616,7 +667,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'frog',
     catChaser: 'frog',
     gawk: ['duck', 'butterfly'],
-    swim: { firstM: 50, lengthM: [170, 230], gapM: [40, 70], obstacles: ['float-log', 'float-crate', 'lily', 'footbridge'] },
+    swim: { firstM: 50, lengthM: [170, 230], gapM: [40, 70], obstacles: ['float-log', 'float-crate', 'lily', 'footbridge'], extras: ['chain', 'ducks'] },
     theme: {
       skyTop: 0x8fc8f0,
       skyBottom: 0xfbe6d8,
@@ -645,7 +696,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'mouse',
     gawk: ['duck', 'den'],
-    swim: { firstM: 110, lengthM: [55, 90], gapM: [110, 170], obstacles: ['float-log', 'float-crate', 'footbridge'] },
+    swim: { firstM: 110, lengthM: [55, 90], gapM: [110, 170], obstacles: ['float-log', 'float-crate', 'footbridge'], extras: ['ducks'] },
     theme: {
       skyTop: 0x4a5462,
       skyBottom: 0x8d97a3,
@@ -707,6 +758,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['owl', 'den'],
     dark: true,
+    horizon: { firstM: 130, lengthM: 110, gapM: [220, 300], obstacles: ['log', 'rock', 'stump'], scenery: 'woods', dark: true },
     theme: {
       skyTop: 0x0c1430,
       skyBottom: 0x26335e,
@@ -741,6 +793,7 @@ const SPECS: LevelSpec[] = [
     gawk: ['ufo'],
     gravity: 0.45,
     ball: 'moon-ball',
+    boost: { springs: true, everyM: [140, 190] },
     theme: {
       skyTop: 0x05060f,
       skyBottom: 0x141a33,
@@ -772,6 +825,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['den', 'bird'],
     dig: { firstM: 25, everyM: [35, 50], burrow: true },
+    horizon: { firstM: 170, lengthM: 100, gapM: [300, 380], obstacles: ['rock', 'log'], scenery: 'burrow', dark: true },
     theme: {
       // up top it's the hills (Hilltop's painted art), for the few steps before digging in
       skyTop: 0x6fb8f0,
@@ -829,13 +883,79 @@ const SPECS: LevelSpec[] = [
       tufts: 'sand',
     },
   },
+  {
+    art: 22,
+    name: 'Mars Dash',
+    tagline: 'Red dust, two moons and a rocket pack',
+    icon: '\u{1F534}',
+    obstacles: { 'mars-rock': 3, 'mars-crater': 3, 'moon-flag': 1, 'space-arch': 2 },
+    hills: { height: 30, length: 1600 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.6,
+    ball: 'moon-ball',
+    arrive: 'Welcome to Mars! Find the rocket pack',
+    rocket: { firstM: 110, everyM: [260, 340], lengthM: 150, rock: 'mars-rock' },
+    theme: {
+      skyTop: 0x5d3a62,
+      skyBottom: 0xe9a777,
+      // painted with OpenAI (30 November); the hills are the Moon's, recolored
+      skyImage: 'art/l22/sky.webp',
+      layers: [
+        { key: 'l22-far', src: 'art/l22/far.webp', scale: 0.8, factor: 0.12 },
+        { key: 'l22-mid', src: 'art/l22/mid.webp', scale: 0.6, factor: 0.4 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      grass: 0xc4744a,
+      grassDark: 0x94502e,
+      dirt: 0xb0613a,
+      dirtDark: 0x7e3d22,
+      haze: 0xe9a777,
+      tufts: 'moon',
+    },
+  },
+  {
+    art: 23,
+    name: 'Ring Planet',
+    tagline: 'Fly over an icy moon under the rings',
+    icon: '\u{1FA90}',
+    obstacles: { 'ice-rock': 3, 'ice-crater': 3, 'moon-flag': 1, 'space-arch': 2 },
+    hills: { height: 34, length: 1400 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.5,
+    ball: 'moon-ball',
+    arrive: 'Ring Planet! Jumps float, and rocket packs are about',
+    rocket: { firstM: 90, everyM: [220, 300], lengthM: 180, rock: 'ice-rock' },
+    theme: {
+      skyTop: 0x0b0d26,
+      skyBottom: 0x2a2552,
+      skyImage: 'art/l23/sky.webp',
+      layers: [
+        { key: 'l23-far', src: 'art/l23/far.webp', scale: 0.8, factor: 0.12 },
+        { key: 'l23-mid', src: 'art/l23/mid.webp', scale: 0.6, factor: 0.4 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      night: true,
+      grass: 0xa9b6e6,
+      grassDark: 0x7584c2,
+      dirt: 0x8e9bd6,
+      dirtDark: 0x5d6aa8,
+      haze: 0x2a2552,
+      tufts: 'moon',
+    },
+  },
 ];
 
 /**
  * The play order, by art number: the same way of playing never comes twice
  * in a row (run, climb, dig, swim, horizon, dark, space).
  */
-const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21];
+const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21, 22, 23];
 
 /** How long a level is, and how fast it runs, from its place (1 = first) in the order. */
 function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
@@ -858,6 +978,7 @@ export const LEVELS: LevelDef[] = ORDER.map((art, i) => {
 
 /** How a level plays, for the map's labels. */
 export function playStyle(l: LevelDef): PlayStyle {
+  if (l.rocket) return 'rocket';
   if (l.gravity) return 'space';
   if (l.horizon) return 'horizon';
   if (l.swim && !l.climb && !l.dig && l.art !== 11) return 'swim';
@@ -922,6 +1043,14 @@ export interface Progress {
   bonusTreats: number; // the treat jar: every treat caught, on the trail and in bonus rounds
   /** The F-E-T-C-H letters found on each level (they stay found between runs). */
   letters: Record<number, string>;
+  /** The bosses beaten (see bosses.ts) */
+  bosses: string[];
+  /** Bosses ready to chase: the level before was won since the last lost chase (see bossReady in bosses.ts) */
+  bossTry?: string[];
+  /** Daily Trail (daily.ts): the last day it was finished, the days in a row, and the longest run of days */
+  daily?: { last: string; streak: number; best: number };
+  /** Mini-challenges done on each level, a bit for each (see challenges.ts) */
+  challenges?: Record<number, number>;
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -944,7 +1073,7 @@ function moved(oldId: number): number {
 }
 
 export function loadProgress(): Progress {
-  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {} };
+  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {}, bosses: [] };
   try {
     const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null');
     if (raw && typeof raw.unlocked === 'number') {
@@ -957,6 +1086,10 @@ export function loadProgress(): Progress {
         stars: raw.stars ?? {},
         bonusTreats: Math.max(0, Math.floor(Number(raw.bonusTreats) || 0)),
         letters: raw.letters && typeof raw.letters === 'object' ? raw.letters : {},
+        bosses: Array.isArray(raw.bosses) ? raw.bosses.filter((b: unknown) => typeof b === 'string') : [],
+        bossTry: Array.isArray(raw.bossTry) ? raw.bossTry.filter((b: unknown) => typeof b === 'string') : undefined,
+        daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
+        challenges: raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : undefined,
       };
       if (raw.v !== PROGRESS_V) {
         // From the old order: move each level's results to its new place, and
@@ -968,6 +1101,8 @@ export function loadProgress(): Progress {
         p.current = moved(p.current);
         p.unlocked = Math.min(LEVELS.length, Math.max(p.unlocked, ...p.done.map((d) => d + 1), p.current));
       }
+      // From before a lost chase sent players back a level: every boss whose level is done is ready to chase
+      p.bossTry ??= BOSSES.filter((b) => p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
       return p;
     }
     // Carry over the best score from before there were levels

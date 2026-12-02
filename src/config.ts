@@ -266,7 +266,7 @@ export const HORIZON = {
   horizonY: 232, // where the land meets the sky
   // (on a screen wider than 960 the whole view moves right, to stay in the middle)
   vanishX: 560 + (GAME_WIDTH - DESIGN_WIDTH) / 2, // the vanishing point, a little right of center, so the side-view pet reads as running away
-  nearY: 500, // the pet's feet
+  nearY: 508, // the pet's feet
   laneGap: 170, // between lanes at the pet's distance
   petX: 430 + (GAME_WIDTH - DESIGN_WIDTH) / 2, // the middle lane at the pet's distance
   focal: 420, // bigger = flatter (things shrink more slowly with distance)
@@ -276,6 +276,79 @@ export const HORIZON = {
   jumpHeight: 150, // px at full size
   jumpMs: 620,
   treatHeight: 30,
+  // ---- depth (1 December): the trail bends and dips, the land is tiled in perspective, a haze hides the far end ----
+  bendPx: 230, // how far the far end of the trail swings left or right on a bend (px at the horizon)
+  bendEveryMs: [1800, 4200] as [number, number], // how often the trail picks a new bend
+  bendRate: 0.45, // how fast it eases into a bend (share of a full bend per second)
+  hillPx: 26, // how far the far end of the trail rises or dips over a gentle hill
+  bands: 100, // strips the land and the trail are drawn in (more = smoother, costs more)
+  fogZ: 1150, // the haze reaches this far toward the pet (trail px ahead)
+  fogAlpha: 0.6, // how thick the haze is at the horizon
+  nearScale: 1.5, // the pet (and everything at its distance) is drawn this much bigger than on the side-on trail
+  rampChance: 0.22, // a row now and then has a springboard in the open lane
+  bigJump: { height: 1.8, ms: 1.75 }, // a springboard's jump, as many times as high and as long as a tap jump
+  nearEvery: [900, 1700] as [number, number], // trail px between big things whipping past right beside the trail
+};
+
+/**
+ * Warning signs over hard obstacles (1 December). A sign pops up over a thing
+ * to slide (or dive) under, over a tall or rolling thing, and over the first
+ * of each kind in a run; on the first levels, over everything.
+ */
+export const WARN = {
+  allUntilLevel: 3, // levels up to this one warn about every obstacle
+  tall: 46, // things at least this tall (px) get a sign
+  wide: 110, // and things at least this wide (a creek, a pond)
+  goneAtPx: 150, // the sign fades away once the thing is this close to the pet
+  above: 14, // how far above the thing's top the sign floats
+  hzFrom: 1050, // into the screen: a sign over a thing in the pet's lane from this far away
+  hzGone: 160, // ... until this close
+};
+
+/** Mini-challenges: the counter at the top of the screen (see challenges.ts). */
+export const CHALLENGE_HUD = { y: 60, gap: 26, width: 250 };
+
+/**
+ * Treat streak: treats caught in a row (no bump, no treat let past) build a
+ * multiplier on the points each treat scores (the treat jar still gets one
+ * treat each). x2 from the first number, x3 from the second, x4 from the third.
+ */
+export const STREAK = { steps: [10, 25, 50] };
+
+/** Save me: keep going once a run after the last paw (treats from the jar, or a video in the app). */
+export const SAVE_ME = {
+  treats: 100, // what keeping going costs from the treat jar
+  seconds: 6, // the card closes by itself ("no thanks") after this long
+  safeMs: 2500, // then the pet blinks and can't be bumped for this long
+  clearPx: 520, // obstacles this close ahead are cleared away
+};
+
+/**
+ * Springboards and speed strips on side-on trails (1 December, from the runner
+ * ads). Run onto a springboard (don't jump) for a big, floaty jump with treats
+ * along its arc; run over a speed strip for a short burst of the Zoomies.
+ * Which levels have them: `boost` in levels.ts.
+ */
+/** Near things passing in front of the camera on side-on trails (see art/nearArt.ts). */
+export const NEAR = {
+  speed: 2.3, // how much faster than the trail they pass
+  everyS: [6, 11] as [number, number], // one every this many seconds
+  alpha: 0.94,
+};
+
+export const BOOST = {
+  firstM: 60, // the first one comes after this far
+  springHeight: 290, // how high a springboard throws the pet (px)
+  springAirS: 1.9, // and how long it floats (a usual jump is about 1.2 s)
+  springW: 76, // the board's width on the trail
+  // (Don, 2 Dec: jumping for the board sailed right over it, so the board now
+  // catches the pet in the air too: anywhere above it, up to this high, and a
+  // little past its far end)
+  springCatchH: 300, // how high above the board the pet can be and still bounce (px)
+  springCatchPast: 46, // how far past the board's far end still counts (px)
+  stripW: 150, // the strip's width
+  stripMs: 2600, // how long its Zoomies burst lasts
+  stripTreats: 10, // treats in a line after the strip
 };
 
 /**

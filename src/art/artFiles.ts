@@ -25,6 +25,8 @@ const PROPS = [
   // playtest fixes (Elon, 26 November): the lake's far side, the dock, floating things, splashes
   'water-far', 'water-far-cap', 'water-cap-blend', 'footbridge-post', 'footbridge-gap', 'post-ripple',
   'log-float', 'crate-float', 'ripple-ring', 'splash-burst', 'bubbles',
+  // round 3b (30 November): Mars and Ring Planet rocks (the Moon's, recolored) and the rocket pack (OpenAI)
+  'mars-rock', 'mars-crater', 'ice-rock', 'ice-crater', 'rocket-pack',
 ];
 /** Props painted as a strip of frames (2x frame size), loaded as spritesheets. */
 const STRIPS: Record<string, { frameWidth: number; frameHeight: number }> = {
@@ -48,10 +50,26 @@ const BONUS_ART = [
   'toss-sky', 'toss-lawn', 'toss-hedge', 'toss-ring',
   'toss-pile', 'toss-pile-cat', 'toss-yarn', 'toss-sprinkler', 'toss-drop', 'toss-shadow',
 ];
+/** Boss chases (bosses.ts), in public/art/boss/: painted with OpenAI, 29 November. */
+const BOSS_ART = [
+  'bandit-ride', 'bandit-throw', 'bandit-dizzy', 'bandit-run', 'boss-lid', 'boss-lid-fly', 'boss-peel',
+  'honk-ride', 'honk-throw', 'honk-dizzy', 'honk-run', 'boss-melon', 'boss-duckie', 'boss-bread',
+  'billy-ride', 'billy-throw', 'billy-dizzy', 'billy-run', 'boss-can', 'boss-hay', 'boss-boot',
+  'vroom-ride', 'vroom-throw', 'vroom-dizzy', 'vroom-run', 'boss-fluff', 'boss-sock', 'boss-slipper',
+];
+/**
+ * Runs into the screen with depth (src/art/horizon3d.ts), in public/art/horizon/:
+ * list a key here once its painted file is in that folder (see docs/horizon-3d.md).
+ * Until then each is painted in code. Possible keys: hz-ground-<look>,
+ * hz-road-<look>, hz-near-<look> (look = meadow, sunflowers, canyon), hz-ramp.
+ */
+const HORIZON_ART: string[] = [];
 const FILES = new Map<string, string>([
   ...PROPS.map((k): [string, string] => [k, 'props']),
+  ...HORIZON_ART.map((k): [string, string] => [k, 'horizon']),
   ...CRITTERS.map((k): [string, string] => [k, 'critters']),
   ...BONUS_ART.map((k): [string, string] => [k, 'bonus']),
+  ...BOSS_ART.map((k): [string, string] => [k, 'boss']),
 ]);
 
 /** Picture pixels per game pixel in a painted file. */

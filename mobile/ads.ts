@@ -16,6 +16,8 @@ import mobileAds, {
   AdsConsentPrivacyOptionsRequirementStatus,
   InterstitialAd,
   MaxAdContentRating,
+  RewardedAd,
+  RewardedAdEventType,
   TestIds,
 } from 'react-native-google-mobile-ads';
 import { PermissionStatus, getTrackingPermissionsAsync, requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
@@ -45,6 +47,21 @@ const BETWEEN_RUNS_UNIT = {
  */
 export const REAL_ADS = process.env.EXPO_PUBLIC_REAL_ADS === '1';
 
+/**
+ * The "watch a video" ad for Save me: Don's rewarded "Save me" unit from
+ * AdMob (2 December). Empty means store builds offer no video on that
+ * platform yet (test builds use Google's test video).
+ */
+const SAVE_ME_UNIT = {
+  android: 'ca-app-pub-3611997283952590/1491764695',
+  ios: '',
+};
+
+function rewardUnitId(): string | null {
+  if (!REAL_ADS) return TestIds.REWARDED;
+  return Platform.select({ android: SAVE_ME_UNIT.android, ios: SAVE_ME_UNIT.ios, default: '' }) || null;
+}
+
 function unitId(): string | null {
   if (!REAL_ADS) return TestIds.INTERSTITIAL;
   return Platform.select({ android: BETWEEN_RUNS_UNIT.android, ios: BETWEEN_RUNS_UNIT.ios, default: '' }) || null;
@@ -57,13 +74,16 @@ const isAgeBand = (v: unknown): v is AgeBand => v === 'under13' || v === '13-17'
 /** What the game is told, so it can show a "Privacy choices" button. */
 export interface AdStatus {
   privacy: boolean;
+  /** a video ad for Save me is loaded */
+  rewarded?: boolean;
 }
 
 /** Messages from the game (src/ads.ts). */
 type GameMessage =
   | { fd: 'ads'; type: 'hello'; age?: string }
   | { fd: 'ads'; type: 'break'; id: number; at?: number; age?: string }
-  | { fd: 'ads'; type: 'privacy' };
+  | { fd: 'ads'; type: 'privacy' }
+  | { fd: 'ads'; type: 'rewarded'; id: number; age?: string };
 
 /** Script lines sent back into the game. */
 export type Reply = (script: string) => void;
@@ -93,6 +113,14 @@ class Ads {
   private breaks = 0;
   private lastShown = 0;
 
+  /** Save me's video ad (see showReward) */
+  private reward: RewardedAd | undefined;
+  private rewardFor: string | undefined;
+  private rewardLoaded = false;
+  private rewardLoading = false;
+  private rewardShowing = false;
+  private rewardRetryMs = 30_000;
+
   /** Consent first, then the SDK, then the first ad loads. Called once, at launch. */
   start(): Promise<void> {
     if (!this.started) {
@@ -113,7 +141,7 @@ class Ads {
     try {
       const info = await AdsConsent.getConsentInfo();
       this.canRequest = info.canRequestAds;
-      this.setStatus({ privacy: info.privacyOptionsRequirementStatus === AdsConsentPrivacyOptionsRequirementStatus.REQUIRED });
+      this.setStatus({ ...this.status, privacy: info.privacyOptionsRequirementStatus === AdsConsentPrivacyOptionsRequirementStatus.REQUIRED });
     } catch {
       this.canRequest = false;
     }
@@ -122,6 +150,7 @@ class Ads {
       await this.configure();
       await mobileAds().initialize();
       this.load();
+      this.loadReward();
     } catch {
       this.canRequest = false;
     }
@@ -151,6 +180,9 @@ class Ads {
       void this.adBreak(msg.id, reply, msg.at);
     } else if (msg.type === 'privacy') {
       void this.privacyOptions();
+    } else if (msg.type === 'rewarded') {
+      this.setAge(msg.age);
+      void this.showReward(msg.id, reply);
     }
   }
 
@@ -211,6 +243,73 @@ class Ads {
         this.adFor = key;
         ad.load();
       });
+  }
+
+  /** Loads Save me's video ad, and tells the game when one is ready. */
+  private loadReward() {
+    const id = rewardUnitId();
+    if (!this.canRequest || !id || this.rewardLoading || this.rewardLoaded) return;
+    this.rewardLoading = true;
+    const key = this.ageKey();
+    const minor = this.age !== undefined && this.age !== '18+';
+    void this.configure()
+      .catch(() => undefined)
+      .then(() => {
+        const ad = RewardedAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: minor });
+        ad.addAdEventListener(RewardedAdEventType.LOADED, () => {
+          this.rewardLoading = false;
+          this.rewardLoaded = true;
+          this.rewardRetryMs = 30_000;
+          this.setStatus({ ...this.status, rewarded: true });
+        });
+        ad.addAdEventListener(AdEventType.ERROR, () => {
+          this.rewardLoading = false;
+          this.rewardLoaded = false;
+          if (this.rewardShowing) return;
+          setTimeout(() => this.loadReward(), this.rewardRetryMs);
+          this.rewardRetryMs = Math.min(this.rewardRetryMs * 2, 10 * 60_000);
+        });
+        this.reward = ad;
+        this.rewardFor = key;
+        ad.load();
+      });
+  }
+
+  /** Save me: the player asked to watch a video to keep going. Answers whether they watched it through. */
+  private async showReward(id: number, reply: Reply): Promise<void> {
+    const ad = this.reward;
+    const answer = (earned: boolean) => reply(call('rewardDone', id, earned));
+    if (!ad || !this.rewardLoaded || this.rewardShowing || this.rewardFor !== this.ageKey()) {
+      answer(false);
+      this.rewardLoaded = false;
+      this.setStatus({ ...this.status, rewarded: false });
+      this.loadReward();
+      return;
+    }
+    this.rewardShowing = true;
+    reply(call('showing', id));
+    let earned = false;
+    const finish = () => {
+      if (!this.rewardShowing) return;
+      this.rewardShowing = false;
+      this.rewardLoaded = false;
+      offEarned();
+      offClosed();
+      offError();
+      this.setStatus({ ...this.status, rewarded: false });
+      answer(earned);
+      this.loadReward();
+    };
+    const offEarned = ad.addAdEventListener(RewardedAdEventType.EARNED_REWARD, () => {
+      earned = true;
+    });
+    const offClosed = ad.addAdEventListener(AdEventType.CLOSED, finish);
+    const offError = ad.addAdEventListener(AdEventType.ERROR, finish);
+    try {
+      await ad.show();
+    } catch {
+      finish();
+    }
   }
 
   /** The player is between runs. Shows an ad if one is ready and the rules allow it. */
