@@ -7,6 +7,7 @@ import { petFrameUrls, petLookFor, queuePetArt, type PetLook } from '../art/petL
 import { SIZE_SCALE, loadPet, savePet, type PetChoice } from '../art/pets';
 import { paintTreats } from '../art/props';
 import * as sfx from '../audio/sfx';
+import * as music from '../audio/music';
 import { BONUS, DESIGN_WIDTH, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_X } from '../config';
 import { cap, displayName, loadHero } from '../hero/store';
 import { bossById } from '../bosses';
@@ -518,7 +519,10 @@ export class BonusScene extends Phaser.Scene {
     this.makeHud();
     this.setupInput();
     this.toReady();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => closeCards());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      closeCards();
+      music.stopMusic(0.2);
+    });
   }
 
   // ---------- Cards ----------
@@ -812,6 +816,8 @@ export class BonusScene extends Phaser.Scene {
     this.autoBall = tees[spread.findIndex(([, f]) => f === 1)] ?? tees[0];
     this.autoUntil = this.clock + BONUS.autoChaseMs;
     this.phase = 'fetch';
+    // the clock and the music start with the first throw
+    if (!this.started) music.playBonus();
     this.started = true;
     this.keyAim = false;
     this.aimG.clear();
@@ -1281,6 +1287,7 @@ export class BonusScene extends Phaser.Scene {
   private pause(): void {
     if (this.paused || this.phase === 'over' || cardsOpen()) return;
     this.paused = true;
+    music.pauseMusic();
     this.drag = undefined;
     this.steer = undefined;
     this.stick = undefined;
@@ -1296,6 +1303,7 @@ export class BonusScene extends Phaser.Scene {
   private resume(): void {
     if (!this.paused) return;
     this.paused = false;
+    music.resumeMusic();
     this.tweens.resumeAll();
     this.spray.resume();
     this.petSprite.anims.resume();
@@ -1345,9 +1353,10 @@ export class BonusScene extends Phaser.Scene {
       return b;
     };
     button(VIEW_L + SAFE_X + 30, '⏸️', () => this.togglePause());
-    button(VIEW_R - SAFE_X - 30, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', (b) => {
-      sfx.setMuted(!sfx.isMuted());
-      b.setText(sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}');
+    button(VIEW_R - SAFE_X - 30, music.soundIcon(), (b) => {
+      const mode = music.nextSoundMode();
+      b.setText(mode.icon);
+      this.toast(mode.say, '#fff8e8');
     });
     this.updateHud();
   }
@@ -1451,6 +1460,7 @@ export class BonusScene extends Phaser.Scene {
   private endRound(): void {
     if (this.phase === 'over') return;
     this.phase = 'over';
+    music.stopMusic(0.5);
     this.drag = undefined;
     this.steer = undefined;
     this.stick = undefined;

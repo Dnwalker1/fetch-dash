@@ -16,6 +16,7 @@ import { WATER_CAP_W, WATER_SURFACE, paintHorizonArt, paintMoonArt, paintNightLi
 import { HorizonRun, type HorizonBossHost } from './horizon';
 import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/powers';
 import * as sfx from '../audio/sfx';
+import * as music from '../audio/music';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
@@ -919,6 +920,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePetSprite();
     this.setupExtras();
     this.addMuteButton();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => music.stopMusic(0.2));
     this.addPauseAndPaws();
     this.addLetterHud();
     this.streakText = this.add
@@ -1404,6 +1406,9 @@ export class GameScene extends Phaser.Scene {
     }
     this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
     this.chalHud.forEach((h) => h.setVisible(!this.tut));
+    // each level has its own tune; a boss chase has its boss's take on the chase tune
+    if (this.boss) music.playBoss(this.boss.def.id);
+    else music.playLevel(this.level.art);
   }
 
   private endRun(reason: string, won = false): void {
@@ -1412,6 +1417,7 @@ export class GameScene extends Phaser.Scene {
     // caught the ball and already trotted to a stop (the cheer was at the catch)
     const finished = this.state === 'finish';
     this.state = 'over';
+    music.stopMusic(won ? 0.3 : 0.15);
     this.braking = false;
     // (Don, 2 Dec: a bubble still on at the finish stayed on the home screen)
     this.clearBonuses();
@@ -1551,6 +1557,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private cheer(): void {
+    music.stopMusic(0.3);
     sfx.cheer();
     this.petSound(3);
     this.confetti();
@@ -5081,6 +5088,7 @@ export class GameScene extends Phaser.Scene {
   private pause(auto = false): void {
     if (this.state !== 'playing' || this.paused || this.tut?.want) return;
     this.paused = true;
+    music.pauseMusic();
     this.physics.pause();
     this.tweens.pauseAll();
     this.time.paused = true;
@@ -5119,6 +5127,7 @@ export class GameScene extends Phaser.Scene {
   private resume(): void {
     if (!this.paused) return;
     this.paused = false;
+    music.resumeMusic();
     this.physics.resume();
     this.tweens.resumeAll();
     this.time.paused = false;
@@ -5137,18 +5146,19 @@ export class GameScene extends Phaser.Scene {
     this.startedAt = this.time.now;
   }
 
-  /** Small speaker button in the top-left corner, under the score. */
+  /** Small speaker button in the top-left corner, under the score: sound and music, sound only, or silent. */
   private addMuteButton(): void {
     const btn = this.add
-      .text(SAFE_X + 36, 70, sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}', { fontSize: '26px', resolution: RENDER_SCALE })
+      .text(SAFE_X + 36, 70, music.soundIcon(), { fontSize: '26px', resolution: RENDER_SCALE })
       .setOrigin(0.5)
       .setDepth(20);
     bigTapArea(btn);
     btn.on('pointerdown', () => {
       this.uiTap = true;
       sfx.unlock();
-      sfx.setMuted(!sfx.isMuted());
-      btn.setText(sfx.isMuted() ? '\u{1F507}' : '\u{1F50A}');
+      const mode = music.nextSoundMode();
+      btn.setText(mode.icon);
+      this.toast(mode.say, this.darkSky ? '#fff8e8' : '#1d2b1f');
     });
   }
 
