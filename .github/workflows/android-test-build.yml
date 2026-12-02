@@ -12,9 +12,12 @@
 # APK that's already built, give its link as "apk_url": the build is skipped.
 #
 # For Google Play, tick "play_build": the same job builds a signed Android App
-# Bundle (.aab) with the "production" profile instead (real ads, the Expo
-# "production" environment variables, version code raised by one on EAS).
-# Upload that .aab to the closed testing track in Play Console. The emulator
+# Bundle (.aab) instead, with the "playtest" profile: the store build with
+# Google's test ads, the Expo "production" environment variables, and the
+# version code raised by one on EAS. Upload that .aab to the closed testing
+# track in Play Console. Tick "real_ads" too only for the public release (the
+# "production" profile): testers tapping real ads can get AdMob to flag the
+# account. The emulator
 # check is skipped for it, because an .aab can't be installed directly.
 name: Android test build
 
@@ -34,7 +37,11 @@ on:
         type: string
         default: ''
       play_build:
-        description: Build the Google Play bundle (.aab, production profile, real ads) instead of a test APK
+        description: Build the Google Play bundle (.aab) instead of a test APK. Google's test ads unless real_ads is ticked.
+        type: boolean
+        default: false
+      real_ads:
+        description: With play_build, show real ads (production profile). Only for the public release, never for closed testing.
         type: boolean
         default: false
 
@@ -109,7 +116,7 @@ jobs:
         id: eas
         env:
           WAIT: ${{ inputs.wait }}
-          PROFILE: ${{ inputs.play_build && 'production' || 'preview' }}
+          PROFILE: ${{ inputs.play_build && (inputs.real_ads && 'production' || 'playtest') || 'preview' }}
         run: |
           if [ "$WAIT" = "true" ]; then wait_flag=--wait; else wait_flag=--no-wait; fi
           eas build --profile "$PROFILE" --platform android --non-interactive --json $wait_flag > build.json
@@ -118,9 +125,9 @@ jobs:
           file=$(jq -r '.[0].artifacts.buildUrl // empty' build.json)
           code=$(jq -r '.[0].appBuildVersion // empty' build.json)
           page="https://expo.dev/accounts/goodwookies-team/projects/fetch-dash/builds/$id"
-          if [ "$PROFILE" = "production" ]; then kind="AAB for Google Play"; else kind="APK"; fi
+          if [ "$PROFILE" != "preview" ]; then kind="AAB for Google Play"; else kind="APK"; fi
           {
-            if [ "$PROFILE" = "production" ]; then echo "## Google Play build (.aab)"; else echo "## Android test build"; fi
+            if [ "$PROFILE" != "preview" ]; then echo "## Google Play build (.aab)"; else echo "## Android test build"; fi
             echo ""
             echo "- Branch: \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA::7}\`"
             echo "- EAS build: [$id]($page) ($status, profile $PROFILE)"
