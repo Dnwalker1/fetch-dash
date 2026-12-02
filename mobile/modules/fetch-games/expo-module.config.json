@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["FetchGamesModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.fetchgames.FetchGamesModule"]
+  }
+}

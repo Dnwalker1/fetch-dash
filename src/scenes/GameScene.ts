@@ -35,6 +35,7 @@ import { paintNearArt } from '../art/nearArt';
 import { paintZoneArt } from '../art/horizon3d';
 import { RIDE, RIDES, type RideDef } from '../rides';
 import { rewardedReady, showRewarded } from '../ads';
+import { recordRun } from '../awards';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
@@ -540,6 +541,9 @@ export class GameScene extends Phaser.Scene {
   private zoomTrail = 0;
   /** treats counted a second time by Double Treats (in the score and the jar, not the treat star) */
   private extraTreats = 0;
+  /** For the achievements (awards.ts): call-backs and bonuses on this run */
+  private runCalls = 0;
+  private runPowers = 0;
   /** a bonus picked on the "Tap to run" screen, paid for from the treat jar */
   private boost?: PowerKind;
   private boostUi?: Phaser.GameObjects.Container;
@@ -1365,6 +1369,8 @@ export class GameScene extends Phaser.Scene {
   private startRun(): void {
     if (cardsOpen()) return;
     this.state = 'playing';
+    this.runCalls = 0;
+    this.runPowers = 0;
     this.startedAt = this.time.now;
     savePet(this.choice);
     saveProgress(this.progress);
@@ -1451,6 +1457,23 @@ export class GameScene extends Phaser.Scene {
       sfx.bonk();
       this.shake(250, 8);
     }
+
+    // The achievements and leaderboards (awards.ts) count the run once the
+    // code below has saved its results (boss beaten, Daily streak, stars).
+    const run = {
+      mode: this.boss ? 'boss' : this.daily ? 'daily' : 'level',
+      level: this.level.id,
+      boss: this.boss?.def.id,
+      won,
+      clean: this.paws === PAWS,
+      ranOff: reason.startsWith('Ran off'),
+      meters: this.meters(),
+      treats: this.treatCount + this.extraTreats,
+      score: this.score(),
+      calls: this.runCalls,
+      powers: this.runPowers,
+    } as const;
+    queueMicrotask(() => recordRun(this.progress, run));
 
     if (this.boss) {
       this.endBoss(reason, won, finished);
@@ -3488,6 +3511,7 @@ export class GameScene extends Phaser.Scene {
 
   private callBack(): void {
     sfx.whistle();
+    this.runCalls++;
     const quick = this.distraction && !this.distraction.active;
     this.clearDistraction();
     this.doPendingMove();
@@ -3613,6 +3637,7 @@ export class GameScene extends Phaser.Scene {
   /** `ms` and `tip`: a shorter burst with its own line (a speed strip's Zoomies). */
   private startPower(kind: PowerKind, ms?: number, tip?: string): void {
     if (this.state !== 'playing') return;
+    this.runPowers++;
     const def = POWERS[kind];
     sfx.ding();
     this.petSound(1);

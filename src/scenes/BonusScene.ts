@@ -13,6 +13,7 @@ import { cap, displayName, loadHero } from '../hero/store';
 import { bossById } from '../bosses';
 import { todaysRun } from '../daily';
 import { loadProgress, saveProgress, type Progress } from '../levels';
+import { recordBonus } from '../awards';
 import { cardsOpen, closeCards, openBonusEnd, type CardHost } from '../ui/cards';
 
 /**
@@ -1472,6 +1473,7 @@ export class BonusScene extends Phaser.Scene {
     this.progress = loadProgress();
     this.progress.bonusTreats += this.total;
     saveProgress(this.progress);
+    recordBonus(this.progress, this.total);
     sfx.whistle();
     this.hint("Time's up!", '');
     this.time.delayedCall(1300, () => {

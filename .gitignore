@@ -3,3 +3,4 @@ dist
 dist-app
 .env.local
 .env.*.local
+play-games-pack/
