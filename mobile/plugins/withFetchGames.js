@@ -8,12 +8,14 @@
 // what Play Games needs to start. With no file, builds carry on without Play
 // Games (the game keeps its achievements on the phone).
 //
-// iPhone: adds the Game Center entitlement. EAS switches the capability on
-// for the App ID when it builds.
+// iPhone: with { gameCenter: true } adds the Game Center entitlement. The
+// App ID and its App Store provisioning profile must include Game Center
+// first (EAS did not add it on 2 Dec 2026, so the build failed); until then
+// leave it false and the game says "Coming soon".
 
 const fs = require('fs');
 const path = require('path');
-const { AndroidConfig, withAndroidManifest, withDangerousMod, withEntitlementsPlist } = require('expo/config-plugins');
+const { AndroidConfig, withAndroidManifest, withDangerousMod, withEntitlementsPlist, withInfoPlist } = require('expo/config-plugins');
 
 const IDS_FILE = path.join(__dirname, '..', 'games', 'games-ids.xml');
 
@@ -49,8 +51,19 @@ function withGameCenter(config) {
   });
 }
 
+// FetchDashGameCenter in Info.plist tells the app whether Game Center is in
+// this build. Turn it on (gameCenter: true in app.json) only once the App ID's
+// provisioning profile includes Game Center, or the iPhone build fails.
+function withGameCenterFlag(config, on) {
+  return withInfoPlist(config, (c) => {
+    c.modResults.FetchDashGameCenter = on;
+    return c;
+  });
+}
+
 module.exports = function withFetchGames(config, opts = {}) {
   config = withPlayGames(config);
-  if (opts.gameCenter !== false) config = withGameCenter(config);
-  return config;
+  const gameCenter = opts.gameCenter === true;
+  if (gameCenter) config = withGameCenter(config);
+  return withGameCenterFlag(config, gameCenter);
 };

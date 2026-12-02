@@ -24,7 +24,11 @@ public class FetchGamesModule: Module {
 
     Function("service") { () -> String in "gamecenter" }
 
-    Function("isConfigured") { () -> Bool in true }
+    // Off until the build carries the Game Center entitlement (app.json
+    // withFetchGames gameCenter: true sets FetchDashGameCenter).
+    Function("isConfigured") { () -> Bool in
+      Bundle.main.object(forInfoDictionaryKey: "FetchDashGameCenter") as? Bool ?? false
+    }
 
     // Asks Game Center who the player is. Never puts up a screen by itself:
     // if Game Center wants to show its sign-in, that waits for Sign in.
