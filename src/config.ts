@@ -341,6 +341,11 @@ export const BOOST = {
   springHeight: 290, // how high a springboard throws the pet (px)
   springAirS: 1.9, // and how long it floats (a usual jump is about 1.2 s)
   springW: 76, // the board's width on the trail
+  // (Don, 2 Dec: jumping for the board sailed right over it, so the board now
+  // catches the pet in the air too: anywhere above it, up to this high, and a
+  // little past its far end)
+  springCatchH: 300, // how high above the board the pet can be and still bounce (px)
+  springCatchPast: 46, // how far past the board's far end still counts (px)
   stripW: 150, // the strip's width
   stripMs: 2600, // how long its Zoomies burst lasts
   stripTreats: 10, // treats in a line after the strip

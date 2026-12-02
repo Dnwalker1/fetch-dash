@@ -558,7 +558,7 @@ export class GameScene extends Phaser.Scene {
   /** Warning signs over hard obstacles coming up, and the kinds already seen this run */
   private warnSigns: { o: Img; sign: Img }[] = [];
   /** Springboards and speed strips on the trail ahead (see BOOST). */
-  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean }[] = [];
+  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean; tag?: Phaser.GameObjects.Text }[] = [];
   private nextBoostAt = Infinity;
   /** In the air off a springboard: a lighter pull, until the pet lands. */
   private springFlight = false;
@@ -4622,7 +4622,15 @@ export class GameScene extends Phaser.Scene {
     const gy = this.groundAt(x);
     const img = this.art(this.add.image(x, gy + 1, 'springboard').setOrigin(0.5, 1).setDepth(0.98));
     this.addDecor(img);
-    this.boosts.push({ img, kind: 'spring', used: false });
+    // a bobbing "Run on!" marker above it, so it reads as something to use, not jump
+    const tag = this.add
+      .text(x, gy - 58, 'Run on! \u2193', { fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold', color: '#fff8e8', stroke: '#16202a', strokeThickness: 4, resolution: RENDER_SCALE })
+      .setOrigin(0.5)
+      .setDepth(1.12);
+    this.decor.add(tag);
+    (tag.body as Body).setVelocityX(-this.speed);
+    this.tweens.add({ targets: tag, y: gy - 68, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.boosts.push({ img, kind: 'spring', used: false, tag });
     this.addDecor(this.add.image(x, gy, 'shadow').setDisplaySize(BOOST.springW * 1.1, 8).setDepth(0.97));
     // where the pet will be when the board throws it (just onto the board's near end)
     const from = x - BOOST.springW / 2 + 8;
@@ -4643,7 +4651,7 @@ export class GameScene extends Phaser.Scene {
     this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + from + reach);
     const scale = this.baseSpeed / this.level.speed.start;
     this.nextSpawnIn = reach + SPAWN.minGap * scale;
-    this.hint('springboard', this.say('A springboard! Run onto it (don\u2019t tap) for a big jump', 'A springboard! Run onto it (don\u2019t jump) for a big jump'));
+    this.hint('springboard', 'A springboard! Run onto it (or jump onto it) for a big bounce');
   }
 
   /** A speed strip: run over it for a short burst of the Zoomies, with a line of treats to zoom through. */
@@ -4672,14 +4680,19 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.boosts) {
       if (b.used || !b.img.active) continue;
       const half = (b.kind === 'spring' ? BOOST.springW : BOOST.stripW) / 2;
-      if (px > b.img.x + half) {
+      const past = b.kind === 'spring' ? BOOST.springCatchPast : 0;
+      if (px > b.img.x + half + past) {
         b.used = true; // went over it in the air
         continue;
       }
       if (px < b.img.x - half + 6) continue;
       if (b.kind === 'spring') {
-        if (!this.grounded || this.chasing || this.state !== 'playing') continue;
+        // run onto it, or come down on it (or anywhere over it) from a jump
+        if (this.chasing || this.state !== 'playing' || this.springFlight) continue;
+        const above = b.img.y - b.img.displayHeight - this.petBody.bottom;
+        if (above > BOOST.springCatchH) continue;
         b.used = true;
+        b.tag?.destroy();
         this.springLaunch(b.img);
       } else if (this.petBody.bottom >= this.groundAt(px) - 24 && this.state === 'playing' && !this.chasing) {
         b.used = true;
@@ -4696,7 +4709,10 @@ export class GameScene extends Phaser.Scene {
     this.jump();
     this.jumpFromKey = false; // (holding Space doesn't change this one)
     const a = this.springArc();
-    this.petBody.setVelocityY(-a.vy);
+    // (caught in the air: thrown to the same top, not higher)
+    const up = Math.max(0, board.y - this.petBody.bottom);
+    const vy = up > 0 ? Math.sqrt(2 * a.g * Math.max(40, a.h - up)) : a.vy;
+    this.petBody.setVelocityY(-vy);
     this.petBody.setGravityY(a.g - this.physics.world.gravity.y);
     this.springFlight = true;
     this.springAt = this.time.now;

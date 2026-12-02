@@ -75,6 +75,9 @@ Levels: springboards on Sunset Beach, Snowy Night, Sunny Farm, Open Meadow and M
 Main Street, Desert Canyon, Fireworks Pier and Sunflower Road; both on Autumn Orchard and Blossom Garden.
 Code: `spawnSpring`, `spawnStrip`, `updateBoosts` in GameScene, art in `src/art/boostArt.ts`.
 
+
+Fairer springboards (2 Dec, after Don's playtest: jumping for the board sailed right over it). The board now catches the pet in the air too: anywhere above it up to 300 px, and up to 46 px past its far end, so running onto it, jumping onto it or jumping too early all give the big bounce (thrown to the same top either way). A bobbing "Run on!" marker sits above each board. In tests a bot that jumped at a random moment 40 to 280 px before the board bounced 13 times out of 13.
+
 ## Rides
 
 A ride waits on the trail now and then: jump on (or just run up to it and the pet hops on by
