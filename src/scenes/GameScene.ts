@@ -613,6 +613,7 @@ export class GameScene extends Phaser.Scene {
   private rocket?: { endAt: number; pack: Img; flames: Phaser.GameObjects.Ellipse[]; out: boolean; fuel: Phaser.GameObjects.Container; bar: Rect };
   private nextRocketAt = Infinity;
   private rocketPickup?: Img;
+  private pausePanel?: Phaser.GameObjects.Container;
   /** boost rings in the sky this flight */
   private rings: { back: Img; front: Img; used: boolean }[] = [];
   private skyTrails = 0;
@@ -794,6 +795,7 @@ export class GameScene extends Phaser.Scene {
     if (this.daily) this.letterPlan = [];
     this.rocketPickup = undefined;
     this.rings = [];
+    this.pausePanel = undefined;
     this.skyTrails = 0;
     this.ringFuelM = 0;
     this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
@@ -1069,8 +1071,9 @@ export class GameScene extends Phaser.Scene {
     keys?.on('keydown-P', () => !cardsOpen() && this.togglePause());
     keys?.on('keydown-ESC', () => !cardsOpen() && this.togglePause());
     // Pause by itself when the phone rings, the tab is hidden or the window loses focus
+    // (and says why, so a pause the player didn't ask for doesn't look like the game stuck)
     const autoPause = () => {
-      if (document.hidden || !document.hasFocus()) this.pause();
+      if (document.hidden || !document.hasFocus()) this.pause(true);
     };
     document.addEventListener('visibilitychange', autoPause);
     window.addEventListener('blur', autoPause);
@@ -5050,7 +5053,7 @@ export class GameScene extends Phaser.Scene {
     else this.pause();
   }
 
-  private pause(): void {
+  private pause(auto = false): void {
     if (this.state !== 'playing' || this.paused || this.tut?.want) return;
     this.paused = true;
     this.physics.pause();
@@ -5060,8 +5063,32 @@ export class GameScene extends Phaser.Scene {
     this.weather.forEach((w) => w.pause());
     this.tweens.killTweensOf(this.toastText);
     this.toastText.setAlpha(0);
-    this.centerText.setFontSize(30).setText('Paused\n\nTap or press Space to keep going');
+    this.showPausePanel(auto);
     this.pauseBtn?.setText('\u25B6\uFE0F');
+  }
+
+  /**
+   * The pause screen: the game dimmed, with a clear card in the middle (Don, 2 Dec:
+   * an automatic pause read as the pet just stopping running).
+   */
+  private showPausePanel(auto: boolean): void {
+    this.pausePanel?.destroy();
+    const touch = this.sys.game.device.input.touch;
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2 - 10;
+    const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold', color: '#fff8e8', align: 'center', resolution: RENDER_SCALE };
+    const shade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x0e1a12, 0.5).setOrigin(0, 0);
+    const card = this.add.graphics();
+    card.fillStyle(0x16202a, 0.92).fillRoundedRect(cx - 250, cy - 120, 500, 240, 22);
+    card.lineStyle(3, 0xf2c14e, 1).strokeRoundedRect(cx - 250, cy - 120, 500, 240, 22);
+    const title = this.add.text(cx, cy - 78, 'Paused', { ...font, fontSize: '40px' }).setOrigin(0.5);
+    const play = this.add.circle(cx, cy - 6, 34, 0xf2c14e);
+    const tri = this.add.triangle(cx + 4, cy - 6, 0, 0, 0, 32, 28, 16, 0x16202a);
+    const why = auto ? (touch ? 'The game paused while you were away.' : 'The game paused because its window lost focus.') : '';
+    const how = touch ? 'Tap to keep going' : 'Click the game or press Space to keep going';
+    const lines = this.add.text(cx, cy + 72, why ? `${why}\n${how}` : how, { ...font, fontSize: '19px', lineSpacing: 6 }).setOrigin(0.5);
+    this.pausePanel = this.add.container(0, 0, [shade, card, title, play, tri, lines]).setDepth(25);
+    this.tweens.add({ targets: play, scale: { from: 1, to: 1.12 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private resume(): void {
@@ -5073,6 +5100,14 @@ export class GameScene extends Phaser.Scene {
     this.anims.resumeAll();
     this.weather.forEach((w) => w.resume());
     this.centerText.setText('');
+    this.pausePanel?.destroy();
+    this.pausePanel = undefined;
+    // (a click on the game brings the keys back to it too)
+    try {
+      window.focus();
+    } catch {
+      /* ignore */
+    }
     this.pauseBtn?.setText('\u23F8\uFE0F');
     this.startedAt = this.time.now;
   }
