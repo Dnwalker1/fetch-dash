@@ -970,7 +970,8 @@ export class GameScene extends Phaser.Scene {
       for (const o of this.children.list) {
         const v = o as Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Depth;
         // the HUD, plus the pet standing on the trail (the home screen shows its own picture)
-        const pet = o === this.petSprite || o === this.petShadow;
+        // (and what rides along on it: the sloth, the helmet, a bubble)
+        const pet = o === this.petSprite || o === this.petShadow || o === this.slothBubble || o === this.chewyTop || o === this.helmet || o === this.shield?.bubble;
         if (typeof v.depth === 'number' && (v.depth >= 10 || pet) && v.visible) {
           v.setVisible(false);
           this.hudHidden.push(v);
@@ -1412,6 +1413,8 @@ export class GameScene extends Phaser.Scene {
     const finished = this.state === 'finish';
     this.state = 'over';
     this.braking = false;
+    // (Don, 2 Dec: a bubble still on at the finish stayed on the home screen)
+    this.clearBonuses();
     this.holdTimer?.remove();
     this.pauseBtn?.setVisible(false);
     this.tweens.killTweensOf(this.petSprite);
@@ -3642,6 +3645,28 @@ export class GameScene extends Phaser.Scene {
   private easePower(to: number, ms: number): void {
     this.powerTween?.stop();
     this.powerTween = this.tweens.addCounter({ from: this.powerFactor, to, duration: ms, onUpdate: (tw) => (this.powerFactor = tw.getValue() ?? to) });
+  }
+
+  /** The run is over: the bubble, the bonus badge and the rocket pack come off (quietly). */
+  private clearBonuses(): void {
+    const sh = this.shield;
+    if (sh) {
+      this.shield = undefined;
+      sh.badge.destroy();
+      this.tweens.killTweensOf(sh.bubble);
+      sh.bubble.destroy();
+    }
+    if (this.power) {
+      this.power.badge.destroy();
+      this.power = undefined;
+    }
+    const r = this.rocket;
+    if (r) {
+      this.rocket = undefined;
+      r.flames.forEach((f) => f.destroy());
+      r.pack.destroy();
+      if (!r.out) r.fuel.destroy();
+    }
   }
 
   /** The bubble takes a bump and pops. */
