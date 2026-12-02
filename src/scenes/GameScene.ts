@@ -249,8 +249,18 @@ const MAGNET_REACH = 300;
 const POWER_GRACE_MS = 900;
 /** Where on the level (share of its length) each of the F-E-T-C-H letters is hidden. */
 const LETTER_AT = [0.13, 0.3, 0.47, 0.63, 0.79];
-/** A sniff spot: how close the stopped pet has to be. */
+/** A sniff spot: how close the stopped pet has to be (short of the spot; it walks up the rest). */
 const SNIFF_REACH = 70;
+/**
+ * ...and how far past the spot a stop still counts. Wider than the near side:
+ * on a phone the stop comes later than you'd think (a finger has to be held
+ * a moment before it counts as a hold), so players kept stopping just past it.
+ */
+const SNIFF_PAST = 160;
+/** A finger put down this close before a sniff spot (in seconds of running) brakes at once, without waiting for the hold. */
+const SNIFF_QUICK_S = 1.1;
+/** Braking over a sniff spot stops this much quicker (a little snap onto it). */
+const SNIFF_SNAP = 1.8;
 /** The second sniff spot (a prize, not a letter) comes about here (share of the level). */
 const SNIFF_PRIZE_AT = 0.56;
 /** Burrow Run: a deeper hole takes you down into a dark cave for this long (px at 300 px/s). */
@@ -601,7 +611,7 @@ export class GameScene extends Phaser.Scene {
   private streakText!: Phaser.GameObjects.Text;
   /** sniff spots still to come this run */
   private sniffPlan: { at: number; prize: SniffPrize }[] = [];
-  private sniff?: { img: Img; label: Phaser.GameObjects.Text; zone: Phaser.GameObjects.Ellipse; prize: SniffPrize; done: boolean };
+  private sniff?: { img: Img; label: Phaser.GameObjects.Text; zone: Phaser.GameObjects.Ellipse; prize: SniffPrize; done: boolean; cue: boolean };
 
   // Burrow Run: the deeper caves and the crystal cave at the end
   private deep?: { endAt: number; golden: boolean };
@@ -1107,6 +1117,10 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       if (this.state === 'playing' && !this.paused) {
+        // Coming up on a sniff spot: start slowing the moment the finger goes
+        // down (a quick tap still jumps when it lifts). Waiting for the hold
+        // to count carried the pet past the spot on phones.
+        if (this.sniffBrakeNow()) this.setBrake(true);
         this.holdTimer = this.time.delayedCall(BRAKE.holdMs, () => {
           if (this.pointerStart !== start || start.handled) return;
           start.handled = true;
@@ -1711,7 +1725,8 @@ export class GameScene extends Phaser.Scene {
     const sn = this.sniff;
     const short = (g && !g.done && g.person.x - this.pet.x > GREET.reach * 0.4) || (sn && !sn.done && sn.img.x - this.pet.x > SNIFF_REACH * 0.4);
     const creep = wantStop && short ? GREET.creepSpeed / Math.max(1, this.baseSpeed * this.speedFactor) : 0;
-    this.brakeFactor = wantStop ? Math.max(creep, this.brakeFactor - dt / BRAKE.stopS) : Math.min(1, this.brakeFactor + dt / BRAKE.goS);
+    const snap = wantStop && sn && !sn.done && this.inSniffZone(sn.img.x) ? SNIFF_SNAP : 1;
+    this.brakeFactor = wantStop ? Math.max(creep, this.brakeFactor - (dt * snap) / BRAKE.stopS) : Math.min(1, this.brakeFactor + dt / BRAKE.goS);
 
     const sp = this.level.speed;
     if (!this.braking && !this.boss) this.baseSpeed = Math.min(sp.max, this.baseSpeed + sp.gainPerSecond * dt);
@@ -3254,7 +3269,7 @@ export class GameScene extends Phaser.Scene {
     if (s) {
       s.img.x -= dx;
       s.label.setPosition(s.img.x, s.img.y - s.img.displayHeight - 4 + Math.sin(performance.now() / 130) * 3);
-      if (!s.done && this.sliding && this.grounded && Math.abs(s.img.x - this.pet.x) < TUNNEL.digReach) this.enterTunnel();
+      if (!s.done && this.sliding && this.grounded && this.pet.x - s.img.x > -TUNNEL.digReach && this.pet.x - s.img.x < TUNNEL.digPast) this.enterTunnel();
       if (s.img.x < -80) {
         s.img.destroy();
         s.label.destroy();
@@ -3929,8 +3944,9 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 1)
       .setDepth(10);
-    const zone = this.add.ellipse(x, gy + 2, SNIFF_REACH * 2, 14, 0xffe08a, 0.35).setStrokeStyle(2, 0xffffff, 0.8).setDepth(0.99);
-    this.sniff = { img, label, zone, prize, done: false };
+    // the glow covers everywhere a stop counts: a little short of the spot and further past it
+    const zone = this.add.ellipse(x, gy + 2, SNIFF_REACH + SNIFF_PAST, 14, 0xffe08a, 0.35).setStrokeStyle(2, 0xffffff, 0.8).setDepth(0.99);
+    this.sniff = { img, label, zone, prize, done: false, cue: false };
     this.hint('sniff', touch ? 'Something smells good! Hold your finger down to stop on the sparkles' : 'Something smells good! Hold ← to stop on the sparkles');
   }
 
@@ -3940,12 +3956,24 @@ export class GameScene extends Phaser.Scene {
     sn.img.x -= dx;
     sn.img.y = this.groundAt(sn.img.x) + 4;
     sn.label.setPosition(sn.img.x, sn.img.y - 34 + Math.sin(performance.now() / 130) * 3).setVisible(!sn.done);
-    sn.zone.setPosition(sn.img.x, sn.img.y - 2).setVisible(!sn.done);
-    const near = Math.abs(sn.img.x - this.pet.x) < SNIFF_REACH;
-    if (!sn.done && near && this.speed < GREET.stopSpeed && this.grounded && !this.chasing) {
+    sn.zone.setPosition(sn.img.x + (SNIFF_PAST - SNIFF_REACH) / 2, sn.img.y - 2).setVisible(!sn.done);
+    // An early cue: "Hold now!" once it's time to put a finger down to stop on it
+    if (!sn.done) {
+      const ahead = sn.img.x - this.pet.x;
+      const touch = this.sys.game.device.input.touch;
+      const lead = this.speed * (BRAKE.stopS / 2 + (touch ? 0.45 : 0.3));
+      const cue = !this.braking && ahead < lead + SNIFF_REACH && ahead > -SNIFF_PAST * 0.5;
+      if (cue !== sn.cue) {
+        sn.cue = cue;
+        sn.label.setText(cue ? (touch ? 'Hold now!' : 'Hold \u2190 now!') : touch ? 'Hold to sniff!' : 'Hold \u2190 to sniff!');
+        sn.label.setBackgroundColor(cue ? 'rgba(200,60,30,0.95)' : 'rgba(150,104,20,0.9)');
+        sn.zone.setFillStyle(0xffe08a, cue ? 0.6 : 0.35);
+      }
+    }
+    if (!sn.done && this.inSniffZone(sn.img.x) && this.speed < GREET.stopSpeed && this.grounded && !this.chasing) {
       sn.done = true;
       this.digUp(sn.img.x, sn.img.y, sn.prize);
-    } else if (!sn.done && sn.img.x < this.pet.x - SNIFF_REACH) {
+    } else if (!sn.done && sn.img.x < this.pet.x - SNIFF_PAST) {
       sn.done = true;
       // a missed letter isn't lost: it turns up on the trail later
       if (sn.prize.kind === 'letter') this.lettersDue.push(sn.prize.ch);
@@ -3957,6 +3985,30 @@ export class GameScene extends Phaser.Scene {
       sn.zone.destroy();
       this.sniff = undefined;
     }
+  }
+
+  /** Is the pet where a stop counts for the sniff spot at x (a little short of it, or further past it)? */
+  private inSniffZone(x: number): boolean {
+    const d = this.pet.x - x;
+    return d > -SNIFF_REACH && d < SNIFF_PAST;
+  }
+
+  /**
+   * A finger going down now should slow the pet at once: a sniff spot is
+   * coming up (or the pet is on it) and there's nothing to jump in between.
+   */
+  private sniffBrakeNow(): boolean {
+    const sn = this.sniff;
+    if (!sn || sn.done || this.chasing || this.horizon || this.rocket || this.brakeSpent) return false;
+    const ahead = sn.img.x - this.pet.x;
+    if (ahead < -SNIFF_PAST || ahead > this.speed * SNIFF_QUICK_S + SNIFF_REACH) return false;
+    let blocked = false;
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      if (o.x + o.displayWidth / 2 > this.pet.x - this.petW / 2 && o.x - o.displayWidth / 2 < sn.img.x) blocked = true;
+      return true;
+    });
+    return !blocked;
   }
 
   /** Sniff, sniff, dig: the prize pops up out of the ground. */
@@ -4008,7 +4060,7 @@ export class GameScene extends Phaser.Scene {
     if (ds) {
       ds.img.x -= dx;
       ds.label.setPosition(ds.img.x, ds.img.y - 26 + Math.sin(performance.now() / 130) * 3);
-      if (!this.deep && this.sliding && this.grounded && Math.abs(ds.img.x - this.pet.x) < TUNNEL.digReach) this.enterDeep();
+      if (!this.deep && this.sliding && this.grounded && this.pet.x - ds.img.x > -TUNNEL.digReach && this.pet.x - ds.img.x < TUNNEL.digPast) this.enterDeep();
       else if (ds.img.x < -90) {
         ds.img.destroy();
         ds.label.destroy();

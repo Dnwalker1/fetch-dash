@@ -164,7 +164,8 @@ export const CLIMB = {
  * with the run's speed.
  */
 export const TUNNEL = {
-  digReach: 60, // how close (px) to the spot the slide has to start
+  digReach: 60, // how close (px) before the spot the slide has to start
+  digPast: 130, // ...and how far past it a slide still digs in (a phone swipe lands a bit late)
   lengthPx: 2600, // how long the tunnel runs
   clearEndPx: 700, // nothing new in the tunnel's last stretch, so you pop out onto a clear trail
   gap: [380, 620] as [number, number], // between things in the tunnel
