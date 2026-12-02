@@ -48,12 +48,12 @@ const BETWEEN_RUNS_UNIT = {
 export const REAL_ADS = process.env.EXPO_PUBLIC_REAL_ADS === '1';
 
 /**
- * The "watch a video" ad for Save me (1 December): a rewarded unit Don makes
- * in AdMob. Empty means store builds offer no video on that platform yet
- * (test builds use Google's test video).
+ * The "watch a video" ad for Save me: Don's rewarded "Save me" unit from
+ * AdMob (2 December). Empty means store builds offer no video on that
+ * platform yet (test builds use Google's test video).
  */
 const SAVE_ME_UNIT = {
-  android: '',
+  android: 'ca-app-pub-3611997283952590/1491764695',
   ios: '',
 };
 
