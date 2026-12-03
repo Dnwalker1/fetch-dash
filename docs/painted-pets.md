@@ -145,4 +145,7 @@ Same `newbody.py` route, each grown from its nearest body:
   missing: a leggy hound (Walker, Foxhound) and a setter body; a Yorkie mix
   still lands on the terrier, and a Jack Russell mix with upright fringed ears
   matched the Papillon.
-- Cost: about $1.43 for the seven bodies and $0.34 for their cards.
+- The first Greyhound kept the Athletic body's drop ears and looked like a
+  Lab. It was repainted without the ear layer in the reference and with a
+  leaner description (deep chest, high tuck, folded rose ears).
+- Cost: about $1.64 for the seven bodies (Greyhound twice) and $0.37 for their cards.
