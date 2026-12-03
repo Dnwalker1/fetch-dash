@@ -7,7 +7,7 @@ import { BANDANAS, breedById, coatSwatch, shapeOption, type BreedId, type DogCho
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
-import { allLetters, BONUS_AFTER, LETTERS, LEVELS, levelById, playStyle, type PlayStyle, type Progress } from '../levels';
+import { allLetters, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
 import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
@@ -1044,26 +1044,18 @@ function portraitBlock(host: CardHost, hero: Hero | null, ribbon?: string): stri
 
 /** Where each level sits on the trail map, in a 1000 x 260 box. */
 /**
- * Where each level's stop sits on the map (a 1000 x 260 box): the trail runs
- * left to right along the top, turns at the right edge and comes back along
- * the bottom.
+ * One world's page of the trail map: its stops in a single winding row from
+ * the left edge, then the boss and the bonus stop on the last stretch to the
+ * right edge (on to the next world, or the ball after the last one).
  */
-function mapPoints(n: number): { x: number; y: number }[] {
-  const top = Math.ceil(n / 2);
-  const bottom = n - top;
-  return Array.from({ length: n }, (_, i) => {
-    if (i < top) return { x: 110 + (i * 780) / Math.max(1, top - 1), y: 90 + 12 * Math.sin(i * 1.3) };
-    const j = i - top;
-    return { x: 890 - ((j + 0.5) * 760) / Math.max(1, bottom), y: 192 + 10 * Math.sin(j * 1.3 + 1) };
-  });
+function worldPoints(n: number): { x: number; y: number }[] {
+  return Array.from({ length: n }, (_, i) => ({ x: 90 + (i * 620) / Math.max(1, n - 1), y: 140 + 46 * Math.sin(i * 1.25 + 0.4) }));
 }
 
-/** The whole trail on the map: in from the left, through every stop, round the bend, and on to the ball. */
-function mapTrail(pts: { x: number; y: number }[]): { full: { x: number; y: number }[]; at: (stop: number) => number } {
-  const top = Math.ceil(pts.length / 2);
-  const full = [{ x: 0, y: pts[0].y + 14 }, ...pts.slice(0, top), { x: 968, y: (pts[top - 1].y + (pts[top]?.y ?? 192)) / 2 }, ...pts.slice(top), { x: 40, y: 200 }];
-  // stop k (1 = first) is at full[k], or one further along once past the bend
-  return { full, at: (k) => (k <= top ? k : k + 1) };
+function worldTrail(pts: { x: number; y: number }[]): { full: { x: number; y: number }[]; at: (stop: number) => number } {
+  const last = pts[pts.length - 1];
+  const full = [{ x: 0, y: pts[0].y + 10 }, ...pts, { x: 960, y: last.y < 140 ? 170 : 110 }];
+  return { full, at: (k) => k };
 }
 
 /** How a level plays, in a few words, on the map. */
@@ -1415,27 +1407,40 @@ export function openSettings(host: CardHost): void {
 // ---------------------------------------------------------------------------
 // The trail map: pick a level
 // ---------------------------------------------------------------------------
-export function openMap(host: CardHost): void {
+export function openMap(host: CardHost, worldIx?: number): void {
   const hero = loadHero();
   const p = host.progress();
   const name = displayName(hero, host.choice().species);
-  const pts = mapPoints(LEVELS.length);
-  // The trail runs in from the left edge and on to the ball past the last stop
-  const { full, at } = mapTrail(pts);
+  // The map shows one world at a time (its 5 levels, then its boss and bonus
+  // stop); the arrows page through the worlds. It opens on the world of the
+  // level being played, or of the boss standing in the way.
+  const dueBoss = bossDue(p);
+  const home = dueBoss && p.current === dueBoss.after ? dueBoss.after : p.current;
+  const wi = Math.max(0, Math.min(WORLD_LIST.length - 1, worldIx ?? WORLD_LIST.findIndex((w) => w.ids.includes(home))));
+  const W = WORLD_LIST[wi];
+  const WL = LEVELS.filter((l) => l.world === W.id);
+  const first = WL[0].id;
+  const lastId = WL[WL.length - 1].id;
+  const lastWorld = wi === WORLD_LIST.length - 1;
+  const local = (id: number) => id - first + 1;
+  const pts = worldPoints(WL.length);
+  const { full, at } = worldTrail(pts);
   const ballPt = full[full.length - 1];
-  const walked = full.slice(0, Math.min(full.length, at(p.unlocked) + 1));
-  const topRow = Math.ceil(LEVELS.length / 2);
+  const reach = p.unlocked >= lastId ? full.length : at(Math.max(0, Math.min(WL.length, local(p.unlocked)))) + 1;
+  const walked = full.slice(0, reach);
+  const worldOpen = p.unlocked >= first;
+  const worldDone = WL.filter((l) => p.done.includes(l.id)).length;
   // Each trail gets a soft patch of its own ground color on the map
-  const patches = LEVELS.map((l, i) => {
+  const patches = WL.map((l, i) => {
     const c = l.theme.grass;
     const rgba = `rgba(${(c >> 16) & 255}, ${(c >> 8) & 255}, ${c & 255}, 0.55)`;
-    return `radial-gradient(ellipse 9% 38% at ${pts[i].x / 10}% ${pts[i].y / 2.6}%, ${rgba}, transparent)`;
+    return `radial-gradient(ellipse 12% 40% at ${pts[i].x / 10}% ${pts[i].y / 2.6}%, ${rgba}, transparent)`;
   }).join(', ');
-  const stops = LEVELS.map((l, i) => {
+  const stops = WL.map((l, i) => {
     const locked = l.id > p.unlocked;
     const done = p.done.includes(l.id);
     const { x, y } = pts[i];
-    const above = i < topRow;
+    const above = y >= 140;
     return `<button class="stop${locked ? ' locked' : ''}${done ? ' done' : ''}${l.id === p.current ? ' on' : ''}" data-level="${l.id}"
         style="left:${x / 10}%; top:${y / 2.6}%; --ring:${hex(l.theme.grassDark)}" ${locked ? 'disabled' : ''} title="${esc(l.name)}" aria-label="Level ${l.id}: ${esc(l.name)}">
         <b>${locked ? '🔒' : l.id}</b>
@@ -1443,23 +1448,26 @@ export function openMap(host: CardHost): void {
       </button>
       <span class="mark" style="left:${x / 10}%; top:${(above ? y - 44 : y + 42) / 2.6}%">${l.icon}</span>`;
   }).join('');
-  // Backyard Toss bonus stops on the trail after the levels in BONUS_AFTER, open once that level is done
+  // Each world ends with its boss, then its bonus game (the reward for beating the boss)
   const cat = host.choice().species === 'cat';
-  // (a bonus stop and a boss stop after the same level share the stretch of trail)
+  // (a boss stop and a bonus stop after the same level share the stretch of trail: boss first)
   const bossOn = (a: number) => BOSSES.some((b) => b.after === a);
-  const bonusAt = new Map(BONUS_AFTER.filter((a) => a < LEVELS.length).map((a) => [a, curveMid(full, at(a), bossOn(a) ? 0.32 : 0.5)]));
+  const bonusAt = new Map(BONUS_AFTER.filter((a) => a === lastId).map((a) => [a, curveMid(full, at(local(a)), bossOn(a) ? 0.68 : 0.5)]));
   const bonusStops = [...bonusAt].map(([a, { x, y }]) => {
-    const open = p.done.includes(a);
+    const open = bonusOpen(p, a);
+    const boss = bossAfter(a);
+    const game = BONUS_NAMES[bonusGame(a)];
     return `<button class="bstop${open ? '' : ' locked'}" data-after="${a}" style="left:${x / 10}%; top:${y / 2.6}%" ${open ? '' : 'disabled'}
-        title="${open ? 'Bonus round' : `Bonus round: finish level ${a} first`}" aria-label="Bonus round after level ${a}">${cat ? '🧶' : '🎾'}</button>`;
+        title="${open ? `Bonus round: ${esc(game)}` : boss ? `Bonus round: beat ${esc(boss.short)} first` : `Bonus round: finish level ${a} first`}" aria-label="Bonus round after level ${a}">${cat ? '🧶' : '🎾'}</button>`;
   }).join('');
   // Boss stops: open once the level before is done, with a tick once beaten
-  const bossAt = new Map(BOSSES.filter((b) => b.after < LEVELS.length).map((b) => [b.id, curveMid(full, at(b.after), BONUS_AFTER.includes(b.after) ? 0.68 : 0.5)]));
+  const bossAt = new Map(BOSSES.filter((b) => b.after > 0 && b.after === lastId).map((b) => [b.id, curveMid(full, at(local(b.after)), BONUS_AFTER.includes(b.after) ? 0.32 : 0.5)]));
   const bossStops = BOSSES.filter((b) => bossAt.has(b.id)).map((b) => {
     const { x, y } = bossAt.get(b.id)!;
-    const open = p.done.includes(b.after);
-    const ready = bossOpen(p, b);
     const beaten = bossBeaten(p, b);
+    // (a boss beaten before the worlds were laid out can sit after a level not won yet)
+    const open = beaten || p.done.includes(b.after);
+    const ready = bossOpen(p, b);
     return `<button class="bstop boss${open && ready ? '' : ' locked'}${beaten ? ' beaten' : ''}" data-boss="${b.id}" style="left:${x / 10}%; top:${y / 2.6}%" ${open ? '' : 'disabled'}
         title="${!open ? `${esc(b.name)}: finish level ${b.after} first` : ready ? esc(b.name) : `${esc(b.name)}: win level ${b.after} again for another try`}" aria-label="Boss after level ${b.after}: ${esc(b.name)}">${b.icon}${beaten ? '<em>✓</em>' : ''}</button>`;
   }).join('');
@@ -1478,7 +1486,9 @@ export function openMap(host: CardHost): void {
         </div>
       </div>
       <div class="map" style="background: ${patches}, var(--parchment)">
-        <span class="maptitle">Fetch Dash Trail Map</span>
+        <span class="maptitle">${W.icon} World ${wi + 1}: ${esc(W.name)} · ${worldDone} of ${WL.length} done</span>
+        ${wi > 0 ? `<button class="wnav prev" aria-label="World ${wi}: ${esc(WORLD_LIST[wi - 1].name)}">‹</button>` : ''}
+        ${!lastWorld ? `<button class="wnav next" aria-label="World ${wi + 2}: ${esc(WORLD_LIST[wi + 1].name)}">›</button>` : ''}
         <svg viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true">
           <path class="road" d="${trailPath(full)}" />
           <path class="walked" d="${trailPath(walked)}" />
@@ -1488,7 +1498,7 @@ export function openMap(host: CardHost): void {
         ${bonusStops}
         ${bossStops}
         <span class="jar" title="Treats from bonus rounds">${cat ? '🐟' : '🦴'} Treat jar: ${p.bonusTreats}</span>
-        <span class="ball" style="left:${ballPt.x / 10}%; top:${ballPt.y / 2.6}%">🎾</span>
+        ${lastWorld ? `<span class="ball" style="left:${ballPt.x / 10}%; top:${ballPt.y / 2.6}%">🎾</span>` : ''}
         <span class="compass">🧭</span>
         <div class="mappet"><img class="flip" alt="" /></div>
       </div>
@@ -1554,7 +1564,7 @@ export function openMap(host: CardHost): void {
     standPet(bonusAt.get(after)!);
     const info = r.querySelector('.info');
     if (info) {
-      info.innerHTML = `<b>Bonus round · Backyard Toss</b>
+      info.innerHTML = `<b>Bonus round · ${esc(BONUS_NAMES[bonusGame(after)])}</b>
         <small>Throw the ${cat ? 'yarn' : 'ball'}, fetch it and bring it back for treats · ${BONUS.roundSeconds} s · Treat jar ${host.progress().bonusTreats}</small>`;
     }
     const play = r.querySelector('.play');
@@ -1568,13 +1578,12 @@ export function openMap(host: CardHost): void {
     const prog = host.progress();
     prog.current = id;
     const l = levelById(id);
-    const i = LEVELS.indexOf(l);
     highlight(id);
-    standPet(pts[i]);
+    standPet(pts[Math.max(0, Math.min(WL.length - 1, local(id) - 1))]);
     const best = prog.best[id];
     const info = r.querySelector('.info');
     if (info) {
-      info.innerHTML = `<b>Level ${id} · ${esc(l.name)}</b>
+      info.innerHTML = `<b>${worldOf(id) ? `${worldOf(id)!.icon} ${esc(worldOf(id)!.name)} · ` : ''}Level ${id} · ${esc(l.name)}</b>
         <span class="stars">${starRow(prog.stars[id] ?? 0)}</span>
         <small>${STYLE_LABEL[playStyle(l)]} · ${esc(l.tagline)} · ${l.goalMeters} m${best ? ` · Best ${best}` : ''} · ${letterLine(prog, id)}${challengesFor(l.name).length ? ` · ${challengeLine(prog, id, l.name)}` : ''}</small>`;
     }
@@ -1584,7 +1593,20 @@ export function openMap(host: CardHost): void {
   // (the boss that's next stands out: the pet waits at its stop)
   const due = bossDue(p);
   if (due && p.current === due.after && bossAt.has(due.id)) pickBoss(due.id);
-  else pick(p.current);
+  else if (W.ids.includes(p.current)) pick(p.current);
+  else if (worldOpen) pick(Math.min(p.unlocked, lastId));
+  else {
+    // a world further on: nothing open here yet (Play still starts the level the player is on)
+    standPet(full[0]);
+    const before = WORLD_LIST[wi - 1];
+    const gate = before?.boss ? BOSSES.find((b) => b.id === before.boss && b.after > 0) : undefined;
+    const info = r.querySelector('.info');
+    if (info) info.innerHTML = `<b>${W.icon} World ${wi + 1}: ${esc(W.name)}</b><small>🔒 ${gate ? `Beat ${esc(gate.name)} to open this world` : `Finish ${esc(before?.name ?? 'the world before')} to open this world`}</small>`;
+    const play = r.querySelector('.play');
+    if (play) play.textContent = `Play Level ${p.current} ▶`;
+  }
+  r.querySelector('.wnav.prev')?.addEventListener('click', () => openMap(host, wi - 1));
+  r.querySelector('.wnav.next')?.addEventListener('click', () => openMap(host, wi + 1));
   startRunner(r, host);
   r.querySelectorAll<HTMLButtonElement>('.stop').forEach((b) => b.addEventListener('click', () => pick(Number(b.dataset.level))));
   r.querySelectorAll<HTMLButtonElement>('.bstop').forEach((b) =>
@@ -1694,8 +1716,9 @@ export function openEnd(host: CardHost, res: RunResult): void {
   const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : res.won && next ? `Level ${next.id}: ${next.name} ▶` : res.won ? 'Play again ▶' : 'Run again ▶';
   // (with the boss in the way, the next level isn't open yet: the map stays on this one)
   const primaryLevel = res.won && next && !step.gated ? next.id : res.level;
-  // After the levels in BONUS_AFTER the bonus round comes next (it can be skipped)
-  const bonus = res.won && BONUS_AFTER.includes(res.level) && host.playBonus ? () => host.playBonus!(res.level) : undefined;
+  // A world's bonus game is the reward for beating its boss (it comes after the chase);
+  // a world without a boss yet has it right after its last level (it can be skipped)
+  const bonus = res.won && worldEndingAt(res.level) && !bossAfter(res.level) && host.playBonus ? () => host.playBonus!(res.level) : undefined;
   // Leaving this card is a natural break, where the phone app may show an ad (ads.ts)
   const go = () => adBreak(() => (bonus ? bonus() : boss ? host.playBoss!(boss.id) : host.play(primaryLevel)));
   // the skip button: past the bonus round (to the boss, if one's next), or past a boss the player doesn't have to beat
@@ -1849,13 +1872,25 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   const before = levelById(b.after);
   const retry = !res.won && !bossOpen(host.progress(), b);
   const him = b.he === 'it' ? 'it' : 'him';
+  // the reward for a win: the world's bonus game (it can be skipped, straight to the next level)
+  const bonus = res.won && host.playBonus ? BONUS_NAMES[bonusGame(b.after)] : undefined;
+
   const lead = res.won
-    ? `${esc(b.name)} dropped the ball and ran off${next ? ` · Level ${next.id} is open` : ''}`
+    ? `${esc(b.name)} dropped the ball and ran off${next ? ` · Level ${next.id} is open` : ''}${bonus ? ` · Your reward: the ${esc(bonus)} bonus round!` : ''}`
     : retry
       ? `${tags ? 'So close! ' : ''}Win Level ${b.after} again to catch up with ${esc(b.short)}. Next time, dodge what ${b.he} throws, then jump into ${him} while ${b.he}\'s dizzy`
       : `${esc(b.name)} · ${tags ? 'So close! ' : ''}Dodge what ${b.he} throws, then jump into ${him} while ${b.he}\'s dizzy`;
-  const primary = res.won ? (next ? `Level ${next.id}: ${next.name} ▶` : 'Trail map ▶') : retry ? `Level ${before.id}: ${before.name} ▶` : 'Chase again ▶';
-  const go = () => adBreak(() => (!res.won ? (retry ? host.play(before.id) : host.playBoss!(b.id)) : next ? host.play(next.id) : openHome(host)));
+  const primary = res.won
+    ? bonus
+      ? `${cat ? '🧶' : '🎾'} Bonus: ${bonus} ▶`
+      : next
+        ? `Level ${next.id}: ${next.name} ▶`
+        : 'Trail map ▶'
+    : retry
+      ? `Level ${before.id}: ${before.name} ▶`
+      : 'Chase again ▶';
+  const toNext = () => (next ? host.play(next.id) : openHome(host));
+  const go = () => adBreak(() => (!res.won ? (retry ? host.play(before.id) : host.playBoss!(b.id)) : bonus ? host.playBonus!(b.after) : toNext()));
   const r = show(
     `<div class="card end bossend${res.won ? ' won' : ''}">
       <div class="cols">
@@ -1885,6 +1920,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
           <div class="actions">
             <button class="btn ghost levels-btn">Levels</button>
             ${res.won ? '<button class="btn ghost rematch">Chase again</button>' : ''}
+            ${res.won && bonus && next ? `<button class="btn ghost skipbonus">Skip to Level ${next.id}</button>` : ''}
             <button class="btn primary again">${primary}</button>
           </div>
           <div class="shop">
@@ -1900,6 +1936,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   startRunner(r, host);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => host.playBoss!(b.id)));
+  r.querySelector('.skipbonus')?.addEventListener('click', () => adBreak(toNext));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
     adBreak(() => {
       host.progress().current = res.won && next ? next.id : b.after;
@@ -1938,7 +1975,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
         <div class="col left">${portraitBlock(host, hero, 'Bonus round!')}</div>
         <div class="col right">
           <h1>${title}</h1>
-          <p class="lead">Backyard Toss${n ? '' : ` · Try a shorter throw, then bring the ${cat ? 'yarn' : 'ball'} to the circle`}</p>
+          <p class="lead">${BONUS_NAMES[bonusGame(res.after ?? 0)]}${n ? '' : ` · Try a shorter throw, then bring the ${cat ? 'yarn' : 'ball'} to the circle`}</p>
           <ul class="tally">
             ${rows.map(([label, v]) => `<li><span>${label}</span><b>${v ? `+${v}` : '0'}</b></li>`).join('')}
             <li class="sum"><span>Bonus treats</span><b>${treat} +${res.total}</b></li>

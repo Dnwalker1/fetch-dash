@@ -7,9 +7,10 @@ import type { Progress } from './levels';
  * dodges the boss gets dizzy and drifts back, and a jump tags it. Three tags
  * and the boss drops the ball, and catching it wins.
  *
- * A boss sits on the trail map between two levels, after `after`. A new
- * player has to beat it to open the next level; players who were already
- * past it keep their levels, and the boss is there for them to try.
+ * A boss sits on the trail map at the end of its world (WORLDS in
+ * levels.ts), after the world's last level. A new player has to beat it to
+ * open the next world; players who were already past it keep their levels,
+ * and the boss is there for them to try. Beating it opens the world's bonus game.
  */
 
 /**
@@ -26,9 +27,9 @@ export interface BossDef {
   /** what the game calls it in short ("Tag Bandit 3 times") */
   short: string;
   icon: string;
-  /** the level it follows on the trail map */
+  /** the level it follows on the trail map: its world's last level, filled in by levels.ts from WORLDS (0 while its world isn't on the trail) */
   after: number;
-  /** the world it ends (the levels from the boss before it up to `after`) */
+  /** the name of the world it ends, filled in by levels.ts */
   world: string;
   /** what the map and the start screen say about the chase */
   blurb: string;
@@ -69,8 +70,8 @@ export const BOSSES: BossDef[] = [
     name: 'Bandit the Raccoon',
     short: 'Bandit',
     icon: '\u{1F99D}',
-    after: 5,
-    world: 'Town',
+    after: 0,
+    world: '',
     blurb: 'Bandit stole the ball! Dodge his junk, then jump to tag him 3 times',
     art: { ride: 'bandit-ride', throw: 'bandit-throw', dizzy: 'bandit-dizzy', run: 'bandit-run' },
     things: { roll: 'boss-lid', drop: 'boss-peel', fly: 'boss-lid-fly' },
@@ -92,8 +93,8 @@ export const BOSSES: BossDef[] = [
     name: 'Big Honk the Goose',
     short: 'Big Honk',
     icon: '\u{1F9A2}',
-    after: 10,
-    world: 'Wild Trails',
+    after: 0,
+    world: '',
     blurb: 'Big Honk grabbed the ball! Dodge what he throws, then jump to tag him 3 times',
     art: { ride: 'honk-ride', throw: 'honk-throw', dizzy: 'honk-dizzy', run: 'honk-run' },
     things: { roll: 'boss-melon', drop: 'boss-duckie', fly: 'boss-bread' },
@@ -115,8 +116,8 @@ export const BOSSES: BossDef[] = [
     name: 'Billy the Mountain Goat',
     short: 'Billy',
     icon: '\u{1F410}',
-    after: 15,
-    world: 'Farm and Mountains',
+    after: 0,
+    world: '',
     blurb: 'Billy took the ball for a ride! Dodge his junk, then jump to tag him 3 times',
     art: { ride: 'billy-ride', throw: 'billy-throw', dizzy: 'billy-dizzy', run: 'billy-run' },
     things: { roll: 'boss-can', drop: 'boss-hay', fly: 'boss-boot' },
@@ -138,8 +139,8 @@ export const BOSSES: BossDef[] = [
     name: 'Vroom-9000',
     short: 'Vroom-9000',
     icon: '\u{1F916}',
-    after: 21,
-    world: 'Far Out',
+    after: 0,
+    world: '',
     blurb: 'A runaway robot vacuum gobbled up the ball! Dodge what it spits out, then jump to tag it 3 times',
     art: { ride: 'vroom-ride', throw: 'vroom-throw', dizzy: 'vroom-dizzy', run: 'vroom-run' },
     things: { roll: 'boss-fluff', drop: 'boss-sock', fly: 'boss-slipper' },
@@ -165,7 +166,7 @@ export function bossById(id: string | undefined): BossDef | undefined {
 
 /** The boss right after a level, if there is one. */
 export function bossAfter(level: number): BossDef | undefined {
-  return BOSSES.find((b) => b.after === level);
+  return level > 0 ? BOSSES.find((b) => b.after === level) : undefined;
 }
 
 export function bossBeaten(p: Progress, b: BossDef): boolean {
@@ -201,7 +202,7 @@ export function disarmBoss(p: Progress, b: BossDef): void {
  * after it isn't open yet (so it stands in the way).
  */
 export function bossDue(p: Progress): BossDef | undefined {
-  return BOSSES.find((b) => bossReady(p, b) && p.unlocked <= b.after);
+  return BOSSES.find((b) => b.after > 0 && bossReady(p, b) && p.unlocked <= b.after);
 }
 
 /** The painted pictures a boss chase needs. */

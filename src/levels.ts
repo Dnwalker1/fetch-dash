@@ -11,10 +11,12 @@ import type { HorizonZone } from './art/horizon3d';
  *
  * A level has two numbers: `art`, which never changes and names its pictures
  * (public/art/l<art>) and anything painted for it, and `id`, its place on the
- * trail map (Level 1, Level 2...). The play order is ORDER below, picked so
- * the same way of playing never comes twice in a row; a level's length and
- * speed come from its place in that order, so the game still gets steadily
- * harder. To add a level, add a spec to SPECS and put its art number in ORDER.
+ * trail map (Level 1, Level 2...). The play order comes from WORLDS below,
+ * picked so the same way of playing never comes twice in a row; a level's
+ * length and speed come from its place in that order, so the game still gets
+ * steadily harder. To add a level, add a spec to SPECS and put its art number
+ * in its world in WORLDS. Saved progress remembers the order it was saved in
+ * and is moved over when the order changes (see loadProgress).
  */
 
 export type ObstacleKind =
@@ -91,6 +93,8 @@ export type PlayStyle = 'run' | 'climb' | 'dig' | 'swim' | 'horizon' | 'dark' | 
 export interface LevelDef {
   /** Its place on the trail map (1 = first). Worked out from ORDER. */
   id: number;
+  /** The world it's in (WorldDef.id). Worked out from WORLDS. */
+  world: string;
   /** Names its pictures and painted bits; never changes when levels are reordered. */
   art: number;
   name: string;
@@ -194,7 +198,7 @@ export type SwimExtra = 'chain' | 'ducks';
 export type SwimObstacle = 'float-log' | 'float-crate' | 'lily' | 'footbridge';
 
 /** A level as written in SPECS: its place, length and speed are filled in from ORDER. */
-type LevelSpec = Omit<LevelDef, 'id' | 'goalMeters' | 'speed'>;
+type LevelSpec = Omit<LevelDef, 'id' | 'world' | 'goalMeters' | 'speed'>;
 
 const SPECS: LevelSpec[] = [
   {
@@ -952,10 +956,67 @@ const SPECS: LevelSpec[] = [
 ];
 
 /**
- * The play order, by art number: the same way of playing never comes twice
- * in a row (run, climb, dig, swim, horizon, dark, space).
+ * The worlds (3 December, Don): the trail is split into worlds of 5 levels.
+ * Each world ends with its boss, who steals the ball at the end of the
+ * world's last level, and beating the boss opens the world's bonus game as a
+ * reward. `levels` are art numbers in play order; a level not built yet is
+ * simply left out of the trail until its spec is added to SPECS (so a world
+ * can be short for a while). Inside a world, and across the joins, the same
+ * way of playing never comes twice in a row.
  */
-const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21, 22, 23];
+export interface WorldDef {
+  id: string;
+  name: string;
+  icon: string;
+  /** Art numbers, in play order */
+  levels: number[];
+  /** The boss at the end (BossDef.id). Left out: no boss yet, and the bonus game follows the last level. */
+  boss?: string;
+  /** The bonus game that rewards beating the boss */
+  bonus: BonusKind;
+}
+
+/**
+ * The bonus games. Only Backyard Toss is built so far; a world whose game
+ * isn't built yet plays Backyard Toss in its place (see bonusGame).
+ */
+export type BonusKind = 'toss' | 'frisbee' | 'rain' | 'firefly' | 'snowdig' | 'flirt' | 'spacefetch';
+export const BONUS_BUILT: BonusKind[] = ['toss'];
+export const BONUS_NAMES: Record<BonusKind, string> = {
+  toss: 'Backyard Toss',
+  frisbee: 'Beach Frisbee',
+  rain: 'Treat Rain',
+  firefly: 'Firefly Catch',
+  snowdig: 'Snow Dig',
+  flirt: 'Flirt Pole',
+  spacefetch: 'Space Fetch',
+};
+
+/*
+ * New levels from the level guide (art numbers, to be built): 24 Dog Show
+ * Agility, 25 Ski Slope, 26 Frozen Pond, 27 Coral Reef, 28 City Rooftops,
+ * 29 Carnival Midway, 30 Mine Cart Caverns, 31 Rainforest Zip-line,
+ * 32 Pumpkin Patch Night, 33 Asteroid Belt, 34 Comet Run, 35 Print Shop.
+ * New bosses to be built: otter (Seaside), owl (Winter Nights), saucer (Outer Space).
+ */
+export const WORLDS: WorldDef[] = [
+  { id: 'hometown', name: 'Hometown', icon: '\u{1F3E1}', levels: [1, 24, 13, 2, 4], boss: 'bandit', bonus: 'toss' },
+  { id: 'seaside', name: 'Seaside', icon: '\u{1F30A}', levels: [3, 15, 12, 27, 5], boss: 'otter', bonus: 'frisbee' },
+  { id: 'wild', name: 'Wild Trails', icon: '\u{1F33F}', levels: [8, 11, 31, 16, 10], boss: 'honk', bonus: 'rain' },
+  { id: 'farm', name: 'Farm and Mountains', icon: '\u{1F33B}', levels: [14, 9, 7, 32, 17], boss: 'billy', bonus: 'firefly' },
+  { id: 'winter', name: 'Winter Nights', icon: '\u{2744}\u{FE0F}', levels: [20, 6, 25, 26, 18], boss: 'owl', bonus: 'snowdig' },
+  { id: 'city', name: 'Big City', icon: '\u{1F3D9}\u{FE0F}', levels: [35, 30, 28, 29, 21], boss: 'vroom', bonus: 'flirt' },
+  { id: 'space', name: 'Outer Space', icon: '\u{1F680}', levels: [22, 19, 23, 34, 33], boss: 'saucer', bonus: 'spacefetch' },
+];
+
+/** The play order, by art number: the worlds' levels that are built, one after another. */
+const ORDER = WORLDS.flatMap((w) => w.levels).filter((art) => SPECS.some((s) => s.art === art));
+
+/**
+ * The order before the worlds (round 2 and 3, up to 1.1.0). Saves from then
+ * have no order of their own; their level numbers are read with this one.
+ */
+const ORDER_V2 = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21, 22, 23];
 
 /** How long a level is, and how fast it runs, from its place (1 = first) in the order. */
 function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
@@ -973,8 +1034,48 @@ function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
 export const LEVELS: LevelDef[] = ORDER.map((art, i) => {
   const spec = SPECS.find((s) => s.art === art);
   if (!spec) throw new Error(`No level with art ${art}`);
-  return { ...spec, id: i + 1, ...pace(i + 1) };
+  const world = WORLDS.find((w) => w.levels.includes(art))!.id;
+  return { ...spec, id: i + 1, world, ...pace(i + 1) };
 });
+
+/** The worlds with at least one level built, with their levels' ids. */
+export const WORLD_LIST = WORLDS.map((w) => ({ ...w, ids: LEVELS.filter((l) => l.world === w.id).map((l) => l.id) })).filter((w) => w.ids.length);
+
+export function worldOf(levelId: number): (typeof WORLD_LIST)[number] | undefined {
+  return WORLD_LIST.find((w) => w.ids.includes(levelId));
+}
+
+/** The world that ends with this level (its boss and bonus game come next), if it's a world's last level. */
+export function worldEndingAt(levelId: number): (typeof WORLD_LIST)[number] | undefined {
+  return WORLD_LIST.find((w) => w.ids[w.ids.length - 1] === levelId);
+}
+
+/** The level each world ends with: its bonus game sits there on the trail map (after the boss). */
+export const BONUS_AFTER = WORLD_LIST.map((w) => w.ids[w.ids.length - 1]);
+
+/** The bonus game played after the world that ends with this level (Backyard Toss until the world's own game is built). */
+export function bonusGame(after: number): BonusKind {
+  const k = worldEndingAt(after)?.bonus ?? 'toss';
+  return BONUS_BUILT.includes(k) ? k : 'toss';
+}
+
+// A boss follows the last level of its world (bosses.ts leaves `after` for this to fill in).
+// A boss whose world isn't on the trail yet gets 0 and stays off the map.
+for (const b of BOSSES) {
+  const w = WORLD_LIST.find((x) => x.boss === b.id);
+  b.after = w ? w.ids[w.ids.length - 1] : 0;
+  if (w) b.world = w.name;
+}
+
+/**
+ * Whether the bonus game after a world is open: once its boss is beaten (it's
+ * the reward), or once the world's last level is won when the world has no boss yet.
+ */
+export function bonusOpen(p: Progress, after: number): boolean {
+  const w = worldEndingAt(after);
+  const boss = w?.boss ? BOSSES.find((b) => b.id === w.boss && b.after === after) : undefined;
+  return boss ? p.bosses.includes(boss.id) : p.done.includes(after);
+}
 
 /** How a level plays, for the map's labels. */
 export function playStyle(l: LevelDef): PlayStyle {
@@ -1028,10 +1129,12 @@ function smooth(t: number): number {
 const PROGRESS_KEY = 'fetch-dash-progress';
 const OLD_BEST_KEY = 'fetch-dash-best';
 /**
- * Saved progress before round 2 counted levels in the old order (1 to 12).
- * Version 2 counts them in ORDER; older saves are moved over once.
+ * Saved progress counts levels by their place on the trail. Version 1 used the
+ * first order (1 to 12, the same as the art numbers), version 2 ORDER_V2, and
+ * version 3 saves the order it was counted in (`order`, art numbers), so a
+ * save is moved over whenever levels are added or reordered.
  */
-const PROGRESS_V = 2;
+const PROGRESS_V = 3;
 
 export interface Progress {
   v?: number;
@@ -1051,6 +1154,8 @@ export interface Progress {
   daily?: { last: string; streak: number; best: number };
   /** Mini-challenges done on each level, a bit for each (see challenges.ts) */
   challenges?: Record<number, number>;
+  /** The order the level numbers above count in (art numbers); see PROGRESS_V */
+  order?: number[];
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1064,16 +1169,17 @@ export function allLetters(p: Progress, id: number): boolean {
   return [...LETTERS].every((c) => got.includes(c));
 }
 
-/** A Backyard Toss bonus round opens after each of these levels. */
-export const BONUS_AFTER = [3, 6, 9, 12, 15];
-
-/** Where a level from the old order (its art number) sits now. */
-function moved(oldId: number): number {
-  return LEVELS.find((l) => l.art === oldId)?.id ?? oldId;
+/** The order a save's level numbers count in. */
+function savedOrder(raw: { v?: number; order?: unknown }): number[] {
+  if (Array.isArray(raw.order) && raw.order.every((a) => typeof a === 'number')) return raw.order as number[];
+  if (raw.v === 2) return ORDER_V2;
+  return Array.from({ length: 12 }, (_, i) => i + 1);
 }
 
+const sameOrder = (a: number[]) => a.length === ORDER.length && a.every((x, i) => x === ORDER[i]);
+
 export function loadProgress(): Progress {
-  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {}, bosses: [] };
+  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {}, bosses: [], order: [...ORDER] };
   try {
     const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null');
     if (raw && typeof raw.unlocked === 'number') {
@@ -1091,18 +1197,29 @@ export function loadProgress(): Progress {
         daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
         challenges: raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : undefined,
       };
-      if (raw.v !== PROGRESS_V) {
-        // From the old order: move each level's results to its new place, and
-        // open every level up to the farthest one finished (plus the next)
-        const remap = (r: Record<number, number>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [moved(Number(k)), v]));
+      p.order = [...ORDER];
+      const was = savedOrder(raw);
+      if (!sameOrder(was)) {
+        // Saved in another order: move each level's results to its new place
+        // (by its art number), and open every level up to the farthest one
+        // finished or opened (plus the next). Levels added since then that come
+        // earlier are open too, to play any time.
+        const moved = (oldId: number): number | undefined => LEVELS.find((l) => l.art === was[oldId - 1])?.id;
+        const remap = <T>(r: Record<number, T>): Record<number, T> =>
+          Object.fromEntries(Object.entries(r).flatMap(([k, v]) => { const id = moved(Number(k)); return id ? [[id, v]] : []; }));
         p.best = remap(p.best);
         p.stars = remap(p.stars);
-        p.done = p.done.map(moved);
-        p.current = moved(p.current);
-        p.unlocked = Math.min(LEVELS.length, Math.max(p.unlocked, ...p.done.map((d) => d + 1), p.current));
+        p.letters = remap(p.letters);
+        if (p.challenges) p.challenges = remap(p.challenges);
+        p.done = p.done.map(moved).filter((d): d is number => !!d);
+        p.current = moved(p.current) ?? 1;
+        const opened = moved(p.unlocked) ?? 1;
+        p.unlocked = Math.min(LEVELS.length, Math.max(1, opened, p.current, ...p.done.map((d) => d + 1)));
+        // the bosses moved with their worlds: one is ready to chase when its world's last level is done
+        p.bossTry = BOSSES.filter((b) => b.after && p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
       }
       // From before a lost chase sent players back a level: every boss whose level is done is ready to chase
-      p.bossTry ??= BOSSES.filter((b) => p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
+      p.bossTry ??= BOSSES.filter((b) => b.after && p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
       return p;
     }
     // Carry over the best score from before there were levels

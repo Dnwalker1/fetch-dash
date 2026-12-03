@@ -73,7 +73,7 @@ Finishing a level opens the next one. Best scores are kept per level on the devi
 
 ## Bonus round: Backyard Toss
 
-After levels 3, 6, 9, 12 and 15 the end card offers a 60-second bonus round (or skip it), and each one can be replayed from its 🎾 stop on the trail map once that level is done. The camera looks down a backyard lawn at an angle: things farther up the screen are smaller, drawn behind nearer things, and move more slowly.
+Each world ends with its boss, and beating the boss offers the world's bonus round as the reward (or skip it); a world without a boss yet offers it after its last level. Each can be replayed from its 🎾 stop on the trail map once it's open (see `WORLDS` in src/levels.ts and docs/worlds.md). Backyard Toss stands in for the worlds whose own bonus games aren't built yet. The camera looks down a backyard lawn at an angle: things farther up the screen are smaller, drawn behind nearer things, and move more slowly.
 
 - **Throw:** swipe up from the bottom half of the screen. The direction aims; a longer, faster swipe throws farther. A dotted arc shows the throw while you drag. On a computer, drag up with the mouse, or hold Space to charge and aim with ← →.
 - **Fetch:** the pet dashes after the ball for a moment, then you steer. On a phone, put your thumb anywhere and drag: a joystick appears under it, the pet runs the way you drag, and an arrow ahead of the pet shows where it's headed. With a mouse, hold the button where it should run, or use the arrow keys / WASD.
