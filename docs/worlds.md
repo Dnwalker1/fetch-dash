@@ -19,7 +19,7 @@ Don picked 7 worlds on 3 December, so the rooftop Crow boss waits for a later wo
 Until a level is built it is left out of the trail, so a world can be short for a while.
 Until a bonus game is built (`BONUS_BUILT`) Backyard Toss stands in for it. All seven
 bosses are built (the River Otter, Night Owl and Space Saucer on 3 December, with code-painted
-stand-in art until OpenAI paints them; see docs/round3b.md and docs/painting-list.md).
+stand-ins at first; Elon painted all three, and Vroom-9000 from behind, on 3 December).
 The seven new side-on levels (Agility, Zip-line, Pumpkin Patch, Frozen Pond, Print Shop,
 Rooftops, Carnival) were built the same day, also with code-painted scenery and props
 (`src/art/worldArt.ts`) until their paintings come back.

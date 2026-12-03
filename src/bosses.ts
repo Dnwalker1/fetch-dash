@@ -288,5 +288,7 @@ export function bossDue(p: Progress): BossDef | undefined {
 export function bossArt(b: BossDef): string[] {
   // a chase into the screen also uses the boss seen from behind (<picture>-back), once those are painted and listed in artFiles.ts
   const back = b.view === 'horizon' ? Object.values(b.art).map((k) => `${k}-back`).filter((k) => artFromFile(k)) : [];
-  return [...Object.values(b.art), ...Object.values(b.things), ...back];
+  // (Hoot's glowing eyes, shown over the dark before he swoops)
+  const extra = b.id === 'owl' ? ['owl-eyes'] : [];
+  return [...Object.values(b.art), ...Object.values(b.things), ...back, ...extra];
 }

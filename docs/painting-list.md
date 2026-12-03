@@ -1,9 +1,11 @@
-# Painting list (OpenAI)
+# Painting list
 
-The one list of pictures waiting to be painted. From 3 December 2026 all painting goes to
-OpenAI (Don). **Nothing is sent until Don says the OpenAI account is funded.** Until then
-each picture below is painted in code as a stand-in, at the same size and pose, so the game
-runs and a painted file drops in later with no code change.
+The one list of pictures waiting to be painted. On 3 December 2026 Don split the painting:
+**Elon (Grok) paints the backgrounds, obstacles, props, bosses and bonus-game art** (all of
+this list), and the pets stay with OpenAI. Elon's copy, in five batches by priority:
+https://claude.ai/artifact/MxXb48b5SWmccRxsEyE2vj. Until a picture comes back it is painted
+in code as a stand-in, at the same size and pose, so the game runs and a painted file drops in
+later with no code change.
 
 When a picture comes back:
 
@@ -17,9 +19,11 @@ When a picture comes back:
   sample.
 - Tick it off here.
 
-Rough cost: about 15 to 30 cents a picture.
-
 ## New bosses (PR 2, folder `boss`)
+
+**Done:** all 22, plus Vroom-9000's three views from behind (`vroom-ride-back`,
+`vroom-throw-back`, `vroom-dizzy-back`, 432 x 320 files), painted by Elon (batch 1, 3 December)
+and listed in `BOSS_ART`.
 
 The ride, throw and dizzy poses are one character in one framing (the throw and dizzy are
 the ride picture with the pose changed), facing **left**. The run pose faces **right**.

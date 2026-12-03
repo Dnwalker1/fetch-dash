@@ -50,12 +50,17 @@ const BONUS_ART = [
   'toss-sky', 'toss-lawn', 'toss-hedge', 'toss-ring',
   'toss-pile', 'toss-pile-cat', 'toss-yarn', 'toss-sprinkler', 'toss-drop', 'toss-shadow',
 ];
-/** Boss chases (bosses.ts), in public/art/boss/: painted with OpenAI, 29 November. */
+/** Boss chases (bosses.ts), in public/art/boss/: the first four painted with OpenAI (29 November), the rest by Elon (3 December). */
 const BOSS_ART = [
   'bandit-ride', 'bandit-throw', 'bandit-dizzy', 'bandit-run', 'boss-lid', 'boss-lid-fly', 'boss-peel',
   'honk-ride', 'honk-throw', 'honk-dizzy', 'honk-run', 'boss-melon', 'boss-duckie', 'boss-bread',
   'billy-ride', 'billy-throw', 'billy-dizzy', 'billy-run', 'boss-can', 'boss-hay', 'boss-boot',
   'vroom-ride', 'vroom-throw', 'vroom-dizzy', 'vroom-run', 'boss-fluff', 'boss-sock', 'boss-slipper',
+  // the worlds update (Elon, batch 1, 3 December): the three new bosses and Vroom-9000 from behind
+  'otter-ride', 'otter-throw', 'otter-dizzy', 'otter-run', 'boss-driftwood', 'boss-pail', 'boss-fish',
+  'owl-ride', 'owl-throw', 'owl-dizzy', 'owl-run', 'owl-eyes', 'boss-pinecone', 'boss-acorns', 'boss-twig',
+  'saucer-ride', 'saucer-throw', 'saucer-dizzy', 'saucer-run', 'boss-meteor', 'boss-junk', 'boss-zap',
+  'vroom-ride-back', 'vroom-throw-back', 'vroom-dizzy-back',
 ];
 /**
  * Runs into the screen with depth (src/art/horizon3d.ts), in public/art/horizon/:
