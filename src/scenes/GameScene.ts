@@ -37,6 +37,7 @@ import { paintWorldProps2, paintWorldScenery2 } from '../art/worldArt2';
 import { paintNearArt } from '../art/nearArt';
 import { paintStreetArt, paintZoneArt } from '../art/horizon3d';
 import { RIDE, RIDES, type RideDef } from '../rides';
+import { SKY_ART } from './SkyScene';
 import { rewardedReady, showRewarded } from '../ads';
 import { recordRun } from '../awards';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
@@ -4839,14 +4840,16 @@ export class GameScene extends Phaser.Scene {
    */
   private spawnSpring(x: number): void {
     const gy = this.groundAt(x);
-    const img = this.art(this.add.image(x, gy + 1, 'springboard').setOrigin(0.5, 1).setDepth(0.98));
-    this.addDecor(img);
     // the gold one: the second springboard of the run in a level that has one (not in a boss chase)
     this.springsMade++;
     const gold = !!this.level.boost?.gold && !this.goldMade && !this.boss && this.springsMade >= BOOST.goldAfter;
+    const goldArt = gold && artFromFile('springboard-gold');
+    const img = this.art(this.add.image(x, gy + 1, goldArt ? 'springboard-gold' : 'springboard').setOrigin(0.5, 1).setDepth(0.98));
+    this.addDecor(img);
     if (gold) {
       this.goldMade = true;
-      img.setTint(0xffe27a, 0xffe27a, 0xffc93a, 0xffc93a);
+      // (Elon's gold board; until then the plain one tinted)
+      if (!goldArt) img.setTint(0xffe27a, 0xffe27a, 0xffc93a, 0xffc93a);
       img.preFX?.addGlow(0xffd54a, 4, 0, false, 0.1, 12);
       // a warm glow on the ground under it, and sparkles over it
       const halo = this.add.ellipse(x, gy - 4, BOOST.springW * 1.6, 40, 0xffe066, 0.5).setDepth(0.975);
@@ -6707,6 +6710,8 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
     ...(l.ride ? [RIDES[l.ride.kind].key] : []),
     ...(l.ride?.kind === 'boat' ? ['water', 'water-cap', 'water-cap-blend'] : []),
     ...(l.boost ? ['springboard', 'speed-strip'] : []),
+    // (the gold springboard and the secret sky run it goes up to)
+    ...(l.boost?.gold ? ['springboard-gold', ...SKY_ART] : []),
     ...(l.ball ? [l.ball] : []),
     // (Elon's worlds art: power-ups and signs on every level, and each new level's own extras)
     ...ALWAYS_ART,

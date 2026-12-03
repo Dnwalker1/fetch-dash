@@ -38,7 +38,7 @@ const PROPS = [
   'jack-o', 'lantern-glow', 'scarecrow', 'ice-hole', 'ice-fish', 'press', 'press-leg', 'paper-roll',
   'shirt-cart', 'print-shirt', 'chimney', 'ac-unit', 'roof-gap', 'popcorn', 'asteroid', 'fuel-cell',
   'ride-bus', 'ride-boat', 'ride-zip', 'ride-wagon', 'ride-sled', 'ride-lift', 'ride-coaster',
-  'springboard', 'speed-strip', 'hz-lamp', 'hz-shop', 'cone', 'mailbox', 'hz-pond', 'hz-duck', 'hz-duckling',
+  'springboard', 'springboard-gold', 'speed-strip', 'hz-lamp', 'hz-shop', 'cone', 'mailbox', 'hz-pond', 'hz-duck', 'hz-duckling',
   'hz-flag', 'mine-beam', 'mine-post', 'crystal', 'hz-cart', 'hz-ramp', 'hz-gap', 'hz-arch',
   // (batch 5) power-ups, the FETCH letters, dig spots, warning signs, the tunnels' glow-worms, crystals and holes
   ...ALWAYS_ART,
@@ -68,6 +68,8 @@ const BONUS_ART = [
   'beach-sky', 'beach-lawn', 'beach-hedge', 'frisbee', 'moon-sky', 'moon-lawn', 'moon-hedge',
   'mini-rain-bg', 'broccoli', 'sponge', 'mini-firefly-bg', 'mini-glow', 'mini-snow-bg', 'snow-mound',
   'toy-duck', 'toy-ring', 'toy-rope', 'mini-flirt-bg', 'lure-pom', 'lure-feather', 'mini-star',
+  // the secret sky run (Elon, batch 6, 3 December)
+  'sky-bg', 'sky-cloud', 'sky-puff', 'sky-star',
 ];
 /** Boss chases (bosses.ts), in public/art/boss/: the first four painted with OpenAI (29 November), the rest by Elon (3 December). */
 const BOSS_ART = [

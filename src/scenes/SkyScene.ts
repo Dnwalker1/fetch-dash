@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { artFromFile, markArt, queueArt } from '../art/artFiles';
 import { artScale, circle, ellipse, paint, type Ctx } from '../art/paint';
 import { petLookFor, type PetLook } from '../art/petLook';
 import { SIZE_SCALE, loadPet } from '../art/pets';
@@ -23,6 +24,9 @@ import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_X } from '../config';
  *   sky-star   40 x 40   the big gold treat (5)
  * Shared with the runner: bone (tinted gold here).
  */
+/** Elon's pictures for the sky run (batch 6), in public/art/bonus/. */
+export const SKY_ART = ['bone', 'sky-bg', 'sky-cloud', 'sky-puff', 'sky-star'];
+
 export const SKY = {
   seconds: 16,
   speed: [380, 470] as [number, number], // scroll speed at the start and at the end (px/s)
@@ -89,6 +93,11 @@ export class SkyScene extends Phaser.Scene {
     super({ key: 'sky' });
   }
 
+  preload(): void {
+    // (GameScene queues these with a gold-board level, so they're usually in already)
+    queueArt(this, SKY_ART);
+  }
+
   create(): void {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     this.cameras.main.fadeIn(350, 255, 255, 255);
@@ -101,15 +110,22 @@ export class SkyScene extends Phaser.Scene {
     this.phase = 'play';
     this.paused = false;
     this.gaps = 0;
+    markArt(this);
     paintTreats(this);
     this.paintArt();
 
     // the sky: blue overhead, warm gold low down, a big sun, and far-off clouds drifting by
-    const bg = this.add.graphics().setDepth(-30);
-    bg.fillGradientStyle(0x3d8fe0, 0x3d8fe0, 0xffe2a8, 0xffe2a8, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    const sx = GAME_WIDTH * 0.76;
-    this.add.circle(sx, 120, 92, 0xfff3c4, 0.25).setDepth(-29);
-    this.add.circle(sx, 120, 60, 0xfff6d6, 1).setDepth(-29);
+    const painted = artFromFile('sky-bg');
+    if (painted) {
+      // Elon's sky (its sun and the cloud sea far below are in the picture)
+      this.add.image(GAME_WIDTH / 2, 0, 'sky-bg').setOrigin(0.5, 0).setScale(artScale(this, 'sky-bg')).setDepth(-30);
+    } else {
+      const bg = this.add.graphics().setDepth(-30);
+      bg.fillGradientStyle(0x3d8fe0, 0x3d8fe0, 0xffe2a8, 0xffe2a8, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      const sx = GAME_WIDTH * 0.76;
+      this.add.circle(sx, 120, 92, 0xfff3c4, 0.25).setDepth(-29);
+      this.add.circle(sx, 120, 60, 0xfff6d6, 1).setDepth(-29);
+    }
     for (let i = 0; i < 7; i++) {
       const f = i < 4 ? 0.12 : 0.3;
       const img = this.add
@@ -121,7 +137,7 @@ export class SkyScene extends Phaser.Scene {
       this.puffs.push({ img, f });
     }
     // the cloud sea far below
-    for (let x = -60; x < GAME_WIDTH + 200; x += 170) {
+    if (!painted) for (let x = -60; x < GAME_WIDTH + 200; x += 170) {
       const img = this.add.image(x, GAME_HEIGHT - 4, 'sky-puff').setScale(artScale(this, 'sky-puff', 1.3)).setOrigin(0.5, 0.5).setAlpha(0.75).setTint(0xf2ecdf).setDepth(-15);
       this.puffs.push({ img, f: 0.5 });
     }
