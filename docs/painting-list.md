@@ -197,6 +197,21 @@ are 1280 wide (wide enough for the widest phone) with the ground from y 462.
 | `mini-star` | 28 x 28 | A gold star to collect. |
 | `mini-glow` | 40 x 40 | A firefly: a small body with a soft yellow-green glow (the game tints the gold ones). |
 
+## The secret sky run (3 December, folder `bonus`)
+
+A super bounce on a level's gold springboard (one per world: Open Meadow, Sunset
+Beach, Blossom Garden, Sunny Farm, Snowy Night, Carnival Midway, Moon Run) throws
+the pet up to a short run along the tops of the clouds. Code stand-ins for now
+(`src/scenes/SkyScene.ts`); `springboard-gold` and `sky-bg` get hooked up when they're painted:
+
+| Key | Size (game px) | What it is |
+| --- | --- | --- |
+| `springboard-gold` | same as `springboard` | The springboard in gold and cream, a little sparkly (today the game tints the plain one and adds a glow). |
+| `sky-cloud` | 300 x 90 | A fluffy white cloud to run on, seen from the side, its flat walkable top 18 px down, soft blue shadow underneath. Laid side by side for long clouds, so the left and right ends should blend. |
+| `sky-puff` | 220 x 80 | A soft far-off cloud for the backdrop (the game fades and tints it). |
+| `sky-star` | 40 x 40 | The big gold treat: a shiny gold star. |
+| `sky-bg` | 1280 x 540 | Optional: the sky above the clouds, blue at the top to warm gold low down, a big soft sun upper right. |
+
 ## Still to add
 
 - Earlier wishes still open: rear-view slides (docs/horizon-3d.md, rear-view notes in

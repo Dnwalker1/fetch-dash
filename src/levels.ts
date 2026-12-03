@@ -201,7 +201,13 @@ export interface LevelDef {
    * Springboards and speed strips on the side-on trail (see BOOST in config.ts):
    * which ones this level has, and one every `everyM` meters.
    */
-  boost?: { springs?: boolean; strips?: boolean; everyM: [number, number] };
+  boost?: {
+    springs?: boolean;
+    strips?: boolean;
+    everyM: [number, number];
+    /** one gold springboard per run: a super bounce on it opens the secret sky run (SkyScene). One level per world (Don, 3 Dec). */
+    gold?: boolean;
+  };
   /** A ride (see src/rides.ts): which one, and one every `everyM` meters after the first. */
   ride?: { kind: RideKind; everyM: [number, number] };
   /** Ice (Frozen Pond): the pet skids on after every landing, so it comes up on things faster. */
@@ -302,7 +308,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'crab',
     catChaser: 'crab',
     gawk: ['gull', 'butterfly'],
-    boost: { springs: true, everyM: [150, 210] },
+    boost: { springs: true, everyM: [150, 210], gold: true },
     theme: {
       skyTop: 0x5a4a9c,
       skyBottom: 0xffb36b,
@@ -405,7 +411,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'fox',
     catChaser: 'cardinal',
     gawk: ['owl', 'den'],
-    boost: { springs: true, everyM: [160, 220] },
+    boost: { springs: true, everyM: [160, 220], gold: true },
     ride: { kind: 'sled', everyM: [230, 300] },
     theme: {
       skyTop: 0x0f1a3a,
@@ -506,7 +512,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['bird', 'person', 'butterfly'],
     dig: { firstM: 200, everyM: [420, 520] },
-    boost: { springs: true, everyM: [150, 210] },
+    boost: { springs: true, everyM: [150, 210], gold: true },
     ride: { kind: 'wagon', everyM: [230, 300] },
     theme: {
       skyTop: 0x6ec4ff,
@@ -537,7 +543,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'den', 'bird'],
-    boost: { springs: true, strips: true, everyM: [130, 180] },
+    boost: { springs: true, strips: true, everyM: [130, 180], gold: true },
     theme: {
       skyTop: 0x9fd0f5,
       skyBottom: 0xffe6ef,
@@ -638,7 +644,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'bird',
     gawk: ['butterfly', 'bird', 'den'],
     horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow', extras: ['ducks'], zones: [{ from: 0.5, kind: 'forest' }] },
-    boost: { springs: true, everyM: [120, 160] },
+    boost: { springs: true, everyM: [120, 160], gold: true },
     theme: {
       skyTop: 0x8fd3ff,
       skyBottom: 0xe8f6ff,
@@ -825,7 +831,7 @@ const SPECS: LevelSpec[] = [
     gawk: ['ufo'],
     gravity: 0.45,
     ball: 'moon-ball',
-    boost: { springs: true, everyM: [140, 190] },
+    boost: { springs: true, everyM: [140, 190], gold: true },
     theme: {
       skyTop: 0x05060f,
       skyBottom: 0x141a33,
@@ -1087,7 +1093,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['balloon', 'person'],
     ride: { kind: 'coaster', everyM: [240, 320] },
-    boost: { springs: true, everyM: [170, 230] },
+    boost: { springs: true, everyM: [170, 230], gold: true },
     theme: {
       skyTop: 0x170f3c,
       skyBottom: 0x4c2c6c,

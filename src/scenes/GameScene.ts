@@ -631,8 +631,17 @@ export class GameScene extends Phaser.Scene {
   /** Warning signs over hard obstacles coming up, and the kinds already seen this run */
   private warnSigns: { o: Img; sign: Img }[] = [];
   /** Springboards and speed strips on the trail ahead (see BOOST). */
-  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean; tag?: Phaser.GameObjects.Text }[] = [];
+  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean; tag?: Phaser.GameObjects.Text; gold?: boolean }[] = [];
   private nextBoostAt = Infinity;
+  /**
+   * The secret sky run (Don, 3 Dec): one gold springboard per run in each world's
+   * springboard level (LevelDef.boost.gold). A super bounce on it throws the pet
+   * off the top of the screen into SkyScene, then it drops back in.
+   */
+  private springsMade = 0;
+  private goldMade = false;
+  private skyDue = false;
+  private inSky = false;
   /** In the air off a springboard: a lighter pull, until the pet lands. */
   private springFlight = false;
   private springAt = 0;
@@ -893,6 +902,10 @@ export class GameScene extends Phaser.Scene {
     this.boosts = [];
     this.nextBoostAt = this.level.boost ? BOOST.firstM * SCORE.pixelsPerMeter : Infinity;
     this.springFlight = false;
+    this.springsMade = 0;
+    this.goldMade = false;
+    this.skyDue = false;
+    this.inSky = false;
     this.saveOffered = false;
     this.streak = 0;
     this.streakBest = 0;
@@ -1783,6 +1796,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.state !== 'playing' || this.paused) return;
+    if (this.skyDue && this.petBody.bottom < -30) {
+      this.goSky();
+      return;
+    }
     const dt = deltaMs / 1000;
     if (!this.horizon && !this.rocket) this.steerJump(dt);
 
@@ -4824,15 +4841,32 @@ export class GameScene extends Phaser.Scene {
     const gy = this.groundAt(x);
     const img = this.art(this.add.image(x, gy + 1, 'springboard').setOrigin(0.5, 1).setDepth(0.98));
     this.addDecor(img);
+    // the gold one: the second springboard of the run in a level that has one (not in a boss chase)
+    this.springsMade++;
+    const gold = !!this.level.boost?.gold && !this.goldMade && !this.boss && this.springsMade >= BOOST.goldAfter;
+    if (gold) {
+      this.goldMade = true;
+      img.setTint(0xffe27a, 0xffe27a, 0xffc93a, 0xffc93a);
+      img.preFX?.addGlow(0xffd54a, 4, 0, false, 0.1, 12);
+      // a warm glow on the ground under it, and sparkles over it
+      const halo = this.add.ellipse(x, gy - 4, BOOST.springW * 1.6, 40, 0xffe066, 0.5).setDepth(0.975);
+      this.addDecor(halo as unknown as Img);
+      this.tweens.add({ targets: halo, alpha: { from: 0.2, to: 0.65 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      for (let i = 0; i < 4; i++) {
+        const sp = this.add.star(x - 45 + i * 30, gy - 28 - (i % 2) * 16, 4, 2.5, 8, 0xfff3b0).setDepth(1.1);
+        this.addDecor(sp as unknown as Img);
+        this.tweens.add({ targets: sp, scale: { from: 0.4, to: 1.3 }, alpha: { from: 1, to: 0.25 }, duration: 480, delay: i * 140, yoyo: true, repeat: -1 });
+      }
+    }
     // a bobbing "Run on!" marker above it, so it reads as something to use, not jump
     const tag = this.add
-      .text(x, gy - 58, 'Run on! \u2193', { fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold', color: '#fff8e8', stroke: '#16202a', strokeThickness: 4, resolution: RENDER_SCALE })
+      .text(x, gy - 58, 'Run on! \u2193', { fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold', color: gold ? '#ffe066' : '#fff8e8', stroke: '#16202a', strokeThickness: 4, resolution: RENDER_SCALE })
       .setOrigin(0.5)
       .setDepth(1.12);
     this.decor.add(tag);
     (tag.body as Body).setVelocityX(-this.speed);
     this.tweens.add({ targets: tag, y: gy - 68, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.boosts.push({ img, kind: 'spring', used: false, tag });
+    this.boosts.push({ img, kind: 'spring', used: false, tag, gold });
     this.addDecor(this.add.image(x, gy, 'shadow').setDisplaySize(BOOST.springW * 1.1, 8).setDepth(0.97));
     // where the pet will be when the board throws it (just onto the board's near end)
     const from = x - BOOST.springW / 2 + 8;
@@ -4853,7 +4887,8 @@ export class GameScene extends Phaser.Scene {
     this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + from + reach);
     const scale = this.baseSpeed / this.level.speed.start;
     this.nextSpawnIn = reach + SPAWN.minGap * scale;
-    this.hint('springboard', 'A springboard! Run onto it for a big bounce');
+    if (gold) this.hint('gold-spring', 'A gold springboard! Land a jump right on it to find a secret');
+    else this.hint('springboard', 'A springboard! Run onto it for a big bounce');
   }
 
   /** A speed strip: run over it for a short burst of the Zoomies, with a line of treats to zoom through. */
@@ -4895,7 +4930,7 @@ export class GameScene extends Phaser.Scene {
         if (!this.grounded && !landing) continue; // (in the air over it: sails on by)
         b.used = true;
         b.tag?.destroy();
-        this.springLaunch(b.img, landing);
+        this.springLaunch(b.img, landing, b.gold);
       } else if (this.petBody.bottom >= this.groundAt(px) - 24 && this.state === 'playing' && !this.chasing) {
         b.used = true;
         this.startPower('zoomies', BOOST.stripMs, 'Speed strip! Zoom!');
@@ -4907,7 +4942,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Thrown up by a springboard: a big jump with a lighter pull, until the pet lands. */
-  private springLaunch(board: Img, superBounce = false): void {
+  private springLaunch(board: Img, superBounce = false, gold = false): void {
     this.jump();
     this.jumpFromKey = false; // (holding Space doesn't change this one)
     const a = this.springArc(superBounce);
@@ -4921,8 +4956,14 @@ export class GameScene extends Phaser.Scene {
       this.safeUntil = Math.max(this.safeUntil, this.time.now + a.t * 1000 + 600);
       this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + this.pet.x + reach + 120);
       this.nextSpawnIn = Math.max(this.nextSpawnIn, reach + 120);
-      this.extraTreats += BOOST.superTreats;
-      this.toast(`Super bounce! +${BOOST.superTreats} treats`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+      if (gold) {
+        // up and away to the secret sky run (it goes once the pet is off the top of the screen)
+        this.skyDue = true;
+        this.toast('Super bounce! Up, up and away...', this.darkSky ? '#fff8e8' : '#1d2b1f');
+      } else {
+        this.extraTreats += BOOST.superTreats;
+        this.toast(`Super bounce! +${BOOST.superTreats} treats`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+      }
       sfx.ding();
     }
     this.petBody.setGravityY(a.g - this.physics.world.gravity.y);
@@ -4932,6 +4973,34 @@ export class GameScene extends Phaser.Scene {
     const sy = board.scaleY;
     this.tweens.add({ targets: board, scaleY: { from: sy * 0.55, to: sy }, duration: 420, ease: 'Back.easeOut' });
     this.challengeEvent('spring');
+  }
+
+  /** Off the top of the screen from the gold springboard: the run waits while the pet plays the sky run. */
+  private goSky(): void {
+    this.skyDue = false;
+    this.inSky = true;
+    music.stopMusic(0.2);
+    this.events.once(Phaser.Scenes.Events.RESUME, (_s: unknown, data?: { treats?: number }) => this.backFromSky(data?.treats ?? 0));
+    this.scene.pause();
+    this.scene.launch('sky');
+    this.scene.bringToTop('sky');
+  }
+
+  /** Back from the sky run: the treats it got, and the pet drops back in from the top of the screen. */
+  private backFromSky(treats: number): void {
+    this.inSky = false;
+    this.extraTreats += treats;
+    this.challengeEvent('sky');
+    music.playLevel(this.level.art);
+    this.petBody.setVelocityY(0);
+    const lift = this.petBody.bottom + 10; // (just above the top of the screen)
+    if (lift > 0) this.pet.y -= lift;
+    // (time went on while the run waited: nothing to bump into while the pet drops back down)
+    const fall = Math.max(150, this.speed) * 1.6;
+    this.safeUntil = this.time.now + 2200;
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + this.pet.x + fall + 120);
+    this.nextSpawnIn = Math.max(this.nextSpawnIn, fall + 120);
+    this.toast(treats ? `Secret sky run! +${treats} treats` : 'Back down!', this.darkSky ? '#fff8e8' : '#1d2b1f');
   }
 
   private endSpringFlight(): void {
@@ -5264,7 +5333,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pause(auto = false): void {
-    if (this.state !== 'playing' || this.paused || this.tut?.want) return;
+    if (this.state !== 'playing' || this.paused || this.tut?.want || this.inSky) return;
     this.paused = true;
     music.pauseMusic();
     this.physics.pause();

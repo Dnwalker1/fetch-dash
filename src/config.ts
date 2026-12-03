@@ -348,7 +348,8 @@ export const BOOST = {
   superLandH: 24, // a jump coming down counts as landing on the board within this far above it (px)
   superHeight: 640, // how high a super bounce throws the pet (px): well off the top of the screen
   superAirS: 3, // and how long it's up there
-  superTreats: 20, // treats it's worth
+  superTreats: 20, // treats it's worth (not on the gold board: that one goes to the secret sky run instead)
+  goldAfter: 2, // the gold board (Don, 3 Dec: one per world) is the run's second springboard in a level with one
   stripW: 150, // the strip's width
   stripMs: 2600, // how long its Zoomies burst lasts
   stripTreats: 10, // treats in a line after the strip
