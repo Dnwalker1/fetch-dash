@@ -201,8 +201,8 @@ are 1280 wide (wide enough for the widest phone) with the ground from y 462.
 
 A super bounce on a level's gold springboard (one per world: Open Meadow, Sunset
 Beach, Blossom Garden, Sunny Farm, Snowy Night, Carnival Midway, Moon Run) throws
-the pet up to a short run along the tops of the clouds. Code stand-ins for now
-(`src/scenes/SkyScene.ts`); `springboard-gold` and `sky-bg` get hooked up when they're painted:
+the pet up to a short run along the tops of the clouds (`src/scenes/SkyScene.ts`). All five
+painted by Elon (batch 6, 3 December) and in the game; the code stand-ins stay as the fallback:
 
 | Key | Size (game px) | What it is |
 | --- | --- | --- |
