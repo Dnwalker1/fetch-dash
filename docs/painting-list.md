@@ -126,8 +126,9 @@ back, add them to `PROPS` and queue them with the level's other art (a small cod
 
 ## The last five levels (PR 4)
 
-Same rules as PR 3. The runs into the screen also need their ground tiles: 512 x 512 (game
-px), seen from straight above, tiling top to bottom (the trail tiles) or both ways (the
+Same rules as PR 3. The runs into the screen also need their ground tiles: 512 x 512
+**files, not doubled** (the game tiles them texel for texel, and the graphics card needs a
+power of two, so these are the one exception to the 2x rule), seen from straight above, tiling top to bottom (the trail tiles) or both ways (the
 land); they go in `public/art/horizon/` and are listed in `HORIZON_ART` in
 `src/art/artFiles.ts`.
 
