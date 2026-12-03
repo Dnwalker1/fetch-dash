@@ -79,6 +79,15 @@ export interface BonusResult {
   total: number;
   /** the treat jar after this round */
   jar: number;
+  /**
+   * The other bonus games (3 December) tell their own story: the game's name,
+   * the title, the tally's rows and a tip when nothing was scored. Left out,
+   * it's Backyard Toss's (balls brought back, air catches, golden treats, streaks).
+   */
+  game?: string;
+  title?: string;
+  rows?: [string, number][];
+  tip?: string;
 }
 
 export interface RunResult {
@@ -1961,8 +1970,8 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
   const treat = cat ? '🐟' : '🦴';
   const n = res.returned;
   const toy = cat ? (n === 1 ? 'ball of yarn' : 'balls of yarn') : n === 1 ? 'ball' : 'balls';
-  const title = n ? `${esc(res.name)} brought back ${n} ${toy}!` : "Time's up!";
-  const rows: [string, number][] = [
+  const title = res.title ? esc(res.title) : n ? `${esc(res.name)} brought back ${n} ${toy}!` : "Time's up!";
+  const rows: [string, number][] = res.rows ?? [
     [`Brought back (${n} × ${BONUS.perReturn})`, n * BONUS.perReturn],
     [`Air catches (${res.airCatches} × ${BONUS.airCatch})`, res.airCatches * BONUS.airCatch],
     ['Golden treats', res.golden],
@@ -1977,7 +1986,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
         <div class="col left">${portraitBlock(host, hero, 'Bonus round!')}</div>
         <div class="col right">
           <h1>${title}</h1>
-          <p class="lead">${BONUS_NAMES[bonusGame(res.after ?? 0)]}${n ? '' : ` · Try a shorter throw, then bring the ${cat ? 'yarn' : 'ball'} to the circle`}</p>
+          <p class="lead">${esc(res.game ?? BONUS_NAMES[bonusGame(res.after ?? 0)])}${res.rows ? (res.total || !res.tip ? '' : ` · ${esc(res.tip)}`) : n ? '' : ` · Try a shorter throw, then bring the ${cat ? 'yarn' : 'ball'} to the circle`}</p>
           <ul class="tally">
             ${rows.map(([label, v]) => `<li><span>${label}</span><b>${v ? `+${v}` : '0'}</b></li>`).join('')}
             <li class="sum"><span>Bonus treats</span><b>${treat} +${res.total}</b></li>
@@ -1985,7 +1994,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
           <p class="jarline">Treat jar: <b>${res.jar}</b> ${treat}</p>
           <div class="actions">
             ${next ? '<button class="btn ghost levels-btn">Map</button>' : ''}
-            <button class="btn ghost toss">Toss again</button>
+            <button class="btn ghost toss">${res.rows ? 'Play again' : 'Toss again'}</button>
             <button class="btn primary again">${primary}</button>
           </div>
           <div class="shop">

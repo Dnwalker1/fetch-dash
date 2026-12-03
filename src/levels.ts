@@ -1380,11 +1380,14 @@ export interface WorldDef {
 }
 
 /**
- * The bonus games. Only Backyard Toss is built so far; a world whose game
- * isn't built yet plays Backyard Toss in its place (see bonusGame).
+ * The bonus games. Backyard Toss, Beach Frisbee and Space Fetch are
+ * BonusScene (the same yard game on a lawn, a beach and the Moon); Treat
+ * Rain, Firefly Catch, Snow Dig and Flirt Pole (Feather Wand for cats) are
+ * side-on, in MiniScene. A world whose game isn't in BONUS_BUILT plays
+ * Backyard Toss in its place (see bonusGame).
  */
 export type BonusKind = 'toss' | 'frisbee' | 'rain' | 'firefly' | 'snowdig' | 'flirt' | 'spacefetch';
-export const BONUS_BUILT: BonusKind[] = ['toss'];
+export const BONUS_BUILT: BonusKind[] = ['toss', 'frisbee', 'rain', 'firefly', 'snowdig', 'flirt', 'spacefetch'];
 export const BONUS_NAMES: Record<BonusKind, string> = {
   toss: 'Backyard Toss',
   frisbee: 'Beach Frisbee',

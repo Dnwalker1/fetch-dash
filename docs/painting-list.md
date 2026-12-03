@@ -152,8 +152,41 @@ land); they go in `public/art/horizon/` and are listed in `HORIZON_ART` in
 | `asteroid` | 70 x 60 | A lumpy space rock with craters. |
 | `fuel-cell` | 34 x 44 | A glowing green fuel canister with a lightning bolt. |
 
+## The six bonus games (PR 5)
+
+Same rules: stand-ins are painted in code (`src/art/bonusArt2.ts`) and step aside for a
+file. Beach Frisbee's and Space Fetch's yards are the same sizes and shapes as Backyard
+Toss's (see the list at the top of `src/scenes/BonusScene.ts`: the lawn is a trapezoid, 470
+wide at the back fence and full width at the bottom of the screen; the side picture is
+flipped for the right side). They go in `public/art/bonus/` with the Backyard Toss pictures
+and are added to the bonus art list in `src/art/artFiles.ts`. The side-on games' backdrops
+are 1280 wide (wide enough for the widest phone) with the ground from y 462.
+
+| Key | Size (game px) | What |
+|---|---|---|
+| `beach-sky` | 960 x 140 | Beach Frisbee: blue sky with puffy clouds, the sea out to the horizon with a sailboat, a line of surf along the bottom (where the sand starts, y about 118). |
+| `beach-lawn` | 960 x 422 | Smooth sand, a few shells and pebbles, faint ripples; the same trapezoid as the lawn. |
+| `beach-hedge` | 300 x 422 | A sand dune with beach grass down the left side (flipped for the right). |
+| `frisbee` | 28 x 28 | A bright orange frisbee seen from above at a slight angle. |
+| `moon-sky` | 960 x 140 | Space Fetch: black sky full of stars, Earth hanging in it, the Moon's grey horizon along the bottom. |
+| `moon-lawn` | 960 x 422 | Grey moon dust with craters of all sizes, the same trapezoid. |
+| `moon-hedge` | 300 x 422 | A ridge of grey boulders down the left side. |
+| `mini-rain-bg` | 1280 x 540 | Treat Rain: a sunny backyard with a soft rainbow, green hills, a white picket fence; grass from y 462. |
+| `mini-firefly-bg` | 1280 x 540 | Firefly Catch: a summer night, stars and a big moon, dark trees, a dark lawn from y 462. |
+| `mini-snow-bg` | 1280 x 540 | Snow Dig: a snowy yard, a snowman on the left, a little red house with a snowy roof and lit windows on the right; snow from y 462. |
+| `mini-flirt-bg` | 1280 x 540 | Flirt Pole / Feather Wand: a park at golden hour, low sun, round trees; grass from y 462. |
+| `broccoli` | 32 x 36 | A head of broccoli (falls in Treat Rain: not a treat!). |
+| `sponge` | 34 x 26 | A yellow bath sponge with a green scrub side. |
+| `snow-mound` | 90 x 34 | A small snow pile with a faint golden glow (something is buried in it). |
+| `toy-duck` | 30 x 28 | A yellow rubber duck. |
+| `toy-ring` | 30 x 30 | A red and white rubber ring toy. |
+| `toy-rope` | 34 x 22 | A knotted rope toy. |
+| `lure-pom` | 28 x 28 | The flirt pole's pink fluffy pom (dogs). |
+| `lure-feather` | 26 x 40 | The feather wand's blue feather (cats). |
+| `mini-star` | 28 x 28 | A gold star to collect. |
+| `mini-glow` | 40 x 40 | A firefly: a small body with a soft yellow-green glow (the game tints the gold ones). |
+
 ## Still to add
 
-- The six new bonus games' art (PR 5).
 - Earlier wishes still open: rear-view slides (docs/horizon-3d.md, rear-view notes in
   project memory), horizon depth art.
