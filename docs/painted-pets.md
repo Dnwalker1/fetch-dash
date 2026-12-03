@@ -90,3 +90,30 @@ Pet maker cards for the same bodies were repainted by `tools/mypet/cards.py`,
 four per call, from each look's ready pose. White Bully now uses the refined
 layers instead of its old repaint (dark ears and paws from behind).
 Cost: about $3.70 for the layers and $1.39 for 121 cards.
+
+## Faces and new bodies (3 Dec 2026, later)
+
+Don's review of the likeness test: doubled eyes, cat faces turned toward the
+viewer, and no body for flat-faced pets.
+
+- **Doubled eyes, two causes.** (1) The Husky (`spitz`) and Shepherd (`gsd`)
+  coat layers had an old round eye socket painted on the cheek under the real
+  eye. `tools/mypet/ghosteye.py` finds it in every side-view frame and paints
+  it out (`coat` and `coat-black`). (2) My Pet sent the frames to the image
+  model without the eyes and nose, so the model painted its own eye wherever
+  it liked and the game's eye went on top. It now sends the eyes and nose too
+  (`--face show`, the default) and the prompt asks for one eye, in that spot.
+- **Cats painted face-on.** The paint prompt now asks for a strict side view
+  with one eye showing. Persians, calico and Maine Coon re-ran clean.
+- **New bodies, grown from the nearest one** with `tools/mypet/newbody.py`:
+  the model redraws every frame of the base body as the new breed (same pose
+  and legs, new head, ears and build) and the new outline is kept.
+  - `pug` (from `frenchie`): coats fawn, apricot, silver (tints) and black
+    (painted). The dark muzzle and the eyes are painted into the coat layer,
+    so `detail` only holds the ball.
+  - `cat-persian` (from `cat-longhair`), CAT_BODIES id `persian`: flat face,
+    small low ears. Pattern layers are the long-hair's, cut to the new outline.
+  Cards came from `cards.py`. In the pet maker: Pug after Frenchie, Persian
+  after Long-hair (the search names moved with them).
+- Re-run of the four pug and Persian photos: both pugs now match the Pug body
+  instead of the Frenchie, both Persians the Persian body.

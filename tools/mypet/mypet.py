@@ -52,6 +52,8 @@ Repaint every sprite in image 1 so it is clearly this exact {species} from image
 
 Rules, for every sprite:
 - Keep each sprite's exact outline, pose, size and position in its box. Each sprite must fill the same area as in image 1: do not shrink, move, resize, redraw or add legs, ears or tails. Only the colors and fur inside each outline change.
+- Strict side view: every head is seen exactly from the side, as in image 1, with ONE eye showing and the nose at the front tip of the muzzle. Never turn the face toward the viewer, never paint a second eye, and do not paint eyes anywhere else on the head.
+- The eye and nose already drawn in image 1 stay in exactly the same spot and size: give that eye the pet's own eye color.
 - The markings must sit on the same body parts in every sprite (they are all the same animal running, jumping, sliding, standing, catching, swimming and diving).
 - Same soft painted style as image 1: light from the upper left, a soft belly highlight, outlines a darker shade of the fur (never black outlines).
 - {bg_rule} No glow, no halo, no vignette, no shadows, no ground, no text, no frames, no collars or logos.
@@ -203,7 +205,8 @@ def paint_one(photo_path: Path, args, budget) -> dict:
     side_png = None
     for k, g in enumerate(grids):
         clear = args.bg == 'transparent'
-        gin = G.build(body, g, transparent=clear)
+        # the eyes and nose go to the model too, so it paints its one eye where the game's eye sits
+        gin = G.build(full if args.face == 'show' else body, g, transparent=clear)
         Image.fromarray(np.clip(gin * 255 + 0.5, 0, 255).astype(np.uint8)).save(dest / f'grid{k + 1}-sent.png')
         bg_desc, bg_rule = BG_TEXT[args.bg]
         prompt = (BACK_PROMPT if g['back'] else PAINT_PROMPT).format(n=len(g['cells']), species=species, markings=markings, bg_desc=bg_desc, bg_rule=bg_rule)
@@ -353,6 +356,7 @@ def main(argv=None) -> None:
         p.add_argument('--quality', default='medium', choices=['low', 'medium', 'high'])
         p.add_argument('--back', default='paint', choices=['paint', 'keep'], help='paint the views from behind too (a second picture), or keep the matched look')
         p.add_argument('--bg', default='transparent', choices=list(BG_TEXT), help='background the model paints on')
+        p.add_argument('--face', default='show', choices=['show', 'hide'], help='send the game eye and nose with the frames (show) or leave them out (hide, the first test)')
         p.add_argument('--reuse', action='store_true', help='clean the picture saved from the last run again instead of paying for a new one')
     for p in (mp, pp, bp):
         p.add_argument('--budget', type=float, default=40.0, help='stop before total spend could pass this many dollars')

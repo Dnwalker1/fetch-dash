@@ -32,7 +32,7 @@ import Phaser from 'phaser';
  * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -156,6 +156,21 @@ export const BREEDS: Breed[] = [
       cream: { label: 'Cream', layers: [L('coat', 0xffdfae), L('mark-mask-light', 0xb0906f)] },
     },
     variants: { tail: ['stub', 'screw'] },
+    features: {},
+  },
+  {
+    // Pug and flat-faced mixes: grown from the Frenchie body with OpenAI (Dec 3 2026, tools/mypet/newbody.py).
+    // The face, its dark muzzle and the eyes are painted into the coat layer, so the detail layer only holds the ball.
+    id: 'pug',
+    label: 'Pug',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xe8bf86)] },
+      apricot: { label: 'Apricot', layers: [L('coat', 0xd99a5b)] },
+      silver: { label: 'Silver', layers: [L('coat', 0xd6d0c6)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
     features: {},
   },
   {

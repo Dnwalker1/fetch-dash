@@ -15,6 +15,7 @@ ap.add_argument('--match-only', action='store_true')
 ap.add_argument('--model')
 ap.add_argument('--out', default=str(HERE / 'out' / 'likeness'))
 ap.add_argument('--quality', default='medium')
+ap.add_argument('--face', default='show')
 a = ap.parse_args()
 if a.model:
     O.RATES[a.model] = O.RATES[O.IMAGE_MODEL]; O.IMAGE_MODEL = a.model
@@ -33,7 +34,7 @@ for ph in a.photos:
             rep.write_text(json.dumps({'name': name, 'match': m}, indent=1))
             print(f'{name}: {m.get("look_id")} ({m.get("confidence")}) {m.get("why")}', flush=True)
         else:
-            args = types.SimpleNamespace(name=name, look=None, reuse=True, layout='one', back='paint', bg='transparent', quality=a.quality, steady=0.5)
+            args = types.SimpleNamespace(name=name, look=None, reuse=True, layout='one', back='paint', bg='transparent', quality=a.quality, steady=0.5, face=a.face)
             r = mypet.paint_one(ph, args, budget)
     except O.OpenAIError as e:
         print(f'{name}: {e}', flush=True)

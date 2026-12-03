@@ -35,7 +35,8 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
  *   mark-bicolor        white lower half, legs and face blaze (fixed white)
  *
  * Cat bodies (CAT_BODIES) each have every layer above in all states, in their
- * own folder: cat (shorthair, the default), cat-longhair, cat-chunky, cat-slim.
+ * own folder: cat (shorthair, the default), cat-longhair, cat-persian, cat-chunky,
+ * cat-slim.
  *
  * Files: public/art/pets/<body dir>/<layer>-<state>.webp. Keys:
  * pet-<body dir>-<layer>-<state> (the default body's dir is 'cat', so the
@@ -87,6 +88,8 @@ export const CAT_BODIES: readonly CatBody[] = [
   { id: 'shorthair', label: 'Shorthair', dir: 'cat', fit: 1 },
   // Maine Coon, Persian, Ragdoll, Norwegian Forest, long-haired mixes: long coat, neck ruff, belly fringe, plumed tail
   { id: 'longhair', label: 'Long-hair', dir: 'cat-longhair', fit: 1 },
+  // Persian, Himalayan, Exotic long-hair: flat face, small low ears, long coat (grown from the long-hair body, Dec 3 2026)
+  { id: 'persian', label: 'Persian', dir: 'cat-persian', fit: 1 },
   // British Shorthair, Exotic, Scottish Fold, round-faced cats: deeper body, rounder head, shorter-looking legs
   { id: 'chunky', label: 'Chunky', dir: 'cat-chunky', fit: 1.05 },
   // Siamese, Oriental, Abyssinian, Sphynx-shaped cats: slim body, tucked belly, longer-looking legs, bigger ears, longer finer tail

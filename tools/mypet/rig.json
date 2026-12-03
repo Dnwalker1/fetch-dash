@@ -1010,6 +1010,81 @@
    ]
   },
   {
+   "id": "pug/fawn",
+   "species": "dog",
+   "label": "Pug, fawn",
+   "dir": "public/art/pets/pug/",
+   "choice": {
+    "breed": "pug",
+    "coat": "fawn"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e8bf86"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "pug/apricot",
+   "species": "dog",
+   "label": "Pug, apricot",
+   "dir": "public/art/pets/pug/",
+   "choice": {
+    "breed": "pug",
+    "coat": "apricot"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d99a5b"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "pug/silver",
+   "species": "dog",
+   "label": "Pug, silver",
+   "dir": "public/art/pets/pug/",
+   "choice": {
+    "breed": "pug",
+    "coat": "silver"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d6d0c6"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "pug/black",
+   "species": "dog",
+   "label": "Pug, black",
+   "dir": "public/art/pets/pug/",
+   "choice": {
+    "breed": "pug",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
    "id": "golden/golden",
    "species": "dog",
    "label": "Golden, golden",
@@ -5232,6 +5307,800 @@
     "palette": "white",
     "catPattern": "pointed",
     "catBody": "longhair"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "mark-points",
+     "tint": "#827568"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/brown",
+   "species": "cat",
+   "label": "Cat (persian), brown",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "brown",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/golden",
+   "species": "cat",
+   "label": "Cat (persian), golden",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "golden",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a441"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6dfa8"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/black",
+   "species": "cat",
+   "label": "Cat (persian), black",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "black",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/white",
+   "species": "cat",
+   "label": "Cat (persian), white",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "white",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/grey",
+   "species": "cat",
+   "label": "Cat (persian), grey",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "grey",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/ginger",
+   "species": "cat",
+   "label": "Cat (persian), ginger",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "ginger",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/cream",
+   "species": "cat",
+   "label": "Cat (persian), cream",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "cream",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/brown/tabby",
+   "species": "cat",
+   "label": "Cat (persian), brown, mackerel tabby",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "tabby",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/golden/tabby",
+   "species": "cat",
+   "label": "Cat (persian), golden, mackerel tabby",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "golden",
+    "catPattern": "tabby",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a441"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6dfa8"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/grey/tabby",
+   "species": "cat",
+   "label": "Cat (persian), grey, mackerel tabby",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tabby",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/ginger/tabby",
+   "species": "cat",
+   "label": "Cat (persian), ginger, mackerel tabby",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "ginger",
+    "catPattern": "tabby",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/cream/tabby",
+   "species": "cat",
+   "label": "Cat (persian), cream, mackerel tabby",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "tabby",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/white/calico",
+   "species": "cat",
+   "label": "Cat (persian), white, calico",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "white",
+    "catPattern": "calico",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "mark-calico-orange",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-calico-dark",
+     "tint": "#3a3330"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/cream/calico",
+   "species": "cat",
+   "label": "Cat (persian), cream, calico",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "calico",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-calico-orange",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-calico-dark",
+     "tint": "#3a3330"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/black/tortie",
+   "species": "cat",
+   "label": "Cat (persian), black, tortoiseshell",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "black",
+    "catPattern": "tortie",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#c8692a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/brown/tortie",
+   "species": "cat",
+   "label": "Cat (persian), brown, tortoiseshell",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "tortie",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#e19e65"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/grey/tortie",
+   "species": "cat",
+   "label": "Cat (persian), grey, tortoiseshell",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tortie",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#d9aa88"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/black/tuxedo",
+   "species": "cat",
+   "label": "Cat (persian), black, tuxedo",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "black",
+    "catPattern": "tuxedo",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-tuxedo",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/grey/tuxedo",
+   "species": "cat",
+   "label": "Cat (persian), grey, tuxedo",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tuxedo",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-tuxedo",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/black/bicolor",
+   "species": "cat",
+   "label": "Cat (persian), black, bicolor",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "black",
+    "catPattern": "bicolor",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/grey/bicolor",
+   "species": "cat",
+   "label": "Cat (persian), grey, bicolor",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "bicolor",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/ginger/bicolor",
+   "species": "cat",
+   "label": "Cat (persian), ginger, bicolor",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "ginger",
+    "catPattern": "bicolor",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/brown/bicolor",
+   "species": "cat",
+   "label": "Cat (persian), brown, bicolor",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "bicolor",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/cream/pointed",
+   "species": "cat",
+   "label": "Cat (persian), cream, pointed",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "pointed",
+    "catBody": "persian"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-points",
+     "tint": "#7d674d"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-persian/white/pointed",
+   "species": "cat",
+   "label": "Cat (persian), white, pointed",
+   "dir": "public/art/pets/cat-persian/",
+   "fit": 1,
+   "choice": {
+    "palette": "white",
+    "catPattern": "pointed",
+    "catBody": "persian"
    },
    "layers": [
     {
