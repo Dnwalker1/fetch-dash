@@ -67,6 +67,20 @@ a trail from the ones the player has opened, and a free bonus to start with (Zoo
   - Billy the Mountain Goat (after 15, in his soapbox kart): rolls tin cans, drops hay bales, flings an old boot. Chest 350.
   - Vroom-9000 the robot vacuum (after 21, the finale before space): rolls dust bunnies, drops socks, flings a slipper. Chest 500.
   Each is a bit faster with shorter gaps than the one before. `flyName` and `he` in BossDef give the hint and card wording.
+- Built Dec 3 with the worlds (stand-in art painted in code, `src/art/bossArt2.ts`, until OpenAI paints them; see docs/painting-list.md).
+  Each has its own way to chase (`view` in BossDef):
+  - Ollie the River Otter (Seaside, after Rainy Riverside), `view: 'swim'`: the whole chase is one long stretch of river.
+    He floats driftwood at the pet (faster than the river) and leaves a sand pail bobbing (hop over both), and throws
+    a leaping fish at head height (dive under it). Dizzy, he floats on his back next to the pet: hop into him. Chest 300.
+  - Hoot the Night Owl (Winter Nights, after Night Woods), `view: 'dark'`: a chase in the dark (it brings the dark if
+    its level isn't). He flies high with only his eyes glowing over the dark, and drops pinecones (rolling), acorns
+    (staying put) and a twig at head height. Dizzy, he lands on the trail in the pet's light: jump into him. Chest 450.
+  - Zorp's Space Saucer (Outer Space, its last level), `view: 'rocket'`: the rocket pack goes on at the start and never
+    runs out (no fuel gauge). The saucer bobs up and down and zaps things out at its own height (a meteor coming fast,
+    space junk floating in place, a zap ring coming faster), so the pet flies over or drops under. Dizzy, it sinks
+    low next to the pet: fly into it. Chest 600.
+  The heights and the otter's depth in the water are BOSS_MOVES in GameScene.ts. When their pictures are painted,
+  list them in artFiles.ts (folder `boss`) and the code-painted ones step aside.
 
 ## Space helmet and rocket pack pickup (Don's notes, Nov 30)
 

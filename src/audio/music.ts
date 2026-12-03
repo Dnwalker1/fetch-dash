@@ -663,6 +663,9 @@ const BOSS_MUSIC: Record<string, Play> = {
   honk: { song: 'boss', transpose: 3, bpm: 172, lead: 'p50', drums: 'rock' },
   billy: { song: 'boss', transpose: 5, bpm: 176, bass: 'pump', drums: 'gallop' },
   vroom: { song: 'boss', scale: 'dorian', bpm: 180, lead: 'saw', drums: 'four', bass: 'root8' },
+  otter: { song: 'boss', transpose: -2, bpm: 164, lead: 'tri', drums: 'shuffle', harm: 'arp' },
+  owl: { song: 'boss', scale: 'harmonic', transpose: -3, bpm: 158, lead: 'p25', drums: 'half', bass: 'walk' },
+  saucer: { song: 'boss', scale: 'lydian', transpose: 2, bpm: 184, lead: 'saw', drums: 'four', bass: 'gallop', harm: 'arp' },
 };
 
 // ---------- Turning a song into notes ----------

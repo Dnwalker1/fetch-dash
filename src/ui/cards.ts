@@ -61,6 +61,8 @@ export interface CardHost {
   playBonus?(after: number): void;
   /** Starts a boss chase (bosses.ts). */
   playBoss?(id: string): void;
+  /** The address of a boss picture: its painted file, or the code-painted stand-in while there's no file yet. */
+  bossPic?(key: string): string;
   /** Starts today's Daily Trail (daily.ts). */
   playDaily?(): void;
 }
@@ -1897,7 +1899,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
         <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
         <div class="col right">
           <div class="bosshead">
-            <img src="./art/boss/${b.art[res.won ? 'run' : 'ride']}.webp" alt="${esc(b.name)}" />
+            <img src="${host.bossPic?.(b.art[res.won ? 'run' : 'ride']) ?? `./art/boss/${b.art[res.won ? 'run' : 'ride']}.webp`}" alt="${esc(b.name)}" />
             <div>
               <h1>${title}</h1>
               <p class="lead">${lead}</p>

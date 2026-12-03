@@ -50,11 +50,18 @@ export interface BossDef {
   /** one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws */
   phases: { throws: BossThrow[]; gapMs: [number, number] }[];
   /**
-   * 'horizon': the chase runs into the screen, down the 3D trail of the level
-   * before (Vroom-9000 on Canyon Highway): the boss rides ahead and throws into
-   * the lanes. Left out: the usual side-on chase.
+   * How the chase goes (left out: the usual side-on chase on the trail).
+   * 'horizon': it runs into the screen, down the 3D trail of the level before
+   *   (Vroom-9000 on Canyon Highway): the boss rides ahead and throws into the lanes.
+   * 'swim': the whole chase is in the river (the River Otter): the pet swims,
+   *   hops over what floats at it and dives under what leaps at its head.
+   * 'dark': a chase at night (the Night Owl): the boss flies high, only its
+   *   eyes show in the dark, and it lands when it's dizzy (jump to tag it).
+   * 'rocket': the pet wears a rocket pack that never runs out (the Space
+   *   Saucer): the boss bobs up and down and throws at its own height, so the
+   *   pet flies over or under; fly into it while it's dizzy to tag it.
    */
-  view?: 'horizon';
+  view?: 'horizon' | 'swim' | 'dark' | 'rocket';
   /** the trail's speed in the chase (px per second); it doesn't speed up */
   speed: number;
   /** treats put in the jar the first time it's beaten */
@@ -157,6 +164,78 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 400,
     chest: 500,
+  },
+  {
+    id: 'otter',
+    name: 'Ollie the River Otter',
+    short: 'Ollie',
+    icon: '\u{1F9A6}',
+    after: 0,
+    world: '',
+    blurb: 'Ollie the otter swam off with the ball! Hop over what he floats your way, dive under his fish, then hop into him 3 times',
+    art: { ride: 'otter-ride', throw: 'otter-throw', dizzy: 'otter-dizzy', run: 'otter-run' },
+    things: { roll: 'boss-driftwood', drop: 'boss-pail', fly: 'boss-fish' },
+    intro: 'Ollie swam off with the ball! Into the river after him',
+    dizzy: 'Ollie got water up his nose! Hop to tag him!',
+    flyName: 'the fish',
+    he: 'he',
+    view: 'swim',
+    carry: { x: 0.86, y: 0.5 },
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll'], gapMs: [1800, 2200] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll'], gapMs: [1550, 1900] },
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'roll'], gapMs: [1350, 1650] },
+    ],
+    speed: 340,
+    chest: 300,
+  },
+  {
+    id: 'owl',
+    name: 'Hoot the Night Owl',
+    short: 'Hoot',
+    icon: '\u{1F989}',
+    after: 0,
+    world: '',
+    blurb: 'Hoot the owl flew off with the ball into the dark! Watch for his glowing eyes, dodge what he drops, then jump to tag him 3 times when he lands',
+    art: { ride: 'owl-ride', throw: 'owl-throw', dizzy: 'owl-dizzy', run: 'owl-run' },
+    things: { roll: 'boss-pinecone', drop: 'boss-acorns', fly: 'boss-twig' },
+    intro: 'Hoot flew off with the ball! Watch for his glowing eyes',
+    dizzy: 'Hoot flew into a branch and landed! Jump to tag him!',
+    flyName: 'the twig',
+    he: 'he',
+    view: 'dark',
+    carry: { x: 0.46, y: 0.9 },
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1600, 2000] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1400, 1700] },
+      { throws: ['roll', 'fly', 'roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1200, 1450] },
+    ],
+    speed: 380,
+    chest: 450,
+  },
+  {
+    id: 'saucer',
+    name: 'Zorp\u2019s Space Saucer',
+    short: 'Zorp',
+    icon: '\u{1F6F8}',
+    after: 0,
+    world: '',
+    blurb: 'Zorp beamed the ball up into his saucer! Fly your rocket pack over and under what he zaps out, then fly into him 3 times',
+    art: { ride: 'saucer-ride', throw: 'saucer-throw', dizzy: 'saucer-dizzy', run: 'saucer-run' },
+    things: { roll: 'boss-meteor', drop: 'boss-junk', fly: 'boss-zap' },
+    intro: 'Zorp beamed up the ball! Rocket pack on: hold to fly',
+    dizzy: 'Zorp\u2019s saucer is sputtering! Fly into it to tag it!',
+    flyName: 'the zap',
+    he: 'he',
+    view: 'rocket',
+    carry: { x: 0.5, y: 0.92 },
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1500, 1900] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1300, 1600] },
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'drop', 'fly'], gapMs: [1100, 1400] },
+    ],
+    speed: 400,
+    chest: 600,
   },
 ];
 
