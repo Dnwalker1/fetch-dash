@@ -6,7 +6,7 @@ import { GAME_HEIGHT, GAME_WIDTH, HORIZON, WARN, skyPlacement } from '../config'
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 import type { BossDef, BossThrow } from '../bosses';
-import { groundTile, paintDark, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
+import { groundTile, paintDark, paintHorizonWorldArt, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
 
 /**
  * A run into the screen: the trail turns and heads for a vanishing point on
@@ -229,6 +229,8 @@ export class HorizonRun {
   private landKeys = { ground: '', road: '' };
   /** In the dark: everything but the pet's cone of light (see LevelDef.horizon.dark). */
   private dark?: Img;
+  /** The mine cart the pet rides in (Mine Cart Caverns), drawn over its legs. */
+  private cart?: Img;
 
   constructor(
     private host: HorizonHost,
@@ -251,6 +253,9 @@ export class HorizonRun {
     this.midX = host.back ? GAME_WIDTH / 2 : HORIZON.petX;
     this.vanishX = host.back ? GAME_WIDTH / 2 + 16 : HORIZON.vanishX;
     paintRamp(host.scene);
+    paintHorizonWorldArt(host.scene);
+    // Mine Cart Caverns: the pet rides the whole way in a mine cart
+    if (this.look === 'mine') this.cart = host.scene.add.image(0, 0, 'hz-cart').setOrigin(0.5, 0);
     this.drawBack();
     if (host.level.horizon?.dark) {
       const key = paintDark(host.scene, GAME_WIDTH, GAME_HEIGHT, HORIZON.nearY - 40, HORIZON.horizonY - 10);
@@ -268,6 +273,11 @@ export class HorizonRun {
 
   get done(): boolean {
     return this.traveled >= this.lengthPx;
+  }
+
+  /** How far along this run is (0 to 1), for the scene (the ski slope speeds up). */
+  get share(): number {
+    return this.progress;
   }
 
   /** How far along this run is (0 to 1). */
@@ -292,6 +302,12 @@ export class HorizonRun {
     this.airAt = this.clock;
     this.airMs = HORIZON.jumpMs;
     this.airH = HORIZON.jumpHeight;
+    // (low gravity on the comet: a longer, floatier jump)
+    const g = this.host.level.gravity;
+    if (g) {
+      this.airMs /= Math.sqrt(g);
+      this.airH *= 1.25;
+    }
     sfx.jump();
   }
 
@@ -468,6 +484,8 @@ export class HorizonRun {
     this.chase = undefined;
     this.back.forEach((o) => o.destroy());
     this.back = [];
+    this.cart?.destroy();
+    this.cart = undefined;
     this.bands = [];
     sp.setAngle(0);
     sp.setDepth(this.petDepth);
@@ -528,8 +546,8 @@ export class HorizonRun {
       return o;
     };
     const skyKey = `sky-${this.host.level.art}`;
-    if (this.look === 'burrow') {
-      // underground: dark earth all the way up
+    if (this.look === 'burrow' || this.look === 'mine') {
+      // underground: dark earth (or rock) all the way up
       const g = add(sc.add.graphics().setDepth(DEPTH_BACK));
       g.fillGradientStyle(0x120c08, 0x120c08, 0x3a2818, 0x3a2818, 1);
       g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
@@ -543,7 +561,7 @@ export class HorizonRun {
       g.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     }
     // the level's farthest painted layer, sitting on the horizon (not underground)
-    const far = this.look === 'burrow' ? undefined : t.layers.find((l) => sc.textures.exists(l.key));
+    const far = this.look === 'burrow' || this.look === 'mine' ? undefined : t.layers.find((l) => sc.textures.exists(l.key));
     if (far) {
       const src = sc.textures.get(far.key).getSourceImage() as HTMLImageElement;
       const scale = far.src ? (far.scale ?? 1) * 0.55 : artScale(sc, far.key, 0.55);
@@ -563,7 +581,7 @@ export class HorizonRun {
     }
     // the land under the strips, for the sliver just under the horizon
     // (underground the haze is dark)
-    const haze = this.look === 'burrow' ? 0x1a120c : t.haze;
+    const haze = this.look === 'burrow' || this.look === 'mine' ? 0x1a120c : t.haze;
     const g = add(sc.add.graphics().setDepth(DEPTH_BACK + 0.02));
     g.fillGradientStyle(haze, haze, t.grass, t.grass, 1);
     g.fillRect(0, HORIZON.horizonY, GAME_WIDTH, 40);
@@ -732,6 +750,12 @@ export class HorizonRun {
       .setAlpha(Math.max(0.6, 1 - h / 400))
       .setDepth(this.depthOf(0) - 0.002);
     this.dark?.setPosition(x, 0);
+    if (this.cart) {
+      // (the cart hops with the pet, its tub over the pet's legs)
+      // (its rim about halfway up the pet, its wheels on the rails under it)
+      const w = Math.max(40, sp.displayHeight * 0.9);
+      this.cart.setPosition(x, sp.y - sp.displayHeight * 0.45).setScale(w / this.cart.width).setAngle(sp.angle).setDepth(sp.depth + 0.0005);
+    }
     this.placeChase();
     this.drawCues();
   }
@@ -968,7 +992,10 @@ export class HorizonRun {
       if (lane === arch) this.addArch(lane, z);
       else this.addObstacle(Phaser.Utils.Array.GetRandom(kinds), lane, z);
     }
-    if (arch !== undefined) this.host.hint('horizon-arch', this.touch ? 'A rock arch! Swipe down to duck under it' : 'A rock arch! Press ↓ to duck under it');
+    if (arch !== undefined) {
+      const what = this.look === 'mine' ? 'A low beam' : 'A rock arch';
+      this.host.hint(`horizon-arch-${this.look}`, this.touch ? `${what}! Swipe down to duck under it` : `${what}! Press ↓ to duck under it`);
+    }
     // a tumbleweed rolling across the lanes, timed to cross somewhere near the pet
     if (x.has('roll') && Math.random() < 0.3 + 0.2 * this.progress) this.addRoller(z + Phaser.Math.Between(250, 420));
     // a springboard in an open lane now and then, with treats hanging along the big jump's arc
@@ -1115,10 +1142,10 @@ export class HorizonRun {
     const sc = this.host.scene;
     // (until one is painted for it, the level's own tree, sunflower or cactus, shown bigger)
     const painted = `hz-near-${this.look}`;
-    const key = sc.textures.exists(painted) ? painted : this.zoneAt(this.traveled + z) === 'forest' ? 'hz-tree' : { meadow: 'hz-tree', sunflowers: 'hz-sunflower', canyon: 'cactus', street: 'hz-lamp', woods: 'hz-tree', burrow: 'rock' }[this.look];
+    const key = sc.textures.exists(painted) ? painted : this.zoneAt(this.traveled + z) === 'forest' ? 'hz-tree' : { meadow: 'hz-tree', sunflowers: 'hz-sunflower', canyon: 'cactus', street: 'hz-lamp', woods: 'hz-tree', burrow: 'rock', snow: 'tree-snow', mine: 'mine-post', comet: 'ice-rock' }[this.look];
     if (!sc.textures.exists(key)) return;
     const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
-    const big = (key === painted ? 1.1 : key === 'hz-tree' ? 2 : key === 'hz-lamp' ? 1.7 : 2.6) * (1 + Math.random() * 0.35);
+    const big = (key === painted ? 1.1 : key === 'hz-tree' || key === 'tree-snow' ? 2 : key === 'hz-lamp' || key === 'mine-post' ? 1.7 : 2.6) * (1 + Math.random() * 0.35);
     const base = artScale(sc, key, big);
     const shadow = sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.9 * artScale(sc, 'shadow'));
     this.things.push({ img, z, lane: side * (2.45 + Math.random() * 0.4), kind: 'scenery', lift: 0, h: 0, base, shadow });
@@ -1127,7 +1154,7 @@ export class HorizonRun {
   /** A sandstone arch over one lane: too low to run under standing up. */
   private addArch(lane: number, z: number): void {
     const sc = this.host.scene;
-    const img = sc.add.image(0, 0, 'hz-arch').setOrigin(0.5, 1);
+    const img = sc.add.image(0, 0, this.look === 'mine' ? 'mine-beam' : 'hz-arch').setOrigin(0.5, 1);
     // as wide as the lane at the pet's distance
     const base = (HORIZON.laneGap * 0.98) / (img.width * NEAR_SCALE);
     this.things.push({ img, z, lane, kind: 'obstacle', lift: 0, h: 0, base, overhead: true });
@@ -1178,6 +1205,10 @@ export class HorizonRun {
       this.addDarkScenery(scenery, side, z);
       return;
     }
+    if (scenery === 'snow' || scenery === 'mine' || scenery === 'comet') {
+      this.addWorldScenery(scenery, side, z);
+      return;
+    }
     const kinds =
       scenery === 'sunflowers'
         ? ['hz-sunflower', 'hz-sunflower', 'hz-sunflower', 'hz-bush', 'hz-post']
@@ -1206,6 +1237,27 @@ export class HorizonRun {
     const lane = side * (rock ? 2.3 + Math.random() * 1.6 : 2.4 + Math.random() * 2.2);
     const big = rock ? 2.2 + Math.random() * 1.6 : key === 'hz-tree' ? 1.5 + Math.random() * 0.5 : 1;
     const shadow = sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
+    this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
+  }
+
+  /**
+   * Ski Slope: snowy pines, and slalom flags along the piste's edges (red on
+   * the left, blue on the right). Mine Cart Caverns: timber props with lanterns,
+   * glowing crystals and boulders. Comet Run: big ice rocks and crystals.
+   */
+  private addWorldScenery(scenery: 'snow' | 'mine' | 'comet', side: number, z: number): void {
+    const sc = this.host.scene;
+    const kinds = scenery === 'snow' ? ['tree-snow', 'tree-snow', 'hz-flag', 'hz-flag'] : scenery === 'mine' ? ['mine-post', 'mine-post', 'crystal', 'rock'] : ['ice-rock', 'ice-rock', 'crystal'];
+    const key = Phaser.Utils.Array.GetRandom(kinds);
+    if (!sc.textures.exists(key)) return;
+    const img = sc.add.image(0, 0, key).setOrigin(0.5, 1);
+    if (key === 'hz-flag') img.setTint(side < 0 ? 0xff5a4a : 0x4a7aff);
+    if (key === 'rock') img.setTint(0x8a8088);
+    if (key === 'crystal' && scenery === 'comet') img.setTint(0xc8f4ff);
+    const edge = key === 'hz-flag' || key === 'mine-post';
+    const lane = side * (edge ? 2.1 + Math.random() * 0.15 : 2.6 + Math.random() * 2.6);
+    const big = key === 'tree-snow' ? 1.5 + Math.random() * 0.6 : key === 'ice-rock' || key === 'rock' ? 2 + Math.random() * 1.4 : key === 'crystal' ? 1.2 + Math.random() * 0.6 : 1.1;
+    const shadow = key === 'crystal' ? undefined : sc.add.image(0, 0, 'shadow').setData('w', ((img.width / resOf(sc, key)) * big / 64) * 0.85 * artScale(sc, 'shadow')).setData('a', 0.5);
     this.things.push({ img, z, lane, kind: 'scenery', lift: 0, h: 0, base: artScale(sc, key, big), shadow });
   }
 

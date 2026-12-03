@@ -12,17 +12,17 @@ import { blob, circle, css, ellipse, fillOut, grain, lin, line, paint, rad, roun
  * (docs/painting-list.md): paint() steps aside for any key with a file.
  */
 
-const W = 1024;
+export const W = 1024;
 
 /** Draws a shape at x, and again a strip's width away if it hangs over an end, so the strip tiles. */
-function wrap(x: number, reach: number, draw: (x: number) => void): void {
+export function wrap(x: number, reach: number, draw: (x: number) => void): void {
   draw(x);
   if (x < reach) draw(x + W);
   if (x > W - reach) draw(x - W);
 }
 
 /** A scenery strip, `h` px tall, standing on its bottom edge. */
-function strip(scene: Phaser.Scene, key: string, h: number, draw: (c: Ctx, h: number) => void): void {
+export function strip(scene: Phaser.Scene, key: string, h: number, draw: (c: Ctx, h: number) => void): void {
   paint(scene, key, W, h, (c) => draw(c, h));
 }
 
@@ -44,7 +44,7 @@ export function paintWorldProps(scene: Phaser.Scene): void {
 // ---------- Shared shapes ----------
 
 /** Rolling hills along a strip's bottom, as a filled band. */
-function hills(c: Ctx, h: number, base: number, amp: number, waves: number[], color: number | CanvasGradient, seed: number): void {
+export function hills(c: Ctx, h: number, base: number, amp: number, waves: number[], color: number | CanvasGradient, seed: number): void {
   const r = seeded(seed);
   const ph = waves.map(() => r() * Math.PI * 2);
   c.beginPath();
@@ -61,7 +61,7 @@ function hills(c: Ctx, h: number, base: number, amp: number, waves: number[], co
 }
 
 /** A pine tree, its base at (x, y). */
-function pine(c: Ctx, x: number, y: number, hgt: number, color: number, snow = 0): void {
+export function pine(c: Ctx, x: number, y: number, hgt: number, color: number, snow = 0): void {
   const tiers = 4;
   for (let i = 0; i < tiers; i++) {
     const t = i / tiers;
@@ -90,7 +90,7 @@ function pine(c: Ctx, x: number, y: number, hgt: number, color: number, snow = 0
 }
 
 /** A round leafy crown (a puff of circles). */
-function crown(c: Ctx, x: number, y: number, rr: number, color: number, seed: number): void {
+export function crown(c: Ctx, x: number, y: number, rr: number, color: number, seed: number): void {
   const r = seeded(seed);
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;

@@ -663,6 +663,11 @@ const LEVEL_MUSIC: Record<number, Play> = {
   31: { song: 'jungle', transpose: 2, bpm: 146, lead: 'tri', drums: 'tribal', harm: 'arp' }, // Rainforest Zip-line
   32: { song: 'night', scale: 'harmonic', bpm: 128, lead: 'p25', drums: 'shuffle' }, // Pumpkin Patch Night
   35: { song: 'town', scale: 'mixo', transpose: 4, bpm: 144, lead: 'p12', drums: 'four', bass: 'boogie' }, // Print Shop
+  25: { song: 'snow', transpose: 5, bpm: 164, lead: 'p25', drums: 'rock', harm: 'arp' }, // Ski Slope
+  27: { song: 'beach', scale: 'dorian', transpose: -5, bpm: 104, lead: 'tri', drums: 'soft', harm: 'arp' }, // Coral Reef
+  30: { song: 'burrow', transpose: 3, bpm: 150, lead: 'p50', drums: 'gallop', bass: 'gallop' }, // Mine Cart Caverns
+  33: { song: 'rings', scale: 'minor', transpose: -2, bpm: 140, lead: 'p25', drums: 'rock' }, // Asteroid Belt
+  34: { song: 'space', transpose: 4, bpm: 150, lead: 'p12', harm: 'arp' }, // Comet Run
 };
 
 /** Each boss chase gets its own take on the chase tune (by BossDef.id). */

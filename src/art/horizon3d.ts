@@ -20,7 +20,7 @@ import { blade, circle, css, ellipse, fillOut, leaf, line, lin, paint, rrect, se
  * <look> is the level's horizon scenery: meadow, sunflowers or canyon.
  */
 
-export type HorizonLook = 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow';
+export type HorizonLook = 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow' | 'snow' | 'mine' | 'comet';
 
 /** Tiles are this many texels square. */
 export const TILE = 512;
@@ -97,6 +97,7 @@ export function groundTile(scene: Phaser.Scene, look: HorizonLook, t: Theme): st
   if (look === 'street') return streetGround(scene, t);
   if (look === 'woods') return zoneTiles(scene, 'forest', 'meadow', t).ground;
   if (look === 'burrow') return burrowGround(scene, t);
+  if (look === 'snow' || look === 'mine' || look === 'comet') return worldGround(scene, look, t);
   return tile(scene, `hz-ground-${look}`, (c) => {
     const r = seeded(look === 'canyon' ? 31 : look === 'sunflowers' ? 23 : 17);
     c.fillStyle = css(t.grass);
@@ -149,6 +150,7 @@ const LANE_U = 0.5 / (2 * ROAD_HALF); // between lanes, from the middle
 export function roadTile(scene: Phaser.Scene, look: HorizonLook, t: Theme): string {
   if (look === 'street') return streetRoad(scene, t);
   if (look === 'burrow') return burrowRoad(scene, t);
+  if (look === 'snow' || look === 'mine' || look === 'comet') return worldRoad(scene, look, t);
   return tile(scene, `hz-road-${look}`, (c) => {
     const r = seeded(look === 'canyon' ? 7 : 5);
     const e = EDGE_U * TILE;
@@ -635,5 +637,278 @@ function burrowRoad(scene: Phaser.Scene, t: Theme): string {
       c.fillRect(x, 0, 10, TILE);
     }
     void t;
+  });
+}
+
+// ---------- The worlds' runs into the screen (3 December) ----------
+
+/**
+ * Ski Slope (snow), Mine Cart Caverns (mine) and Comet Run (comet). Painted
+ * in code until OpenAI paints them (docs/painting-list.md):
+ *
+ *   hz-ground-snow / hz-road-snow    deep snow beside a groomed piste with ski tracks
+ *   hz-ground-mine / hz-road-mine    rocky cave floor; three mine-cart tracks on sleepers
+ *   hz-ground-comet / hz-road-comet  a comet's icy crust with craters; a smooth ice lane
+ *   hz-flag 30x70                    a slalom flag on a pole (red or blue by tint)
+ *   mine-beam 180x150                a timber frame over one track (duck under it)
+ *   mine-post 40x150                 a timber prop with a lantern, beside the tracks
+ *   crystal 60x70                    a cluster of glowing crystals
+ *   hz-cart 110x70                   the mine cart from behind (the pet rides in it)
+ */
+function worldGround(scene: Phaser.Scene, look: 'snow' | 'mine' | 'comet', t: Theme): string {
+  return tile(scene, `hz-ground-${look}`, (c) => {
+    const r = seeded(look === 'snow' ? 61 : look === 'mine' ? 67 : 71);
+    if (look === 'snow') {
+      c.fillStyle = css(0xeef5fc);
+      c.fillRect(0, 0, TILE, TILE);
+      blotches(c, r, 40, 0xc6d8ec, 0.55, [40, 120]);
+      blotches(c, r, 30, 0xffffff, 0.7, [30, 90]);
+      // drifts: soft curved ridges
+      for (let i = 0; i < 18; i++) {
+        const x = r() * TILE;
+        const y = r() * TILE;
+        const w = 50 + r() * 80;
+        wrapped(x, y, w, (px, py) => line(c, [[px, py], [px + w * 0.5, py - 6], [px + w, py]], 0xa8c0dc, 2.4, 0.4));
+      }
+      // sparkles
+      for (let i = 0; i < 70; i++) wrapped(r() * TILE, r() * TILE, 4, (px, py) => {
+        circle(c, px, py, 1.4);
+        c.fillStyle = css(0xffffff, 0.9);
+        c.fill();
+      });
+    } else if (look === 'mine') {
+      c.fillStyle = css(0x3a3230);
+      c.fillRect(0, 0, TILE, TILE);
+      blotches(c, r, 40, 0x241e1c, 0.6, [40, 110]);
+      blotches(c, r, 26, 0x5a4c44, 0.4, [30, 80]);
+      pebbles(c, r, 90, 0x6a625c);
+      // a few chips of crystal in the rock
+      const glints = [0x7ad8ff, 0xc08aff, 0x8affc8];
+      for (let i = 0; i < 26; i++) {
+        const col = glints[i % glints.length];
+        wrapped(r() * TILE, r() * TILE, 6, (px, py) => {
+          c.beginPath();
+          c.moveTo(px, py - 4);
+          c.lineTo(px + 2.5, py);
+          c.lineTo(px, py + 4);
+          c.lineTo(px - 2.5, py);
+          c.closePath();
+          c.fillStyle = css(col, 0.85);
+          c.fill();
+        });
+      }
+    } else {
+      c.fillStyle = css(t.grass);
+      c.fillRect(0, 0, TILE, TILE);
+      blotches(c, r, 40, t.grassDark, 0.55, [40, 110]);
+      blotches(c, r, 30, shade(t.grass, 0.2), 0.5, [30, 90]);
+      // craters: a dark bowl with a lit rim
+      for (let i = 0; i < 9; i++) {
+        const rr = 14 + r() * 26;
+        wrapped(r() * TILE, r() * TILE, rr + 4, (px, py) => {
+          ellipse(c, px, py, rr, rr * 0.6);
+          c.fillStyle = css(t.grassDark, 0.7);
+          c.fill();
+          ellipse(c, px + rr * 0.12, py + rr * 0.06, rr * 0.8, rr * 0.45);
+          c.fillStyle = css(shade(t.grassDark, -0.2), 0.6);
+          c.fill();
+          c.beginPath();
+          c.ellipse(px, py, rr, rr * 0.6, 0, Math.PI * 0.1, Math.PI * 0.9);
+          c.strokeStyle = css(0xffffff, 0.5);
+          c.lineWidth = 2;
+          c.stroke();
+        });
+      }
+      for (let i = 0; i < 50; i++) wrapped(r() * TILE, r() * TILE, 4, (px, py) => {
+        circle(c, px, py, 1.2);
+        c.fillStyle = css(0xffffff, 0.8);
+        c.fill();
+      });
+    }
+  });
+}
+
+function worldRoad(scene: Phaser.Scene, look: 'snow' | 'mine' | 'comet', t: Theme): string {
+  return tile(scene, `hz-road-${look}`, (c) => {
+    const r = seeded(look === 'snow' ? 73 : look === 'mine' ? 79 : 97);
+    const e = EDGE_U * TILE;
+    const lanes = [-1, 0, 1].map((lane) => (0.5 + lane * LANE_U * 2) * TILE);
+    if (look === 'snow') {
+      // groomed snow: fine corduroy lines, and ski tracks down each lane
+      c.fillStyle = css(0xf6faff);
+      c.fillRect(e, 0, TILE - e * 2, TILE);
+      blotches(c, r, 20, 0xdbe8f6, 0.5, [30, 80], 1.5);
+      for (let x = e + 6; x < TILE - e; x += 9) line(c, [[x, 0], [x, TILE]], 0xd8e4f2, 1, 0.6);
+      for (const x of lanes) {
+        for (const dx of [-9, 9]) line(c, [[x + dx, 0], [x + dx, TILE]], 0xb4c8e0, 2.2, 0.7);
+      }
+      // the piste's edge: a line of blue paint dots
+      for (const side of [0, 1]) {
+        const x = side ? TILE - e - 4 : e + 4;
+        for (let y = 16; y < TILE; y += 64) {
+          circle(c, x, y, 4);
+          c.fillStyle = css(0x3a72d8, 0.75);
+          c.fill();
+        }
+      }
+    } else if (look === 'mine') {
+      // gravel between the rails, sleepers across, two steel rails per track
+      c.fillStyle = css(0x4a403a);
+      c.fillRect(e, 0, TILE - e * 2, TILE);
+      blotches(c, r, 26, 0x2e2622, 0.5, [30, 80], 1.4);
+      pebbles(c, r, 70, 0x6a5e56, e + 6, TILE - e - 6);
+      const half = LANE_U * TILE * 0.62;
+      for (const x of lanes) {
+        for (let y = 0; y < TILE; y += 32) {
+          rrect(c, x - half - 10, y + 8, (half + 10) * 2, 12, 3);
+          fillOut(c, css(shade(0x7a5434, (r() - 0.5) * 0.2)), 0x3a2414, 1.2);
+        }
+        for (const dx of [-half, half]) {
+          c.fillStyle = css(0x2a2626);
+          c.fillRect(x + dx - 4, 0, 8, TILE);
+          c.fillStyle = css(0xb8c0c8, 0.9);
+          c.fillRect(x + dx - 3, 0, 3, TILE);
+        }
+      }
+      for (const side of [0, 1]) {
+        const x = side ? TILE - e - 10 : e;
+        c.fillStyle = css(0x1e1816, 0.9);
+        c.fillRect(x, 0, 10, TILE);
+      }
+    } else {
+      // a smooth sheet of ice with cracks, glowing lane lines
+      c.fillStyle = css(t.dirt);
+      c.fillRect(e, 0, TILE - e * 2, TILE);
+      blotches(c, r, 24, shade(t.dirt, 0.18), 0.6, [30, 90], 1.6);
+      blotches(c, r, 18, t.dirtDark, 0.35, [20, 60], 1.4);
+      for (let i = 0; i < 10; i++) {
+        const x = e + 10 + r() * (TILE - e * 2 - 20);
+        const y = r() * TILE;
+        wrapped(x, y, 40, (px, py) => line(c, [[px, py], [px + 8, py + 14], [px + 4, py + 30], [px + 14, py + 44]], 0xffffff, 1.2, 0.55));
+      }
+      for (const sgn of [-1, 1]) {
+        const x = (0.5 + sgn * LANE_U) * TILE;
+        for (const y0 of [40, 296]) {
+          rrect(c, x - 3, y0, 6, 150, 3);
+          c.fillStyle = css(0x9af0ff, 0.6);
+          c.fill();
+        }
+      }
+      for (const side of [0, 1]) {
+        const x = side ? TILE - e - 8 : e;
+        c.fillStyle = css(t.dirtDark, 0.85);
+        c.fillRect(x, 0, 8, TILE);
+      }
+    }
+    // (beyond the edges the tile is clear, so the land shows through)
+    c.clearRect(0, 0, e - 2, TILE);
+    c.clearRect(TILE - e + 2, 0, e, TILE);
+  });
+}
+
+/** The props for the worlds' runs into the screen (see worldGround above). */
+export function paintHorizonWorldArt(scene: Phaser.Scene): void {
+  // a slalom flag on a pole (tinted red or blue where it's placed)
+  paint(scene, 'hz-flag', 30, 70, (c) => {
+    line(c, [[8, 70], [8, 4]], 0x4a4a52, 3);
+    c.beginPath();
+    c.moveTo(9, 6);
+    c.lineTo(29, 14);
+    c.lineTo(9, 26);
+    c.closePath();
+    fillOut(c, lin(c, 9, 6, 29, 26, [[0, 0xffffff], [1, 0xdadada]]), 0x6a6a72, 1.2);
+    circle(c, 8, 4, 3);
+    c.fillStyle = css(0xffffff);
+    c.fill();
+  });
+  // a timber frame over one track: two props and a crossbeam (duck under it)
+  paint(scene, 'mine-beam', 180, 150, (c) => {
+    const wood = 0x8a5a32;
+    for (const x of [10, 150]) {
+      rrect(c, x, 20, 20, 130, 3);
+      fillOut(c, lin(c, x, 0, x + 20, 0, [[0, shade(wood, 0.2)], [1, shade(wood, -0.25)]]), 0x3a2010, 1.6);
+      for (let y = 40; y < 150; y += 26) line(c, [[x + 4, y], [x + 16, y + 3]], shade(wood, -0.35), 1.2, 0.6);
+    }
+    rrect(c, 2, 4, 176, 26, 4);
+    fillOut(c, lin(c, 0, 4, 0, 30, [[0, shade(wood, 0.25)], [1, shade(wood, -0.2)]]), 0x3a2010, 1.8);
+    for (const x of [24, 90, 156]) {
+      circle(c, x, 17, 3);
+      c.fillStyle = css(0x3a3a3a);
+      c.fill();
+    }
+    // the gap under it is about half a pet tall: a shadow and some hanging dust
+    ellipse(c, 90, 146, 56, 4);
+    c.fillStyle = css(0x000000, 0.3);
+    c.fill();
+  });
+  // a timber prop with a hanging lantern
+  paint(scene, 'mine-post', 40, 150, (c) => {
+    rrect(c, 12, 8, 16, 142, 3);
+    fillOut(c, lin(c, 12, 0, 28, 0, [[0, 0x9a6a3e], [1, 0x6a4424]]), 0x3a2010, 1.4);
+    rrect(c, 2, 4, 36, 10, 3);
+    fillOut(c, css(0x7a5030), 0x3a2010, 1.2);
+    // the lantern
+    line(c, [[30, 14], [30, 30]], 0x2a2a2a, 1.4);
+    const g = c.createRadialGradient(30, 40, 1, 30, 40, 16);
+    g.addColorStop(0, css(0xffe6a0, 0.9));
+    g.addColorStop(1, css(0xffb040, 0));
+    c.fillStyle = g;
+    circle(c, 30, 40, 16);
+    c.fill();
+    rrect(c, 25, 31, 10, 16, 3);
+    fillOut(c, css(0xffd070), 0x3a2a10, 1.2);
+  });
+  // a cluster of glowing crystals
+  paint(scene, 'crystal', 60, 70, (c) => {
+    const glow = c.createRadialGradient(30, 50, 2, 30, 50, 34);
+    glow.addColorStop(0, css(0x9ae8ff, 0.55));
+    glow.addColorStop(1, css(0x9ae8ff, 0));
+    c.fillStyle = glow;
+    c.fillRect(0, 10, 60, 60);
+    const shard = (x: number, w: number, h: number, lean: number, col: number) => {
+      c.beginPath();
+      c.moveTo(x - w, 70);
+      c.lineTo(x - w * 0.8 + lean, 70 - h * 0.8);
+      c.lineTo(x + lean, 70 - h);
+      c.lineTo(x + w * 0.8 + lean, 70 - h * 0.8);
+      c.lineTo(x + w, 70);
+      c.closePath();
+      fillOut(c, lin(c, x - w, 0, x + w, 0, [[0, shade(col, 0.4)], [0.5, col], [1, shade(col, -0.3)]]), shade(col, -0.55), 1.2);
+      line(c, [[x - w * 0.3, 66], [x + lean * 0.9 - w * 0.1, 72 - h * 0.85]], 0xffffff, 1.2, 0.6);
+    };
+    shard(16, 7, 34, -6, 0x7ad0ff);
+    shard(44, 8, 40, 6, 0xb88aff);
+    shard(30, 10, 60, 0, 0x8ae6ff);
+  });
+  // the mine cart from behind, for the pet to ride in
+  paint(scene, 'hz-cart', 110, 70, (c) => {
+    const steel = 0x6a6e78;
+    // wheels peeking out under it
+    for (const x of [18, 92]) {
+      rrect(c, x - 9, 52, 18, 18, 5);
+      fillOut(c, css(0x2a2a30), 0x101014, 1.2);
+    }
+    // the tub, a little wider at the top
+    c.beginPath();
+    c.moveTo(4, 8);
+    c.lineTo(106, 8);
+    c.lineTo(98, 60);
+    c.lineTo(12, 60);
+    c.closePath();
+    fillOut(c, lin(c, 0, 8, 0, 60, [[0, shade(steel, 0.25)], [1, shade(steel, -0.3)]]), 0x22242a, 2);
+    // the rim and bands, with rivets
+    rrect(c, 2, 4, 106, 9, 3);
+    fillOut(c, css(0x8a5a32), 0x3a2010, 1.4);
+    for (const y of [26, 46]) line(c, [[8, y], [102, y]], shade(steel, -0.4), 2.4, 0.8);
+    for (let x = 14; x < 100; x += 14) for (const y of [26, 46]) {
+      circle(c, x, y, 1.8);
+      c.fillStyle = css(0xc8ccd4);
+      c.fill();
+    }
+    // a big number on the back
+    c.fillStyle = css(0xffd04a);
+    c.font = 'bold 16px Arial, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('7', 55, 42);
   });
 }

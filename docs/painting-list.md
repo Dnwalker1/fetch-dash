@@ -120,9 +120,40 @@ back, add them to `PROPS` and queue them with the level's other art (a small cod
 | `ride-coaster` | 230 x 90 | A red roller coaster car on its rails, smiley face on the front. |
 | `ride-zip` | 150 x 110 | A zip-line trolley with a wooden seat hung below. |
 
+## The last five levels (PR 4)
+
+Same rules as PR 3. The runs into the screen also need their ground tiles: 512 x 512 (game
+px), seen from straight above, tiling top to bottom (the trail tiles) or both ways (the
+land); they go in `public/art/horizon/` and are listed in `HORIZON_ART` in
+`src/art/artFiles.ts`.
+
+| Key | Size (game px) | What |
+|---|---|---|
+| `w25-far` | 1024 x 230 | Ski Slope: snowy peaks against a blue sky. |
+| `w25-mid` | 1024 x 150 | Snowy slope with chalets, pines and a chairlift (towers, cable, red chairs). |
+| `w27-far` | 1024 x 200 | Coral Reef: deep blue rocks far off, shafts of light from the surface. |
+| `w27-mid` | 1024 x 150 | Coral, brain coral and kelp on the sand, little bubbles. |
+| `w30-far` | 1024 x 230 | Mine Cart Caverns: a rocky mountain with timber-framed mine entrances and a trestle. |
+| `w30-mid` | 1024 x 150 | Cave wall with timber props, lanterns and crystals. |
+| `w33-far` | 1024 x 260 | Asteroid Belt: stars, a big ringed purple planet, far rocks. |
+| `w33-mid` | 1024 x 140 | A band of tumbling rocks. |
+| `w34-far` | 1024 x 240 | Comet Run: stars, a little blue planet, the comet's glowing tail. |
+| `w34-mid` | 1024 x 140 | Icy ridges and ice spires. |
+| `hz-ground-snow` / `hz-road-snow` | 512 x 512 | Deep snow; a groomed piste with ski tracks down each of the three lanes. |
+| `hz-ground-mine` / `hz-road-mine` | 512 x 512 | Rocky cave floor with crystal chips; three mine-cart tracks on sleepers. |
+| `hz-ground-comet` / `hz-road-comet` | 512 x 512 | Icy crust with craters; a smooth ice lane with glowing lane lines. |
+| `hz-flag` | 30 x 70 | A slalom flag on a pole (white; the game tints it red or blue). |
+| `mine-beam` | 180 x 150 | A timber frame over one track, low enough to duck under, seen from behind. |
+| `mine-post` | 40 x 150 | A timber prop with a hanging lantern. |
+| `crystal` | 60 x 70 | A cluster of glowing crystals. |
+| `hz-cart` | 110 x 70 | The mine cart from behind (the pet rides in it; its legs are hidden by the tub). |
+| `jelly` | 50 x 60 | A friendly pink jellyfish. |
+| `puffer` | 52 x 46 | A puffed-up pufferfish, facing left. |
+| `asteroid` | 70 x 60 | A lumpy space rock with craters. |
+| `fuel-cell` | 34 x 44 | A glowing green fuel canister with a lightning bolt. |
+
 ## Still to add
 
-- The last five new levels' scenery, props and critters (PR 4).
 - The six new bonus games' art (PR 5).
 - Earlier wishes still open: rear-view slides (docs/horizon-3d.md, rear-view notes in
   project memory), horizon depth art.

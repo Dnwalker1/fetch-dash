@@ -28,7 +28,8 @@ export type ObstacleKind =
   | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater'
   // the worlds' new levels (3 December)
   | 'agility-bar' | 'tyre' | 'weave' | 'agility-tunnel' | 'ice-hole' | 'chimney' | 'ac-unit' | 'roof-gap'
-  | 'jack-o' | 'scarecrow' | 'press' | 'paper-roll' | 'shirt-cart' | 'popcorn';
+  | 'jack-o' | 'scarecrow' | 'press' | 'paper-roll' | 'shirt-cart' | 'popcorn'
+  | 'jelly' | 'puffer' | 'asteroid';
 
 export type ChaserKind =
   | 'squirrel' | 'rabbit' | 'crab' | 'bird' | 'cat' | 'dog' | 'frog' | 'fox' | 'cardinal'
@@ -145,7 +146,7 @@ export interface LevelDef {
     lengthM: number;
     gapM: [number, number];
     obstacles: ObstacleKind[];
-    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow';
+    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow' | 'snow' | 'mine' | 'comet';
     /** In the dark (Night Woods, Burrow Run): only the pet's cone of light shows the trail ahead. */
     dark?: boolean;
     /**
@@ -175,7 +176,27 @@ export interface LevelDef {
    * down, for `lengthM` meters, past floating `rock`s and treat trails. The next
    * pack comes `everyM` after landing.
    */
-  rocket?: { firstM: number; everyM: [number, number]; lengthM: number; rock: ObstacleKind };
+  rocket?: {
+    firstM: number;
+    everyM: [number, number];
+    lengthM: number;
+    rock: ObstacleKind;
+    /** Other things floating in the way, picked at random with `rock` (the reef's jellyfish and pufferfish). */
+    rocks?: ObstacleKind[];
+    /**
+     * The whole level is a flight (Asteroid Belt, Coral Reef): the pack goes on
+     * as the run starts, fuel cells along the way top it up, and it lands
+     * itself before the ball. Run out and the pet lands, and another pack
+     * waits on the trail `everyM` later.
+     */
+    whole?: boolean;
+  };
+  /**
+   * Under the sea the whole way (Coral Reef): the rocket pack's flying, as
+   * swimming. Hold to swim up, let go to sink slowly; no pack, a trail of
+   * bubbles, and the boost rings are bubble rings.
+   */
+  underwater?: boolean;
   /**
    * Springboards and speed strips on the side-on trail (see BOOST in config.ts):
    * which ones this level has, and one every `everyM` meters.
@@ -1180,6 +1201,161 @@ const SPECS: LevelSpec[] = [
       tufts: 'floor',
     },
   },
+  // ---------- The last five new levels (3 December): runs into the screen, and whole-level swims and flights ----------
+  {
+    art: 25,
+    name: 'Ski Slope',
+    tagline: 'Down the mountain, faster and faster',
+    icon: '\u{26F7}\u{FE0F}',
+    obstacles: { snowman: 2, rock: 2, sled: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'rabbit',
+    catChaser: 'mouse',
+    gawk: ['bird'],
+    horizon: { firstM: 40, lengthM: 620, gapM: [40, 60], obstacles: ['snowman', 'rock', 'sled'], scenery: 'snow', extras: ['weave'] },
+    theme: {
+      skyTop: 0x4a8ad8,
+      skyBottom: 0xdcecfa,
+      sun: { x: 820, y: 100, r: 40, color: 0xfff6d0, glow: 0xffefb0 },
+      layers: [
+        { key: 'w25-far', h: 230, factor: 0.12 },
+        { key: 'w25-mid', h: 150, factor: 0.42 },
+      ],
+      raysAlpha: 0.4,
+      cloudsAlpha: 0.7,
+      weather: 'snow',
+      grass: 0xeef5fc,
+      grassDark: 0xc6d8ec,
+      dirt: 0xf6faff,
+      dirtDark: 0xb4c8e0,
+      haze: 0xdcecfa,
+      tufts: 'snow',
+    },
+  },
+  {
+    art: 27,
+    name: 'Coral Reef',
+    tagline: 'Under the sea the whole way: swim up, sink down',
+    icon: '\u{1F420}',
+    obstacles: { rock: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'crab',
+    catChaser: 'crab',
+    gawk: ['gull'],
+    gravity: 0.45,
+    underwater: true,
+    arrive: 'Dive in! Hold to swim up, let go to sink',
+    rocket: { firstM: 0, everyM: [30, 50], lengthM: 4000, rock: 'jelly', rocks: ['jelly', 'puffer'], whole: true },
+    theme: {
+      skyTop: 0x0a3a6a,
+      skyBottom: 0x2a9ac0,
+      layers: [
+        { key: 'w27-far', h: 200, factor: 0.12 },
+        { key: 'w27-mid', h: 150, factor: 0.4 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      grass: 0xe8d4a0,
+      grassDark: 0xc8b078,
+      dirt: 0xf0dcb0,
+      dirtDark: 0xc0a470,
+      haze: 0x3a9ac0,
+      tufts: 'sand',
+    },
+  },
+  {
+    art: 30,
+    name: 'Mine Cart Caverns',
+    tagline: 'Ride the mine cart through the dark',
+    icon: '\u{26CF}\u{FE0F}',
+    obstacles: { rock: 3, crate: 2, barrel: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'mouse',
+    catChaser: 'mouse',
+    gawk: ['bird'],
+    horizon: { firstM: 40, lengthM: 600, gapM: [40, 60], obstacles: ['rock', 'crate', 'barrel'], scenery: 'mine', dark: true, extras: ['arch'] },
+    theme: {
+      skyTop: 0x6a8ac0,
+      skyBottom: 0xe8c8a0,
+      sun: { x: 140, y: 110, r: 34, color: 0xffd88a, glow: 0xffc860 },
+      layers: [
+        { key: 'w30-far', h: 230, factor: 0.12 },
+        { key: 'w30-mid', h: 150, factor: 0.42 },
+      ],
+      raysAlpha: 0.3,
+      cloudsAlpha: 0.5,
+      grass: 0x8a7a6a,
+      grassDark: 0x6a5a4c,
+      dirt: 0x9a8670,
+      dirtDark: 0x6a5a4a,
+      haze: 0xe0c8a8,
+      tufts: 'sand',
+    },
+  },
+  {
+    art: 33,
+    name: 'Asteroid Belt',
+    tagline: 'Fly the whole way: dodge the rocks, grab the fuel',
+    icon: '☄\u{FE0F}',
+    obstacles: { 'ice-rock': 3, 'mars-crater': 2 },
+    hills: { height: 24, length: 1400 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.5,
+    ball: 'moon-ball',
+    arrive: 'Asteroid Belt! Hold to fly, and grab fuel cells to keep going',
+    rocket: { firstM: 0, everyM: [30, 50], lengthM: 200, rock: 'asteroid', rocks: ['asteroid', 'asteroid', 'ice-rock'], whole: true },
+    theme: {
+      skyTop: 0x080a1e,
+      skyBottom: 0x2a1e4a,
+      layers: [
+        { key: 'w33-far', h: 260, factor: 0.1 },
+        { key: 'w33-mid', h: 140, factor: 0.35 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      night: true,
+      grass: 0x8a7e72,
+      grassDark: 0x5e544a,
+      dirt: 0x9a8e82,
+      dirtDark: 0x6a5e54,
+      haze: 0x2a1e4a,
+      tufts: 'moon',
+    },
+  },
+  {
+    art: 34,
+    name: 'Comet Run',
+    tagline: 'Three lanes across a comet’s icy back',
+    icon: '\u{1F320}',
+    obstacles: { 'ice-rock': 3, 'ice-crater': 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.6,
+    ball: 'moon-ball',
+    arrive: 'Comet Run! Jumps float up here',
+    horizon: { firstM: 40, lengthM: 620, gapM: [40, 60], obstacles: ['ice-rock', 'ice-crater'], scenery: 'comet', extras: ['roll'] },
+    theme: {
+      skyTop: 0x060818,
+      skyBottom: 0x1a2a5a,
+      layers: [
+        { key: 'w34-far', h: 240, factor: 0.1 },
+        { key: 'w34-mid', h: 140, factor: 0.38 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      night: true,
+      grass: 0xc8dcf4,
+      grassDark: 0x8aa4d6,
+      dirt: 0xdcecfc,
+      dirtDark: 0x8aa0d0,
+      haze: 0x1a2a5a,
+      tufts: 'moon',
+    },
+  },
 ];
 
 /**
@@ -1219,10 +1395,6 @@ export const BONUS_NAMES: Record<BonusKind, string> = {
   spacefetch: 'Space Fetch',
 };
 
-/*
- * New levels from the level guide still to be built (art numbers): 25 Ski
- * Slope, 27 Coral Reef, 30 Mine Cart Caverns, 33 Asteroid Belt, 34 Comet Run.
- */
 export const WORLDS: WorldDef[] = [
   { id: 'hometown', name: 'Hometown', icon: '\u{1F3E1}', levels: [1, 24, 13, 2, 4], boss: 'bandit', bonus: 'toss' },
   { id: 'seaside', name: 'Seaside', icon: '\u{1F30A}', levels: [3, 15, 12, 27, 5], boss: 'otter', bonus: 'frisbee' },

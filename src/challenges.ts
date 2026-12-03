@@ -19,6 +19,7 @@ import type { Progress } from './levels';
  *   focus            called the pet back quickly when something caught its eye
  *   ride             got on a ride (bus, wagon, sled, boat, lift, roller coaster, zip-line)
  *   print            printed a shirt under the Print Shop's press
+ *   fuel             flew into a fuel cell (Asteroid Belt)
  *
  * A challenge counts the events it lists. `jump:*` counts any jump.
  * The table is by level name, so it stays put if the levels are reordered.
@@ -67,6 +68,11 @@ export const CHALLENGES: Record<string, Challenge[]> = {
   'Rainforest Zip-line': [{ text: 'Ride 2 zip-lines', count: 2, on: ['ride'] }, duck(4, 'vines', 'vines')],
   'Pumpkin Patch Night': [jump(5, 'jack-o\u2019-lanterns', 'jack-o'), jump(3, 'scarecrows', 'scarecrow')],
   'Print Shop': [{ text: 'Print 3 shirts under the press', count: 3, on: ['print'] }, jump(5, 'paper rolls', 'paper-roll')],
+  'Ski Slope': [jump(5, 'snowmen and sleds', 'snowman', 'sled'), { text: 'Catch 30 treats', count: 30, on: ['treat'] }],
+  'Coral Reef': [{ text: 'Swim through 3 bubble rings', count: 3, on: ['ring'] }, { text: 'Grab 25 treats while swimming', count: 25, on: ['fly-treat'] }],
+  'Mine Cart Caverns': [duck(3, 'low beams', 'mine-beam'), jump(5, 'crates and barrels', 'crate', 'barrel')],
+  'Asteroid Belt': [{ text: 'Fly into 3 fuel cells', count: 3, on: ['fuel'] }, { text: 'Grab 30 treats while flying', count: 30, on: ['fly-treat'] }],
+  'Comet Run': [jump(6, 'ice rocks', 'ice-rock'), { text: 'Catch 30 treats', count: 30, on: ['treat'] }],
   'Mars Dash': [jump(10, 'red rocks', 'mars-rock'), { text: 'Grab 15 treats while flying', count: 15, on: ['fly-treat'] }],
   'Ring Planet': [jump(12, 'ice rocks', 'ice-rock'), { text: 'Fly through 4 boost rings', count: 4, on: ['ring'] }],
 };
