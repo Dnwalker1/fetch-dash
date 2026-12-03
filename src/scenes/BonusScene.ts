@@ -57,7 +57,6 @@ export const BONUS_TEXTURES = [
 /** Beach Frisbee's and Space Fetch's pictures (src/art/bonusArt2.ts paints stand-ins; the crab and moon ball are the runner's). */
 export const TOSS_VARIANT_TEXTURES = ['beach-sky', 'beach-lawn', 'beach-hedge', 'frisbee', 'crab', 'moon-sky', 'moon-lawn', 'moon-hedge', 'moon-ball'];
 
-
 type Img = Phaser.GameObjects.Image;
 type Phase = 'ready' | 'fetch' | 'over';
 type Point = { x: number; y: number };
