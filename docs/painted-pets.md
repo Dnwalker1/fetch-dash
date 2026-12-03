@@ -117,3 +117,32 @@ viewer, and no body for flat-faced pets.
   after Long-hair (the search names moved with them).
 - Re-run of the four pug and Persian photos: both pugs now match the Pug body
   instead of the Frenchie, both Persians the Persian body.
+
+## Seven more bodies and matching rules (3 Dec 2026, evening)
+
+Same `newbody.py` route, each grown from its nearest body:
+
+| Body | From | Coats (tints, plus painted black) |
+| --- | --- | --- |
+| `bulldog` (English Bulldog) | `bully` | fawn, white, red |
+| `dane` (Great Dane, fit 1.2) | `athletic` | fawn, blue |
+| `jrt` (Jack Russell, fit 0.8) | `smallsmooth` | white, tan |
+| `papillon` (fit 0.75) | `fluffy` | white, red, sable |
+| `bullterrier` | `bully` | white, red, brindle |
+| `sighthound` (Greyhound, fit 1.05) | `athletic` | fawn, gray, white |
+| `cat-exotic` (CAT_BODIES `exotic`, fit 1.05) | `cat-chunky` | the chunky cat's patterns |
+
+- `cards.py` now adds a breed rule to the card prompt ("every pet here is a
+  Papillon, keep that head and ears") because the first Papillon and Bull
+  Terrier cards drifted back to the base breed's head.
+- The match prompt has shape rules: flat face goes to Pug, Bulldog, Persian
+  or Exotic; a Husky look to Husky, not Shepherd; Siamese, Oriental and
+  pointed cats to the slim cat; short coats to short-hair bodies; small dogs
+  never to the Collie; very tall dogs to Great Dane; Greyhound and Whippet to
+  Greyhound.
+- Re-run of ten photos that scored 2 or 3: the bull terrier, Great Dane,
+  Russian toy, sitting husky and silver tabby came out clearly better. Still
+  missing: a leggy hound (Walker, Foxhound) and a setter body; a Yorkie mix
+  still lands on the terrier, and a Jack Russell mix with upright fringed ears
+  matched the Papillon.
+- Cost: about $1.43 for the seven bodies and $0.34 for their cards.

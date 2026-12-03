@@ -39,6 +39,14 @@ First decide:
 Then pick look_id: the one look from this list whose body shape, ears, tail and coat pattern are closest to the pet (colors are repainted later, so shape and pattern matter most):
 {looks}
 
+Shape rules:
+- A flat, pushed-in face (Pug, Bulldog, Persian, Exotic, Himalayan) needs a flat-faced body: Pug, Bulldog, Cat (persian) or Cat (exotic).
+- A Husky look (white face with a dark cap, white cheeks, often blue eyes) is the Husky body, not the Shepherd.
+- Siamese, Oriental, pointed and Bengal-type cats use Cat (slim). A short coat uses a short-hair cat body even when the cat looks fluffy.
+- A small dog uses a small body (Small smooth, Jack Russell, Papillon, Small fluffy, Terrier, Corgi, Dachshund, Beagle, Frenchie, Pug), never the Collie or a big body.
+- Big upright fringed ears on a tiny dog (Papillon, Russian Toy) use the Papillon body.
+- Very tall dogs (Great Dane, Mastiff) use the Great Dane body; Greyhounds and Whippets the Greyhound body.
+
 Answer with JSON:
 {{"is_pet_photo": bool, "has_person": bool, "species": "dog" | "cat" | "other",
   "look_id": "<one id from the list>", "confidence": 0.0-1.0,

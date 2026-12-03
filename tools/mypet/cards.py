@@ -25,7 +25,7 @@ PROMPT = """Image 1 holds {n} pictures of pets from a game, one in each quarter,
 Repaint each pet in image 1 as a clean, detailed storybook painting in the style of image 2: soft painted fur with clear direction and texture, gentle light from the upper left, a soft belly highlight, outlines a darker shade of the fur (never black outlines), a friendly face with a clear eye and nose. Remove any blockiness, stair-stepped edges, scratchy noise, smudges or doubled features.
 
 Rules, for every pet:
-- Keep the same animal: the same body shape, pose, ears, tail, coat color and markings (no new white patches, no new collars), the same size and the same place in its quarter.
+- Keep the same animal: the same body shape, pose, ears, tail, coat color and markings (no new white patches, no new collars), the same size and the same place in its quarter.{breed}
 - Smooth, clean outline. Keep the background fully transparent around every pet. No glow, no shadow, no ground, no text, no frames."""
 
 
@@ -74,6 +74,14 @@ def main_blob(a: np.ndarray) -> np.ndarray:
     return (np.asarray(mk) == 128).astype(np.float32)
 
 
+def _breed_rule(d: str) -> str:
+    from newbody import NEW
+    nid = {'cat-persian': 'persian', 'cat-exotic': 'exotic'}.get(d, d)
+    if nid not in NEW:
+        return ''
+    return f"\n- Every pet here is {NEW[nid]['what']}. Keep exactly that breed's head, ears and build as image 1 shows them."
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument('dirs', nargs='+')
@@ -82,6 +90,7 @@ def main(argv=None) -> None:
     ap.add_argument('--spend', default=str(HERE / 'out' / 'spend.json'))
     ap.add_argument('--out', default=str(HERE / 'out' / 'cards'))
     ap.add_argument('--reuse', action='store_true')
+    ap.add_argument('--fresh', action='store_true', help='paint again even when a saved picture exists')
     args = ap.parse_args(argv)
     budget = O.Budget(Path(args.spend), args.budget)
     ref = style_ref()
@@ -110,7 +119,7 @@ def main(argv=None) -> None:
                 png = back.read_bytes()
             else:
                 buf = io.BytesIO(); sheet.save(buf, 'PNG')
-                png, _ = O.repaint(buf.getvalue(), ref, PROMPT.format(n=len(group)), '1024x1024', args.quality, budget, f'cards {d} {k // 4}', 'transparent')
+                png, _ = O.repaint(buf.getvalue(), ref, PROMPT.format(n=len(group), breed=_breed_rule(d)), '1024x1024', args.quality, budget, f'cards {d} {k // 4}', 'transparent')
                 back.write_bytes(png)
             got = Image.open(io.BytesIO(png)).convert('RGBA').resize((1024, 1024), Image.LANCZOS)
             for j, n in enumerate(group[:real]):

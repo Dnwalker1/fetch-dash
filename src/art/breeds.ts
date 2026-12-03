@@ -32,7 +32,7 @@ import Phaser from 'phaser';
  * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -172,6 +172,92 @@ export const BREEDS: Breed[] = [
     },
     variants: {},
     features: {},
+  },
+  {
+    // English Bulldog and flat-faced bulldogs: grown from the Bully body (Dec 3 2026, newbody.py)
+    id: 'bulldog',
+    label: 'Bulldog',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xe2bb86)] },
+      white: { label: 'White', layers: [L('coat', 0xf4eee4)] },
+      red: { label: 'Red', layers: [L('coat', 0xc9844c)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+  },
+  {
+    // Great Dane, Mastiff, giant breeds: grown from the Athletic body, drawn bigger
+    id: 'dane',
+    label: 'Great Dane',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xdcb57c)] },
+      blue: { label: 'Blue', layers: [L('coat', 0x9a9fa6)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1.2,
+  },
+  {
+    // Jack Russell, Rat Terrier, Fox Terrier, small terrier mixes: grown from the Small smooth body
+    id: 'jrt',
+    label: 'Jack Russell',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      tan: { label: 'Tan', layers: [L('coat', 0xd9a76a)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 0.8,
+  },
+  {
+    // Papillon, Russian Toy, big-eared toy breeds: grown from the Small fluffy body
+    id: 'papillon',
+    label: 'Papillon',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      red: { label: 'Red', layers: [L('coat', 0xc77a3f)] },
+      sable: { label: 'Sable', layers: [L('coat', 0xa8774c)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 0.75,
+  },
+  {
+    // Bull Terrier (egg-shaped head): grown from the Bully body
+    id: 'bullterrier',
+    label: 'Bull Terrier',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      red: { label: 'Red', layers: [L('coat', 0xc0703c)] },
+      brindle: { label: 'Brindle', layers: [L('coat', 0x9c7552)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+  },
+  {
+    // Greyhound, Whippet, Italian Greyhound, sighthound mixes: grown from the Athletic body
+    id: 'sighthound',
+    label: 'Greyhound',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xdcb57c)] },
+      gray: { label: 'Gray', layers: [L('coat', 0x9aa0a6)] },
+      white: { label: 'White', layers: [L('coat', 0xf2ece2)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1.05,
   },
   {
     // feathered retriever body (no sloth): Golden, golden mixes, setters, Flat-coat, Toller

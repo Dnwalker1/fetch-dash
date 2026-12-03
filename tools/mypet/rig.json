@@ -1085,6 +1085,418 @@
    ]
   },
   {
+   "id": "bulldog/fawn",
+   "species": "dog",
+   "label": "Bulldog, fawn",
+   "dir": "public/art/pets/bulldog/",
+   "choice": {
+    "breed": "bulldog",
+    "coat": "fawn"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e2bb86"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bulldog/white",
+   "species": "dog",
+   "label": "Bulldog, white",
+   "dir": "public/art/pets/bulldog/",
+   "choice": {
+    "breed": "bulldog",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f4eee4"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bulldog/red",
+   "species": "dog",
+   "label": "Bulldog, red",
+   "dir": "public/art/pets/bulldog/",
+   "choice": {
+    "breed": "bulldog",
+    "coat": "red"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#c9844c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bulldog/black",
+   "species": "dog",
+   "label": "Bulldog, black",
+   "dir": "public/art/pets/bulldog/",
+   "choice": {
+    "breed": "bulldog",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "dane/fawn",
+   "species": "dog",
+   "label": "Great Dane, fawn",
+   "dir": "public/art/pets/dane/",
+   "choice": {
+    "breed": "dane",
+    "coat": "fawn"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#dcb57c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "dane/blue",
+   "species": "dog",
+   "label": "Great Dane, blue",
+   "dir": "public/art/pets/dane/",
+   "choice": {
+    "breed": "dane",
+    "coat": "blue"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9fa6"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "dane/black",
+   "species": "dog",
+   "label": "Great Dane, black",
+   "dir": "public/art/pets/dane/",
+   "choice": {
+    "breed": "dane",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "jrt/white",
+   "species": "dog",
+   "label": "Jack Russell, white",
+   "dir": "public/art/pets/jrt/",
+   "choice": {
+    "breed": "jrt",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f6f1e8"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "jrt/tan",
+   "species": "dog",
+   "label": "Jack Russell, tan",
+   "dir": "public/art/pets/jrt/",
+   "choice": {
+    "breed": "jrt",
+    "coat": "tan"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a76a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "jrt/black",
+   "species": "dog",
+   "label": "Jack Russell, black",
+   "dir": "public/art/pets/jrt/",
+   "choice": {
+    "breed": "jrt",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "papillon/white",
+   "species": "dog",
+   "label": "Papillon, white",
+   "dir": "public/art/pets/papillon/",
+   "choice": {
+    "breed": "papillon",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f6f1e8"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "papillon/red",
+   "species": "dog",
+   "label": "Papillon, red",
+   "dir": "public/art/pets/papillon/",
+   "choice": {
+    "breed": "papillon",
+    "coat": "red"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#c77a3f"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "papillon/sable",
+   "species": "dog",
+   "label": "Papillon, sable",
+   "dir": "public/art/pets/papillon/",
+   "choice": {
+    "breed": "papillon",
+    "coat": "sable"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#a8774c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "papillon/black",
+   "species": "dog",
+   "label": "Papillon, black",
+   "dir": "public/art/pets/papillon/",
+   "choice": {
+    "breed": "papillon",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bullterrier/white",
+   "species": "dog",
+   "label": "Bull Terrier, white",
+   "dir": "public/art/pets/bullterrier/",
+   "choice": {
+    "breed": "bullterrier",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f6f1e8"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bullterrier/red",
+   "species": "dog",
+   "label": "Bull Terrier, red",
+   "dir": "public/art/pets/bullterrier/",
+   "choice": {
+    "breed": "bullterrier",
+    "coat": "red"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#c0703c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bullterrier/brindle",
+   "species": "dog",
+   "label": "Bull Terrier, brindle",
+   "dir": "public/art/pets/bullterrier/",
+   "choice": {
+    "breed": "bullterrier",
+    "coat": "brindle"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9c7552"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "bullterrier/black",
+   "species": "dog",
+   "label": "Bull Terrier, black",
+   "dir": "public/art/pets/bullterrier/",
+   "choice": {
+    "breed": "bullterrier",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "sighthound/fawn",
+   "species": "dog",
+   "label": "Greyhound, fawn",
+   "dir": "public/art/pets/sighthound/",
+   "choice": {
+    "breed": "sighthound",
+    "coat": "fawn"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#dcb57c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "sighthound/gray",
+   "species": "dog",
+   "label": "Greyhound, gray",
+   "dir": "public/art/pets/sighthound/",
+   "choice": {
+    "breed": "sighthound",
+    "coat": "gray"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9aa0a6"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "sighthound/white",
+   "species": "dog",
+   "label": "Greyhound, white",
+   "dir": "public/art/pets/sighthound/",
+   "choice": {
+    "breed": "sighthound",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "sighthound/black",
+   "species": "dog",
+   "label": "Greyhound, black",
+   "dir": "public/art/pets/sighthound/",
+   "choice": {
+    "breed": "sighthound",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
    "id": "golden/golden",
    "species": "dog",
    "label": "Golden, golden",
@@ -6895,6 +7307,800 @@
     "palette": "white",
     "catPattern": "pointed",
     "catBody": "chunky"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "mark-points",
+     "tint": "#827568"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/brown",
+   "species": "cat",
+   "label": "Cat (exotic), brown",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/golden",
+   "species": "cat",
+   "label": "Cat (exotic), golden",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "golden",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a441"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6dfa8"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/black",
+   "species": "cat",
+   "label": "Cat (exotic), black",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/white",
+   "species": "cat",
+   "label": "Cat (exotic), white",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "white",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/grey",
+   "species": "cat",
+   "label": "Cat (exotic), grey",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/ginger",
+   "species": "cat",
+   "label": "Cat (exotic), ginger",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "ginger",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/cream",
+   "species": "cat",
+   "label": "Cat (exotic), cream",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/brown/tabby",
+   "species": "cat",
+   "label": "Cat (exotic), brown, mackerel tabby",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "tabby",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/golden/tabby",
+   "species": "cat",
+   "label": "Cat (exotic), golden, mackerel tabby",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "golden",
+    "catPattern": "tabby",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a441"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6dfa8"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/grey/tabby",
+   "species": "cat",
+   "label": "Cat (exotic), grey, mackerel tabby",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tabby",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/ginger/tabby",
+   "species": "cat",
+   "label": "Cat (exotic), ginger, mackerel tabby",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "ginger",
+    "catPattern": "tabby",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/cream/tabby",
+   "species": "cat",
+   "label": "Cat (exotic), cream, mackerel tabby",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "tabby",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/white/calico",
+   "species": "cat",
+   "label": "Cat (exotic), white, calico",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "white",
+    "catPattern": "calico",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "mark-calico-orange",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-calico-dark",
+     "tint": "#3a3330"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/cream/calico",
+   "species": "cat",
+   "label": "Cat (exotic), cream, calico",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "calico",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-calico-orange",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-calico-dark",
+     "tint": "#3a3330"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/black/tortie",
+   "species": "cat",
+   "label": "Cat (exotic), black, tortoiseshell",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catPattern": "tortie",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#c8692a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/brown/tortie",
+   "species": "cat",
+   "label": "Cat (exotic), brown, tortoiseshell",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "tortie",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#e19e65"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/grey/tortie",
+   "species": "cat",
+   "label": "Cat (exotic), grey, tortoiseshell",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tortie",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#d9aa88"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/black/tuxedo",
+   "species": "cat",
+   "label": "Cat (exotic), black, tuxedo",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catPattern": "tuxedo",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-tuxedo",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/grey/tuxedo",
+   "species": "cat",
+   "label": "Cat (exotic), grey, tuxedo",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tuxedo",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-tuxedo",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/black/bicolor",
+   "species": "cat",
+   "label": "Cat (exotic), black, bicolor",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catPattern": "bicolor",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/grey/bicolor",
+   "species": "cat",
+   "label": "Cat (exotic), grey, bicolor",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "bicolor",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/ginger/bicolor",
+   "species": "cat",
+   "label": "Cat (exotic), ginger, bicolor",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "ginger",
+    "catPattern": "bicolor",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/brown/bicolor",
+   "species": "cat",
+   "label": "Cat (exotic), brown, bicolor",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "bicolor",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/cream/pointed",
+   "species": "cat",
+   "label": "Cat (exotic), cream, pointed",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "pointed",
+    "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-points",
+     "tint": "#7d674d"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-exotic/white/pointed",
+   "species": "cat",
+   "label": "Cat (exotic), white, pointed",
+   "dir": "public/art/pets/cat-exotic/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "white",
+    "catPattern": "pointed",
+    "catBody": "exotic"
    },
    "layers": [
     {

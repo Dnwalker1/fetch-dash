@@ -36,7 +36,7 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
  *
  * Cat bodies (CAT_BODIES) each have every layer above in all states, in their
  * own folder: cat (shorthair, the default), cat-longhair, cat-persian, cat-chunky,
- * cat-slim.
+ * cat-exotic, cat-slim.
  *
  * Files: public/art/pets/<body dir>/<layer>-<state>.webp. Keys:
  * pet-<body dir>-<layer>-<state> (the default body's dir is 'cat', so the
@@ -92,6 +92,8 @@ export const CAT_BODIES: readonly CatBody[] = [
   { id: 'persian', label: 'Persian', dir: 'cat-persian', fit: 1 },
   // British Shorthair, Exotic, Scottish Fold, round-faced cats: deeper body, rounder head, shorter-looking legs
   { id: 'chunky', label: 'Chunky', dir: 'cat-chunky', fit: 1.05 },
+  // Exotic Shorthair and flat-faced short-hair cats: grown from the Chunky body (Dec 3 2026)
+  { id: 'exotic', label: 'Exotic', dir: 'cat-exotic', fit: 1.05 },
   // Siamese, Oriental, Abyssinian, Sphynx-shaped cats: slim body, tucked belly, longer-looking legs, bigger ears, longer finer tail
   { id: 'slim', label: 'Slim', dir: 'cat-slim', fit: 0.95 },
 ];
