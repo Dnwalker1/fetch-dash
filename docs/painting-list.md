@@ -64,10 +64,65 @@ The things they throw are small props, centered, facing left if they have a fron
 
 (The boss start and end cards use the ride picture, so nothing else is needed per boss.)
 
+## New side-on levels (PR 3)
+
+Scenery strips are seamless left to right (the right edge runs into the left), 1024 game px
+wide, sky clear (transparent) above. Save them as `public/art/l<art>/far.webp` and
+`mid.webp` and give the level's layer a `src` (as the older levels have); they are painted in
+code in `src/art/worldArt.ts` until then. Props go in `public/art/props/` and are added to
+`PROPS` in `src/art/artFiles.ts`. The three rides are not loaded from files yet: when they come
+back, add them to `PROPS` and queue them with the level's other art (a small code change).
+
+### Scenery (far and mid strips)
+
+| Key | Size (game px) | What |
+|---|---|---|
+| `w24-far` | 1024 x 190 | Dog show: striped grandstands full of a cheering crowd, bunting and flags on top. |
+| `w24-mid` | 1024 x 120 | White ring fence, rosette signs, a hedge behind. |
+| `w26-far` | 1024 x 170 | Frozen pond at night: snowy pine hills under the moon. |
+| `w26-mid` | 1024 x 110 | Snowy bank: little log cabins with warm windows, pines. |
+| `w28-far` | 1024 x 230 | City skyline at sunset, lit windows, water towers. |
+| `w28-mid` | 1024 x 150 | Nearer rooftops: water towers, antennas, satellite dishes, a stair hut. |
+| `w29-far` | 1024 x 230 | Carnival at night: Ferris wheels, coaster track, big top tents, string lights. |
+| `w29-mid` | 1024 x 130 | Game booths with striped awnings and prize plushies. |
+| `w31-far` | 1024 x 230 | Misty rainforest canopy, tall trunks. |
+| `w31-mid` | 1024 x 170 | Treehouse platforms with rope rails on the trunks, hanging vines. |
+| `w32-far` | 1024 x 170 | Night farm hills, a barn silhouette, a big moon. |
+| `w32-mid` | 1024 x 120 | Wooden fence, corn stalks, a few glowing pumpkins. |
+| `w35-far` | 1024 x 440 | Print shop wall (indoors, no sky): steel beams, tall windows, shelves of folded shirts, a "Goodwookie Print Shop" sign. |
+| `w35-mid` | 1024 x 150 | Print tables and a conveyor, a rack of printed shirts on hangers. |
+
+### Props and rides
+
+| Key | Size (game px) | What |
+|---|---|---|
+| `agility-bar` | 74 x 46 | Agility bar jump: two striped wings, a red and white bar. |
+| `tyre` | 66 x 76 | Agility tyre jump: a tyre in a yellow frame. |
+| `weave` | 96 x 42 | Weave poles: six striped poles on a base. |
+| `agility-tunnel` | 130 x 44 | The top of a blue fabric agility tunnel (the pet slides under), hanging. |
+| `tunnel-hoop` | 8 x 88 | The tunnel's support pole. |
+| `judge-card` | 58 x 44 | A white score card held up (the score is written by the game). |
+| `ice-hole` | 150 x 28 | A hole in the ice, dark water, cracked edges. |
+| `ice-fish` | 40 x 16 | A fish shadow under the ice. |
+| `chimney` | 48 x 72 | A brick chimney with a cap. |
+| `ac-unit` | 62 x 42 | A rooftop air conditioner with a fan grille. |
+| `roof-gap` | 140 x 34 | The gap between two roofs (dark drop, edges of both roofs). |
+| `jack-o` | 42 x 40 | A carved, glowing jack-o'-lantern. |
+| `lantern-glow` | 120 x 120 | A soft orange glow (drawn over the dark). |
+| `scarecrow` | 56 x 82 | A friendly scarecrow on a post. |
+| `press` | 124 x 60 | The print press head (the pet slides under it), facing down. |
+| `press-leg` | 12 x 110 | The press's steel leg. |
+| `paper-roll` | 52 x 46 | A big roll of white paper on its side. |
+| `shirt-cart` | 66 x 52 | A wheeled cart piled with folded shirts. |
+| `popcorn` | 50 x 66 | A red and white popcorn cart. |
+| `print-shirt` | 56 x 52 | A plain white T-shirt (the pet's picture is put on it by the game). |
+| `ride-lift` | 200 x 70 | A window washer's platform with rails, hung from two cables. |
+| `ride-coaster` | 230 x 90 | A red roller coaster car on its rails, smiley face on the front. |
+| `ride-zip` | 150 x 110 | A zip-line trolley with a wooden seat hung below. |
+
 ## Still to add
 
-- The new levels' scenery (sky, far and mid layers), props and critters, as each level is
-  built (PRs 3 and 4).
+- The last five new levels' scenery, props and critters (PR 4).
 - The six new bonus games' art (PR 5).
 - Earlier wishes still open: rear-view slides (docs/horizon-3d.md, rear-view notes in
   project memory), horizon depth art.

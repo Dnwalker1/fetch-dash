@@ -7,13 +7,15 @@ import { blade, blob, css, fillOut, lin, paint, seeded, shade, type Ctx } from '
  * code for now; a painted file with the same key (see artFiles.ts) would
  * replace them.
  */
-export type LedgeStyle = 'rock' | 'sandstone';
+export type LedgeStyle = 'rock' | 'sandstone' | 'brick';
 
 export const LEDGE_H = 30; // how thick a ledge is, in game px (its top is the part you stand on)
 
 const LOOK: Record<LedgeStyle, { stone: number; top: number; topDark: number; seam: number }> = {
   rock: { stone: 0x8d8a82, top: 0x7fae46, topDark: 0x4f7a2a, seam: 0x5e5a52 },
   sandstone: { stone: 0xc9764a, top: 0xe3a46a, topDark: 0xb8693c, seam: 0x8e4a2a },
+  // City Rooftops: a brick ledge with a concrete cap
+  brick: { stone: 0xa2563e, top: 0xb4b0a8, topDark: 0x7e7a74, seam: 0xe8d8c0 },
 };
 
 /** A shelf of stone `w` game px wide. Widths are rounded so a few textures cover every ledge. */
@@ -40,6 +42,15 @@ export function ledgeTexture(scene: Phaser.Scene, style: LedgeStyle, w: number):
       c.strokeStyle = css(L.seam, 0.45);
       c.lineWidth = 1.2;
       c.stroke();
+    }
+    if (style === 'brick') {
+      // rows of bricks with pale mortar
+      for (let row = 0; row < 4; row++) {
+        const y = 10 + row * 6;
+        c.fillStyle = css(L.seam, 0.55);
+        c.fillRect(0, y, width, 1);
+        for (let x = (row % 2) * 7; x < width; x += 14) c.fillRect(x, y, 1, 6);
+      }
     }
     if (style === 'sandstone') {
       // the canyon's layered bands

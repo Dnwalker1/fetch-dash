@@ -32,8 +32,9 @@ import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
 import { paintBossArt2 } from '../art/bossArt2';
+import { paintWorldProps, paintWorldScenery } from '../art/worldArt';
 import { paintNearArt } from '../art/nearArt';
-import { paintZoneArt } from '../art/horizon3d';
+import { paintStreetArt, paintZoneArt } from '../art/horizon3d';
 import { RIDE, RIDES, type RideDef } from '../rides';
 import { rewardedReady, showRewarded } from '../ads';
 import { recordRun } from '../awards';
@@ -400,7 +401,31 @@ const OBSTACLES: Record<ObstacleKind, ObstacleDef> = {
   'mars-crater': { lift: -8, slide: false, flat: true },
   'ice-rock': { lift: 18, slide: false },
   'ice-crater': { lift: -8, slide: false, flat: true },
+  // the worlds' new levels (3 December)
+  'agility-bar': { lift: 23, slide: false, hit: { width: 0.8, height: 0.5 } },
+  tyre: { lift: 38, slide: false, hit: { width: 0.5, height: 0.62 } },
+  weave: { lift: 21, slide: false, hit: { width: 0.85, height: 0.75 } },
+  'agility-tunnel': { lift: 64, slide: true, decor: { poles: [-58, 58], tint: 0xffffff, width: 8, height: 88, pole: 'tunnel-hoop' } },
+  'ice-hole': { lift: -8, slide: false, flat: true },
+  chimney: { lift: 36, slide: false, hit: { width: 0.7, height: 0.6 } },
+  'ac-unit': { lift: 21, slide: false },
+  'roof-gap': { lift: -10, slide: false, flat: true },
+  'jack-o': { lift: 20, slide: false },
+  scarecrow: { lift: 41, slide: false, hit: { width: 0.45, height: 0.62 } },
+  press: { lift: 72, slide: true, decor: { poles: [-56, 56], tint: 0xffffff, width: 12, height: 110, pole: 'press-leg' } },
+  'paper-roll': { lift: 23, slide: false },
+  'shirt-cart': { lift: 26, slide: false },
+  popcorn: { lift: 33, slide: false, hit: { width: 0.65, height: 0.62 } },
 };
+/** Course pieces the judges score at a dog show (LevelDef.judges). */
+const AGILITY = new Set(['agility-bar', 'tyre', 'weave', 'agility-tunnel']);
+/**
+ * Ice (LevelDef.ice): after a landing the pet skids on, `skid` times faster
+ * for a moment, easing back over `ms`. fishMs: now and then a fish swims by under the ice.
+ */
+const ICE = { skid: 1.4, ms: 900, fishMs: [2500, 5000] as [number, number] };
+/** The Print Shop's press: points for each fresh shirt printed with the pet on it. */
+const PRESS_BONUS = 15;
 
 /**
  * Things in the water on swimming stretches: `lift` is the center's height
@@ -480,6 +505,12 @@ export class GameScene extends Phaser.Scene {
 
   private baseSpeed = 300; // full running speed, rises over time
   private speedFactor = 1; // drops while the pet is distracted
+  /** a skid on the ice after landing (LevelDef.ice) */
+  private iceFactor = 1;
+  private iceTween?: Phaser.Tweens.Tween;
+  private iceFishAt = 0;
+  /** the cable a hanging ride runs on (RideDef.hang) */
+  private rideCable?: Phaser.GameObjects.Graphics;
   private distancePx = 0;
   private treatCount = 0;
   private bonus = 0;
@@ -662,7 +693,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private get speed(): number {
-    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor * this.rideFactor;
+    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor * this.rideFactor * this.iceFactor;
   }
 
   /** The painted pictures for the level about to start (each fetched only once). */
@@ -743,6 +774,9 @@ export class GameScene extends Phaser.Scene {
     this.state = 'ready';
     this.baseSpeed = this.level.speed.start;
     this.speedFactor = 1;
+    this.iceFactor = 1;
+    this.iceFishAt = 0;
+    this.rideCable = undefined;
     this.distancePx = 0;
     this.treatCount = 0;
     this.treatsSpawned = 0;
@@ -859,6 +893,11 @@ export class GameScene extends Phaser.Scene {
     paintWarnArt(this);
     paintBoostArt(this);
     paintRideArt(this);
+    // the worlds' new levels: their things on the trail, rides, and this level's scenery (stand-ins painted in code)
+    paintWorldProps(this);
+    paintWorldScenery(this, this.level.art);
+    // (the traffic cone is painted with the street's runs into the screen)
+    if ('cone' in this.level.obstacles && !this.textures.exists('cone')) paintStreetArt(this);
     if (this.level.swim?.extras?.includes('ducks')) paintZoneArt(this);
     this.makeAnimations();
     this.choice = loadPet();
@@ -1748,6 +1787,7 @@ export class GameScene extends Phaser.Scene {
     this.updateWater(dt);
     this.updateHorizon(dt);
     this.updateBoss(deltaMs);
+    this.updateIce(deltaMs);
     this.updateRocket(dt);
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
@@ -1915,6 +1955,7 @@ export class GameScene extends Phaser.Scene {
       else sp.y += this.sliding ? SWIM.diveSink : Math.sin(this.time.now / 170) * 1.6;
     }
     if (onGround && !this.wasOnGround) {
+      if (this.level.ice && !this.swimming && !this.onLedge && this.state === 'playing') this.skid();
       this.dust(5); // landing puff (drops, in the water)
       if (this.swimming) this.splashBurst();
     }
@@ -2153,7 +2194,10 @@ export class GameScene extends Phaser.Scene {
       const w = artBox(this, kind).w / resOf(this, kind);
       this.addDecor(this.add.image(x, gy, 'shadow').setDisplaySize(w * 1.15, 9).setDepth(0.97));
     }
-    this.addObstacle(x, gy - lift, kind);
+    const placed = this.addObstacle(x, gy - lift, kind);
+    // a jack-o'-lantern glows over the dark; the print press stamps up and down
+    if (kind === 'jack-o' && this.nightLight) this.addDecor(this.art(this.add.image(x, gy - lift, 'lantern-glow')).setDepth(3.55));
+    if (kind === 'press') this.tweens.add({ targets: placed, y: placed.y - 14, duration: 260, yoyo: true, repeat: -1, repeatDelay: 380, ease: 'Quad.easeOut' });
     this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + x + artBox(this, kind).w / resOf(this, kind) / 2);
     if (o.slide) this.hint(`slide-${kind}`, this.say('Swipe down to slide under, or jump over!', 'Press \u2193 to slide under, or jump over!'));
     else this.hint(`jump-${kind}`, kind === 'puddle' ? this.say('Tap to jump the puddle!', 'Press Space to jump the puddle!') : kind === 'creek' ? 'Jump the creek!' : kind === 'pond' ? 'Jump the pond!' : this.say('Tap to jump!', 'Press Space to jump!'));
@@ -4535,6 +4579,7 @@ export class GameScene extends Phaser.Scene {
     const ledge: Ledge = { img: anchor, pillars: [], w: (def.roof[1] - def.roof[0]) * k, top: img.y - (def.h - def.top) * k };
     this.ledges.push(ledge);
     this.ride = { def, img, ledge, k, state: 'waiting', leftPx: RIDE.lengthM * SCORE.pixelsPerMeter, hopped: false };
+    if (def.hang) this.rideCable = this.add.graphics().setDepth(1.89);
     if (this.level.ride!.kind === 'boat') this.addRideWater(left - 40);
     this.nextSpawnIn = 200;
     this.hint(`ride-${this.level.ride!.kind}`, this.say('Hop on for a ride! Tap to jump on', 'Hop on for a ride! Press Space to jump on'));
@@ -4572,15 +4617,17 @@ export class GameScene extends Phaser.Scene {
       // (over the hills: the pet rides up and down with it)
       if (on) this.petBody.y = top - this.petBody.height;
     }
+    this.drawRideCable(r.def, r.img);
     const front = this.pet.x + this.petW / 2;
     if (r.state === 'waiting') {
       const over = this.pet.x > anchor.x + 10 && this.pet.x < anchor.x + r.ledge.w;
       if (on || (over && this.petBody.bottom <= top + 6)) {
         this.startRide();
       } else if (over) {
-        // came in low beside it: up onto it
+        // came in low beside it: up onto it (and held there: the landing check looks at last frame's feet)
         this.petBody.y = top - this.petBody.height;
         this.petBody.setVelocityY(0);
+        this.prevBottom = top;
         this.startRide();
       } else if (!r.hopped && this.grounded && front > r.img.x - RIDE.hopLeadPx && this.pet.x < anchor.x) {
         r.hopped = true;
@@ -4590,9 +4637,13 @@ export class GameScene extends Phaser.Scene {
       r.leftPx -= dx;
       if (r.water) r.water.to = this.distancePx + GAME_WIDTH + 400;
       if (r.leftPx <= 0 && on && this.grounded) this.endRide();
+      // fell off (only a ride up off the ground can be fallen off): it goes on without the pet
+      else if (!on && this.grounded) this.endRide(false);
     } else if (r.img.x + r.img.displayWidth < -60 && (!r.water || r.water.to - this.distancePx < -200)) {
       r.img.destroy();
       anchor.destroy();
+      this.rideCable?.destroy();
+      this.rideCable = undefined;
       if (r.water) {
         r.water.strip.destroy();
         r.water.ends.forEach((e) => e.destroy());
@@ -4629,13 +4680,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** The ride's over: the pet hops off forward, and the ride stays behind. */
-  private endRide(): void {
+  private endRide(hop = true): void {
     const r = this.ride!;
     r.state = 'parked';
     this.ledges = this.ledges.filter((l) => l !== r.ledge);
     if (this.onLedge === r.ledge) this.onLedge = undefined;
-    this.jump();
-    this.toast(r.def.bye, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    if (hop) {
+      this.jump();
+      this.toast(r.def.bye, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
     this.easeRide(1, 900);
     const end = this.distancePx + r.img.x + r.img.displayWidth;
     if (r.water) r.water.to = end - 10 * r.k;
@@ -4826,6 +4879,7 @@ export class GameScene extends Phaser.Scene {
         if (!o.getData('touched') && !o.getData('knocked')) {
           const how = o.getData('under') ? 'duck' : o.getData('air') ? 'jump' : undefined;
           if (how) this.challengeEvent(`${how}:${o.texture.key}`);
+          if (how) this.onCleared(o);
         }
       } else if (b.left < pb.right) {
         if (this.sliding && (o.getData('over') || o.getData('low'))) o.setData('under', true);
@@ -4923,7 +4977,7 @@ export class GameScene extends Phaser.Scene {
     }
     const x = this.pet.x - this.petW / 3;
     const y = this.pet.y + this.pet.height / 2 - 3;
-    const color = { sand: 0xf3dfae, snow: 0xffffff, street: 0xc8c4bd, boards: 0xc8a882, grass: 0xd9c3a0, moon: 0xe0e0ea }[this.level.theme.tufts];
+    const color = { sand: 0xf3dfae, snow: 0xffffff, street: 0xc8c4bd, boards: 0xc8a882, grass: 0xd9c3a0, moon: 0xe0e0ea, ice: 0xeaf6ff, roof: 0xa8a4a0, floor: 0xd8d0c0 }[this.level.theme.tufts];
     for (let i = 0; i < count; i++) {
       const puff = this.add.circle(x + Phaser.Math.Between(-8, 8), y, Phaser.Math.Between(3, 6), color, 0.8).setDepth(1.5);
       this.tweens.add({
@@ -5791,6 +5845,101 @@ export class GameScene extends Phaser.Scene {
         daily: { goalMeters: this.level.goalMeters, reward, streak: dailyStreak(p) },
       });
     });
+  }
+
+  // ---------- The worlds' new levels (3 December) ----------
+
+  /** Ice (Frozen Pond): a skid on landing, with a spray of ice. */
+  private skid(): void {
+    this.iceTween?.stop();
+    this.iceFactor = ICE.skid;
+    this.iceTween = this.tweens.addCounter({ from: ICE.skid, to: 1, duration: ICE.ms, ease: 'Quad.easeIn', onUpdate: (tw) => (this.iceFactor = tw.getValue() ?? 1) });
+    sfx.slide();
+    const x = this.pet.x + this.petW / 3;
+    const y = this.pet.y + this.pet.height / 2 - 2;
+    for (let i = 0; i < 7; i++) {
+      const bit = this.add.circle(x + Phaser.Math.Between(-6, 10), y, Phaser.Math.FloatBetween(1.2, 2.6), 0xffffff, 0.95).setDepth(1.5);
+      this.tweens.add({ targets: bit, x: bit.x + Phaser.Math.Between(10, 50), y: y - Phaser.Math.Between(4, 18), alpha: 0, duration: Phaser.Math.Between(260, 460), onComplete: () => bit.destroy() });
+    }
+    this.hint('ice-skid', 'Slippery! You skid after landing, so jump a little early');
+  }
+
+  /** Ice: now and then a fish swims by under the ice, in front of the trail. */
+  private updateIce(deltaMs: number): void {
+    if (!this.level.ice || this.state !== 'playing' || !this.textures.exists('ice-fish')) return;
+    this.iceFishAt -= deltaMs;
+    if (this.iceFishAt > 0) return;
+    this.iceFishAt = Phaser.Math.Between(ICE.fishMs[0], ICE.fishMs[1]);
+    const y = Phaser.Math.Between(GROUND_Y + 60, GAME_HEIGHT - 20);
+    const fish = this.art(this.add.image(GAME_WIDTH + 40, y, 'ice-fish'), Phaser.Math.FloatBetween(0.8, 1.3)).setDepth(0.91).setAlpha(0.6);
+    this.addDecor(fish);
+    // (it swims along, a little slower than the trail goes by)
+    (fish.body as Body).setVelocityX(-this.speed * 0.7);
+    this.tweens.add({ targets: fish, y: y + 6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /** Something cleared clean (jumped, slid or dove): the judges at a dog show score it; the print press prints a shirt. */
+  private onCleared(o: Img): void {
+    const key = o.texture.key;
+    if (this.level.judges && AGILITY.has(key)) this.judgeCard();
+    if (key === 'press') this.freshPrint(o);
+  }
+
+  /** A judge holds up a score card over the trail, and the score goes on the run. */
+  private judgeCard(): void {
+    const scores = ['9.0', '9.5', '9.5', '10', '10'];
+    const score = Phaser.Utils.Array.GetRandom(scores);
+    const x = this.pet.x + Phaser.Math.Between(60, 160);
+    const y = GROUND_Y - 150;
+    const card = this.add.container(x, y + 30).setDepth(10).setAlpha(0);
+    card.add(this.art(this.add.image(0, 0, 'judge-card')));
+    card.add(
+      this.add
+        .text(0, -5, score, { fontFamily: 'Arial, sans-serif', fontSize: '20px', fontStyle: 'bold', color: score === '10' ? '#d6402b' : '#1d2b1f', resolution: RENDER_SCALE })
+        .setOrigin(0.5),
+    );
+    this.bonus += score === '10' ? 10 : 5;
+    this.updateHud();
+    this.tweens.add({ targets: card, y, alpha: 1, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: card, alpha: 0, y: y - 20, delay: 900, duration: 380, onComplete: () => card.destroy() });
+    if (score === '10') sfx.ding();
+    this.hint('judges', 'The judges score every course piece you clear without a bump!');
+  }
+
+  /** Under the press: a fresh shirt with the pet's own picture on it pops out (and points). */
+  private freshPrint(o: Img): void {
+    const x = o.x;
+    const y = o.y + 30;
+    const shirt = this.add.container(x, y).setDepth(9.5);
+    shirt.add(this.art(this.add.image(0, 0, 'print-shirt'), 1.2));
+    const sp = this.petSprite;
+    const pic = this.add.image(0, 6, sp.texture.key, sp.frame.name).setFlipX(false);
+    pic.setScale(Math.min(30 / pic.width, 26 / pic.height));
+    shirt.add(pic);
+    this.bonus += PRESS_BONUS;
+    this.updateHud();
+    sfx.ding();
+    this.tweens.add({ targets: shirt, y: y - 120, x: x - 60, angle: -12, duration: 900, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: shirt, alpha: 0, delay: 1100, duration: 400, onComplete: () => shirt.destroy() });
+    this.toast(`Fresh print! +${PRESS_BONUS}`, this.darkSky ? '#fff8e8' : '#1f6f2a');
+    this.challengeEvent('print');
+  }
+
+  /** The cable a hanging ride runs on: across the screen for the zip-line, up to the roof for the lift. */
+  private drawRideCable(def: RideDef, img: Img): void {
+    const g = this.rideCable;
+    if (!g || !def.hang) return;
+    g.clear();
+    const k = img.displayWidth / def.w;
+    const top = img.y - img.displayHeight;
+    if (def.hang === 'zip') {
+      // (the cable runs a little downhill, to the next tree)
+      const y = top + 6 * k;
+      g.lineStyle(2, 0x2a2a2a, 0.9).lineBetween(-20, y - 18, GAME_WIDTH + 20, y + 18);
+    } else {
+      g.lineStyle(1.6, 0x2a2a2a, 0.9);
+      for (const px of [14, 186]) g.lineBetween(img.x + px * k, 0, img.x + px * k, top + 2);
+    }
   }
 
   // ---------- Boss chases (bosses.ts) ----------

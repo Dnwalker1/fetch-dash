@@ -25,7 +25,10 @@ export type ObstacleKind =
   | 'haybale' | 'pumpkin' | 'autumnbranch' | 'cactus' | 'tumbleweed' | 'arch' | 'trough' | 'clothesline'
   | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner' | 'cone' | 'mailbox'
   | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch'
-  | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater';
+  | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater'
+  // the worlds' new levels (3 December)
+  | 'agility-bar' | 'tyre' | 'weave' | 'agility-tunnel' | 'ice-hole' | 'chimney' | 'ac-unit' | 'roof-gap'
+  | 'jack-o' | 'scarecrow' | 'press' | 'paper-roll' | 'shirt-cart' | 'popcorn';
 
 export type ChaserKind =
   | 'squirrel' | 'rabbit' | 'crab' | 'bird' | 'cat' | 'dog' | 'frog' | 'fox' | 'cardinal'
@@ -84,7 +87,7 @@ export interface Theme {
   /** Tint used for the pale "sky haze" over the farthest layer. */
   haze: number;
   /** Little marks drawn along the ground. 'street' draws a sidewalk and road instead of a dirt path. */
-  tufts: 'grass' | 'sand' | 'street' | 'snow' | 'boards' | 'moon';
+  tufts: 'grass' | 'sand' | 'street' | 'snow' | 'boards' | 'moon' | 'ice' | 'roof' | 'floor';
 }
 
 /** The ways a level can play, shown on the trail map. */
@@ -180,6 +183,10 @@ export interface LevelDef {
   boost?: { springs?: boolean; strips?: boolean; everyM: [number, number] };
   /** A ride (see src/rides.ts): which one, and one every `everyM` meters after the first. */
   ride?: { kind: RideKind; everyM: [number, number] };
+  /** Ice (Frozen Pond): the pet skids on after every landing, so it comes up on things faster. */
+  ice?: boolean;
+  /** A dog show (Dog Show Agility): judges hold up score cards for each course piece cleared clean. */
+  judges?: boolean;
   theme: Theme;
 }
 
@@ -953,6 +960,226 @@ const SPECS: LevelSpec[] = [
       tufts: 'moon',
     },
   },
+
+  // ---------- The worlds' new levels (3 December): scenery painted in code (art/worldArt.ts) until OpenAI paints it ----------
+  {
+    art: 24,
+    name: 'Dog Show Agility',
+    tagline: 'Clear the course, the judges are watching',
+    icon: '\u{1F3C5}',
+    obstacles: { 'agility-bar': 3, tyre: 2, weave: 2, 'agility-tunnel': 2, cone: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'squirrel',
+    catChaser: 'mouse',
+    gawk: ['balloon', 'bird'],
+    judges: true,
+    theme: {
+      skyTop: 0x7fbde8,
+      skyBottom: 0xe6f4ff,
+      sun: { x: 210, y: 90, r: 40, color: 0xfff3c4, glow: 0xffe27a },
+      layers: [
+        { key: 'w24-far', h: 190, factor: 0.15 },
+        { key: 'w24-mid', h: 120, factor: 0.45 },
+      ],
+      raysAlpha: 0.5,
+      cloudsAlpha: 0.8,
+      grass: 0x79b84a,
+      grassDark: 0x5a9636,
+      dirt: 0xcfae74,
+      dirtDark: 0xa98c56,
+      haze: 0xe6f4ff,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 26,
+    name: 'Frozen Pond',
+    tagline: 'Slippery ice: you skid after every landing',
+    icon: '\u{26F8}\u{FE0F}',
+    obstacles: { snowman: 2, sled: 2, 'ice-hole': 3, rock: 2, snowbranch: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'rabbit',
+    catChaser: 'mouse',
+    gawk: ['duck', 'owl'],
+    ice: true,
+    arrive: 'Frozen Pond! It\u2019s slippery: you skid after every landing',
+    theme: {
+      skyTop: 0x22346e,
+      skyBottom: 0xaabce6,
+      sun: { x: 820, y: 110, r: 30, color: 0xf4f1dc, glow: 0xc9d6ff },
+      layers: [
+        { key: 'w26-far', h: 170, factor: 0.15 },
+        { key: 'w26-mid', h: 110, factor: 0.45 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.3,
+      cloudTint: 0x8a9ac8,
+      night: true,
+      weather: 'snow',
+      grass: 0xbfe0f2,
+      grassDark: 0x86b6d6,
+      dirt: 0xdaf0fa,
+      dirtDark: 0x9ccbe2,
+      haze: 0x9fb4e0,
+      tufts: 'ice',
+    },
+  },
+  {
+    art: 28,
+    name: 'City Rooftops',
+    tagline: 'Roof to roof at sunset',
+    icon: '\u{1F3E2}',
+    obstacles: { chimney: 3, 'ac-unit': 3, 'roof-gap': 3, clothesline: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'cat',
+    catChaser: 'bird',
+    gawk: ['pigeon', 'crow'],
+    climb: { style: 'brick', firstM: 160, everyM: [270, 340] },
+    ride: { kind: 'lift', everyM: [260, 330] },
+    theme: {
+      skyTop: 0x463c86,
+      skyBottom: 0xffb27a,
+      sun: { x: 760, y: 300, r: 46, color: 0xffcf7a, glow: 0xff8a5c },
+      layers: [
+        { key: 'w28-far', h: 230, factor: 0.12 },
+        { key: 'w28-mid', h: 150, factor: 0.4 },
+      ],
+      raysAlpha: 0.3,
+      cloudsAlpha: 0.45,
+      cloudTint: 0xf3c6c0,
+      grass: 0x77727c,
+      grassDark: 0x55505c,
+      dirt: 0xa2604a,
+      dirtDark: 0x70402e,
+      haze: 0xffc8a0,
+      tufts: 'roof',
+    },
+  },
+  {
+    art: 29,
+    name: 'Carnival Midway',
+    tagline: 'Lights, music and a roller coaster ride',
+    icon: '\u{1F3A1}',
+    obstacles: { cone: 2, barrel: 2, popcorn: 3, banner: 3, crate: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'cat',
+    catChaser: 'mouse',
+    gawk: ['balloon', 'person'],
+    ride: { kind: 'coaster', everyM: [240, 320] },
+    boost: { springs: true, everyM: [170, 230] },
+    theme: {
+      skyTop: 0x170f3c,
+      skyBottom: 0x4c2c6c,
+      sun: { x: 180, y: 90, r: 26, color: 0xf4f1dc, glow: 0xc9d6ff },
+      layers: [
+        { key: 'w29-far', h: 230, factor: 0.12 },
+        { key: 'w29-mid', h: 130, factor: 0.42 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.15,
+      cloudTint: 0x6a5a9a,
+      night: true,
+      weather: 'fireworks',
+      grass: 0xb48e5e,
+      grassDark: 0x8a6a42,
+      dirt: 0xd2aa78,
+      dirtDark: 0x9a7a50,
+      haze: 0x4c2c6c,
+      tufts: 'floor',
+    },
+  },
+  {
+    art: 31,
+    name: 'Rainforest Zip-line',
+    tagline: 'Grab the zip-line and fly over the canopy',
+    icon: '\u{1F333}',
+    obstacles: { vines: 3, log: 2, rock: 2, stump: 2 },
+    hills: { height: 36, length: 1200 },
+    dogChaser: 'monkey',
+    catChaser: 'parrot',
+    gawk: ['parrot', 'hawk'],
+    ride: { kind: 'zip', everyM: [210, 280] },
+    theme: {
+      skyTop: 0x6aa89e,
+      skyBottom: 0xd6eed2,
+      layers: [
+        { key: 'w31-far', h: 230, factor: 0.14 },
+        { key: 'w31-mid', h: 170, factor: 0.42 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.55,
+      cloudTint: 0xe8f4ea,
+      grass: 0x4e8a3a,
+      grassDark: 0x386a2a,
+      dirt: 0x7a5a3a,
+      dirtDark: 0x5a4028,
+      haze: 0xc8e8d0,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 32,
+    name: 'Pumpkin Patch Night',
+    tagline: 'Jack-o\u2019-lanterns light the way',
+    icon: '\u{1F383}',
+    obstacles: { pumpkin: 3, 'jack-o': 3, haybale: 2, scarecrow: 2, 'fence-rail': 1 },
+    hills: { height: 30, length: 1300 },
+    dogChaser: 'fox',
+    catChaser: 'mouse',
+    gawk: ['owl', 'crow'],
+    dark: true,
+    ride: { kind: 'wagon', everyM: [250, 320] },
+    theme: {
+      skyTop: 0x161634,
+      skyBottom: 0x5a3858,
+      sun: { x: 800, y: 120, r: 40, color: 0xffd9a0, glow: 0xff9a4a },
+      layers: [
+        { key: 'w32-far', h: 170, factor: 0.14 },
+        { key: 'w32-mid', h: 120, factor: 0.44 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.25,
+      cloudTint: 0x6a5a7a,
+      night: true,
+      weather: 'leaves',
+      speckle: 0xd9692a,
+      grass: 0x58683a,
+      grassDark: 0x404e2a,
+      dirt: 0x6a4a30,
+      dirtDark: 0x4a3220,
+      haze: 0x5a3858,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 35,
+    name: 'Print Shop',
+    tagline: 'Goodwookie HQ: watch out for the big press',
+    icon: '\u{1F455}',
+    obstacles: { press: 3, 'paper-roll': 3, 'shirt-cart': 2, crate: 2, banner: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'cat',
+    catChaser: 'mouse',
+    gawk: ['person', 'balloon'],
+    boost: { strips: true, everyM: [150, 210] },
+    arrive: 'Welcome to the Print Shop! Run under the big press for a fresh shirt',
+    theme: {
+      skyTop: 0x58687a,
+      skyBottom: 0x98a6b2,
+      layers: [
+        { key: 'w35-far', h: 440, factor: 0.12 },
+        { key: 'w35-mid', h: 150, factor: 0.4 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      grass: 0x8c8e90,
+      grassDark: 0x6a6c70,
+      dirt: 0xe8c547,
+      dirtDark: 0x5a5c60,
+      haze: 0xb8c4cc,
+      tufts: 'floor',
+    },
+  },
 ];
 
 /**
@@ -993,11 +1220,8 @@ export const BONUS_NAMES: Record<BonusKind, string> = {
 };
 
 /*
- * New levels from the level guide (art numbers, to be built): 24 Dog Show
- * Agility, 25 Ski Slope, 26 Frozen Pond, 27 Coral Reef, 28 City Rooftops,
- * 29 Carnival Midway, 30 Mine Cart Caverns, 31 Rainforest Zip-line,
- * 32 Pumpkin Patch Night, 33 Asteroid Belt, 34 Comet Run, 35 Print Shop.
- * New bosses to be built: otter (Seaside), owl (Winter Nights), saucer (Outer Space).
+ * New levels from the level guide still to be built (art numbers): 25 Ski
+ * Slope, 27 Coral Reef, 30 Mine Cart Caverns, 33 Asteroid Belt, 34 Comet Run.
  */
 export const WORLDS: WorldDef[] = [
   { id: 'hometown', name: 'Hometown', icon: '\u{1F3E1}', levels: [1, 24, 13, 2, 4], boss: 'bandit', bonus: 'toss' },

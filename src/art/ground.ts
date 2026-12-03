@@ -418,9 +418,9 @@ function line(c: Ctx, pts: [number, number][] | ((x: number) => number), color: 
  * against the painted scenery. The street and the pier have none.
  */
 function paintVerge(c: Ctx, t: Theme): void {
-  if (t.tufts === 'street' || t.tufts === 'boards') return;
+  if (t.tufts === 'street' || t.tufts === 'boards' || t.tufts === 'roof' || t.tufts === 'floor') return;
   const top = S - VERGE_SOLID;
-  const base = t.tufts === 'snow' ? shade(t.grass, 0.3) : t.grass;
+  const base = t.tufts === 'snow' || t.tufts === 'ice' ? shade(t.grass, 0.3) : t.grass;
   // a soft fade in, then solid down to the ground line
   c.fillStyle = lin(c, 0, 0, 0, S + 2, [[0, base, 0], [(top - 2) / (S + 2), base, 0.85], [1, shade(base, -0.08)]]);
   c.fillRect(0, 0, W, S + 2);
@@ -478,6 +478,146 @@ function paintMoon(c: Ctx, t: Theme): void {
   grain(c, W, H, 0.07, 0.08, 5);
 }
 
+/** A stroke between points (for the new grounds below). */
+function seg(c: Ctx, pts: [number, number][], color: number, lw: number, alpha = 1): void {
+  c.beginPath();
+  pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.strokeStyle = css(color, alpha);
+  c.lineWidth = lw;
+  c.stroke();
+}
+
+/** Frozen Pond: smooth blue ice with skate marks, cracks and shine, a snow bank along the back. */
+function paintIce(c: Ctx, t: Theme): void {
+  const r = seeded(61);
+  c.fillStyle = lin(c, 0, S, 0, H, [[0, shade(t.grass, 0.2)], [0.35, t.grass], [1, shade(t.grass, -0.3)]]);
+  c.fillRect(0, S, W, H - S);
+  // the trail across the ice: polished smooth
+  const [top, bot] = pathEdges();
+  bandPath(c, top, bot);
+  c.fillStyle = lin(c, 0, S + 16, 0, S + 51, [[0, t.dirt, 0.3], [0.3, t.dirt, 0.85], [0.75, t.dirt, 0.85], [1, t.dirt, 0.3]]);
+  c.fill();
+  // skate marks: long shallow curves
+  for (let i = 0; i < 26; i++) {
+    const x = r() * W;
+    const y = S + 10 + r() * (H - S - 20);
+    const len = 40 + r() * 120;
+    const bend = (r() - 0.5) * 10;
+    wrapX(x, len + 4, (px) => {
+      c.beginPath();
+      c.moveTo(px, y);
+      c.quadraticCurveTo(px + len / 2, y + bend, px + len, y + bend * 0.3);
+      c.strokeStyle = css(0xffffff, 0.35 + r() * 0.3);
+      c.lineWidth = 0.8;
+      c.stroke();
+    });
+  }
+  // cracks
+  for (let i = 0; i < 9; i++) {
+    const x = r() * W;
+    const y = S + 50 + r() * (H - S - 60);
+    wrapX(x, 40, (px) => {
+      const pts: [number, number][] = [[px, y]];
+      for (let k = 0; k < 5; k++) pts.push([pts[k][0] + 5 + r() * 7, pts[k][1] + (r() - 0.5) * 8]);
+      seg(c, pts, t.grassDark, 1, 0.6);
+      seg(c, [pts[2], [pts[2][0] + 4, pts[2][1] + 7]], t.grassDark, 0.8, 0.5);
+    });
+  }
+  // shine
+  for (let i = 0; i < 14; i++) {
+    const x = r() * W;
+    const y = S + 20 + r() * (H - S - 30);
+    wrapX(x, 30, (px) => {
+      ellipse(c, px, y, 14 + r() * 16, 2 + r() * 2);
+      c.fillStyle = css(0xffffff, 0.22);
+      c.fill();
+    });
+  }
+  // the snow bank at the back edge
+  for (let x = -10; x < W + 10; x += 14) {
+    ellipse(c, x, S + 2, 12 + r() * 5, 4 + r() * 2);
+    c.fillStyle = css(0xf6fbff, 0.95);
+    c.fill();
+  }
+  grain(c, W, H, 0.03, 0.02, 23);
+}
+
+/** City Rooftops: a gravel roof with a stone cap on its edge, and the brick wall below with lit windows. */
+function paintRoof(c: Ctx, t: Theme): void {
+  const r = seeded(67);
+  const edge = S + 34;
+  // gravel on tar
+  c.fillStyle = lin(c, 0, S, 0, edge, [[0, shade(t.grass, 0.12)], [1, shade(t.grass, -0.12)]]);
+  c.fillRect(0, S, W, edge - S);
+  for (let i = 0; i < 900; i++) {
+    const x = r() * W;
+    const y = S + 1 + r() * (edge - S - 2);
+    circle(c, x, y, 0.5 + r() * 0.9);
+    c.fillStyle = css(r() < 0.5 ? shade(t.grass, 0.35) : t.grassDark, 0.7);
+    c.fill();
+  }
+  // the coping stones along the edge
+  c.fillStyle = lin(c, 0, edge, 0, edge + 8, [[0, 0xd4d0c8], [1, 0x8e8a84]]);
+  c.fillRect(0, edge, W, 8);
+  for (let x = 0; x < W; x += 48) seg(c, [[x + 0.5, edge], [x + 0.5, edge + 8]], 0x6e6a64, 1, 0.8);
+  // the brick wall below, darker toward the street
+  c.fillStyle = lin(c, 0, edge + 8, 0, H, [[0, t.dirt], [1, shade(t.dirt, -0.45)]]);
+  c.fillRect(0, edge + 8, W, H - edge - 8);
+  for (let row = 0; edge + 8 + row * 7 < H; row++) {
+    const y = edge + 8 + row * 7;
+    c.fillStyle = css(shade(t.dirtDark, -0.2), 0.5);
+    c.fillRect(0, y, W, 1);
+    for (let x = (row % 2) * 9; x < W; x += 18) c.fillRect(x, y, 1, 7);
+  }
+  // windows, some lit for the evening
+  for (let x = 40; x < W; x += 128) {
+    for (const wy of [edge + 30, edge + 96]) {
+      if (wy + 44 > H) continue;
+      const lit = r() < 0.55;
+      c.fillStyle = css(0x3a2a24);
+      c.fillRect(x - 3, wy - 3, 46, 50);
+      c.fillStyle = lit ? lin(c, 0, wy, 0, wy + 44, [[0, 0xffe2a0], [1, 0xf0a860]]) : lin(c, 0, wy, 0, wy + 44, [[0, 0x6a7a9a], [1, 0x3a4660]]);
+      c.fillRect(x, wy, 40, 44);
+      seg(c, [[x + 20, wy], [x + 20, wy + 44]], 0x3a2a24, 2);
+      seg(c, [[x, wy + 22], [x + 40, wy + 22]], 0x3a2a24, 2);
+    }
+  }
+  grain(c, W, H, 0.04, 0.03, 29);
+}
+
+/** Print Shop and Carnival Midway: a floor (concrete, or packed dirt) with the trail marked out along it. */
+function paintFloor(c: Ctx, t: Theme): void {
+  const r = seeded(71);
+  c.fillStyle = lin(c, 0, S, 0, H, [[0, shade(t.grass, 0.12)], [0.3, t.grass], [1, shade(t.grass, -0.35)]]);
+  c.fillRect(0, S, W, H - S);
+  // slab seams, spreading out toward the front
+  for (let x = 0; x < W; x += 96) seg(c, [[x, S], [x + (x - W / 2) * 0.05, H]], t.grassDark, 1, 0.45);
+  for (const y of [S + 62, S + 110, S + 168]) seg(c, [[0, y], [W, y]], t.grassDark, 1, 0.35);
+  // the trail band, with its edges marked
+  const [top, bot] = pathEdges();
+  bandPath(c, top, bot);
+  c.fillStyle = css(t.dirt, 0.3);
+  c.fill();
+  for (const f of [top, bot]) {
+    c.beginPath();
+    for (let x = 0; x <= W; x += 4) (x ? c.lineTo(x, f(x)) : c.moveTo(x, f(x)));
+    c.strokeStyle = css(t.dirt, 0.9);
+    c.lineWidth = 2.4;
+    c.stroke();
+  }
+  // scuffs and spills
+  for (let i = 0; i < 40; i++) {
+    const x = r() * W;
+    const y = S + 6 + r() * (H - S - 12);
+    wrapX(x, 20, (px) => {
+      ellipse(c, px, y, 3 + r() * 12, 1 + r() * 2.5);
+      c.fillStyle = css(r() < 0.5 ? t.dirtDark : 0xffffff, 0.12 + r() * 0.12);
+      c.fill();
+    });
+  }
+  grain(c, W, H, 0.04, 0.04, 31);
+}
+
 export function paintGround(scene: Phaser.Scene, levelId: number, t: Theme): string {
   const key = `ground-${levelId}`;
   const tex = paint(scene, key, W, H, (c) => {
@@ -487,6 +627,9 @@ export function paintGround(scene: Phaser.Scene, levelId: number, t: Theme): str
     else if (t.tufts === 'street') paintStreet(c, t);
     else if (t.tufts === 'boards') paintBoards(c, t);
     else if (t.tufts === 'moon') paintMoon(c, t);
+    else if (t.tufts === 'ice') paintIce(c, t);
+    else if (t.tufts === 'roof') paintRoof(c, t);
+    else if (t.tufts === 'floor') paintFloor(c, t);
     else paintGrass(c, t);
   });
   if (tex) {

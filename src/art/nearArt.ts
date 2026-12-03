@@ -24,7 +24,9 @@ export function paintNearArt(scene: Phaser.Scene, art: number, t: Theme): string
     const r = seeded(900 + art);
     if (t.tufts === 'street') post(c, 0x23222c, 0x3a3846, true);
     else if (t.tufts === 'boards') post(c, 0x3a2a1e, 0x5a4230, false);
-    else if (t.tufts === 'snow') {
+    else if (t.tufts === 'roof') post(c, 0x4a3a34, 0x6a544a, false); // (a roof's railing post)
+    else if (t.tufts === 'floor') post(c, 0x3c4450, 0x58626e, false); // (a steel pillar in the shop)
+    else if (t.tufts === 'snow' || t.tufts === 'ice') {
       post(c, 0x2c3242, 0x434b60, false);
       // a cap of snow
       c.fillStyle = css(0xdfe8f4, 0.9);
