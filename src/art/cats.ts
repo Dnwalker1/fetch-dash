@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { PALETTES } from './pets';
 import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './breeds';
+import { neckLayers, type NeckPick } from './neck';
+import { faceLayers, type FacePick } from './face';
+import { backLayers, type BackPick } from './cape';
 
 /**
  * The painted cat (see docs/painted-pets.md). It replaces the code-drawn cat
@@ -38,6 +41,10 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
  * own folder: cat (shorthair, the default), cat-longhair, cat-persian, cat-chunky,
  * cat-exotic, cat-slim.
  *
+ * Wardrobe neck items (neck.ts) add acc-<item> and acc-<item>-detail layers
+ * (and acc-bandana plus acc-goodwookie-detail for the GoodWookie bandana)
+ * just before detail.
+ *
  * Files: public/art/pets/<body dir>/<layer>-<state>.webp. Keys:
  * pet-<body dir>-<layer>-<state> (the default body's dir is 'cat', so the
  * keys are the same as before: pet-cat-<layer>-<state>).
@@ -54,7 +61,7 @@ export const CAT_RES = BREED_RES;
 export const CAT_ORIGIN_X = BREED_ORIGIN_X;
 
 /** What the cat functions need from the player's choice. A plain palette name still works (the default body, no pattern). */
-export type CatPick = string | { palette: string; catPattern?: string; catBody?: string };
+export type CatPick = string | { palette: string; catPattern?: string; catBody?: string; neck?: NeckPick; face?: FacePick; back?: BackPick };
 
 export interface CatPattern {
   id: string;
@@ -117,7 +124,7 @@ function mix(a: number, b: number, t: number): number {
   return out;
 }
 
-function pickOf(pick: CatPick): { palette: string; catPattern?: string; catBody?: string } {
+function pickOf(pick: CatPick): { palette: string; catPattern?: string; catBody?: string; neck?: NeckPick; face?: FacePick; back?: BackPick } {
   return typeof pick === 'string' ? { palette: pick } : pick;
 }
 
@@ -139,7 +146,7 @@ export function catBodyOf(pick: CatPick): CatBody {
  * catLayersFor('grey') is the plain cat, as before.
  */
 export function catLayersFor(pick: CatPick): CoatLayer[] {
-  const { palette, catPattern } = pickOf(pick);
+  const { palette, catPattern, neck, face, back } = pickOf(pick);
   const p = PALETTES[palette as keyof typeof PALETTES] ?? PALETTES.grey;
   const pattern = catPatternById(catPattern).id;
   const out: CoatLayer[] = [isDark(p.fur) ? { layer: 'coat-black' } : { layer: 'coat', tint: p.fur }];
@@ -152,7 +159,13 @@ export function catLayersFor(pick: CatPick): CoatLayer[] {
   if (pattern === 'tortie') out.push({ layer: 'mark-tortie', tint: isDark(p.fur) ? TORTIE_ORANGE : mix(p.light, CALICO_ORANGE, 0.5) });
   if (pattern === 'tuxedo') out.push({ layer: 'mark-tuxedo', tint: PATTERN_WHITE });
   if (pattern === 'bicolor') out.push({ layer: 'mark-bicolor', tint: PATTERN_WHITE });
+  // the Wardrobe hero cape (cape.ts): on the body, under the neck item. A cat's tail is in the coat, so the cape art leaves it clear
+  out.push(...backLayers(back, catBodyOf(pick).dir));
+  // the Wardrobe neck item (neck.ts): cat ears are in the coat and sit above the neck, so both slots go here
+  out.push(...neckLayers(neck, catBodyOf(pick).dir));
   out.push({ layer: 'detail' });
+  // the Wardrobe face item (face.ts): last, over the eyes
+  out.push(...faceLayers(face, catBodyOf(pick).dir));
   return out;
 }
 

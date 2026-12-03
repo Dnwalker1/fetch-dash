@@ -15,6 +15,10 @@ import { openAgeGate } from './ageGate';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, paintedWithSloth } from '../art/rider';
+import { TOPPER, TOPPERS, setWornTopper, topperById, topperIconUrl, wornTopper } from '../art/topper';
+import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
+import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
+import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
 import {
   MAX_PETS,
   PORTRAITS_PER_PET,
@@ -425,7 +429,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <span>Bring the sloth along <small>${isChewy ? 'Chewy always brings him.' : `He rides on ${c.species === 'cat' ? 'your cat' : 'your pup'}'s head, in the game and in the portrait.`}</small></span></label>
       ${bandanas}
       ${toggles ? `<div class="field">Details <div class="segs">${toggles}</div></div>` : ''}
-      <p class="note">Hats, collars and more are coming to the Wardrobe on the home screen.</p>`;
+      <p class="note">Hats, collars, sunglasses and the hero cape are in the Wardrobe on the home screen.</p>`;
   } else {
     // The example portrait is Chewy (with the sloth). For any other pet, the
     // photo box shows that pet instead, so it never looks like the wrong breed.
@@ -1245,56 +1249,130 @@ function homeCard(host: CardHost, cls: string, title: string, body: string): HTM
   return r;
 }
 
-/** Wardrobe items still to be painted (Elon's list: /mnt/project-files/wardrobe/wardrobe-for-elon.md). */
-const WARDROBE_SOON: { icon: string; name: string; unlock: string }[] = [
-  { icon: '📿', name: 'Collar', unlock: '15 ★' },
-  { icon: '🎀', name: 'Bow tie', unlock: '600 treats' },
-  { icon: '🧣', name: 'Scarf', unlock: '900 treats' },
-  { icon: '🧢', name: 'Ball cap', unlock: '1,000 treats' },
-  { icon: '🌼', name: 'Flower crown', unlock: '1,200 treats' },
-  { icon: '🕶️', name: 'Sunglasses', unlock: '1,500 treats' },
-  { icon: '🎉', name: 'Party hat', unlock: 'Rank 5' },
-  { icon: '🦸', name: 'Hero cape', unlock: 'All 19 levels' },
-];
+/**
+ * How each Wardrobe item is meant to be unlocked (Don's list, wardrobe-for-elon.md).
+ * Spending treats and stars on them isn't built yet, so while testing every
+ * item is free to wear (WARDROBE_FREE) and the card just shows the plan.
+ */
+const WARDROBE_UNLOCK: Record<string, string> = {
+  collar: '15 ★',
+  bowtie: '600 treats',
+  scarf: '900 treats',
+  'ball-cap': '1,000 treats',
+  'flower-crown': '1,200 treats',
+  sunglasses: '1,500 treats',
+  'party-hat': 'Rank 5',
+  cape: 'All levels',
+  goodwookie: 'DYP coupon',
+  'gold-crown': '3 ★ everywhere',
+  'santa-hat': 'December',
+  'witch-hat': 'October',
+};
+const WARDROBE_FREE = true;
 
 export function openWardrobe(host: CardHost): void {
   const c = host.choice();
   const dog = c.species === 'dog' ? c.dog : undefined;
   const chewy = paintedWithSloth(c);
+  // the neck, face and back items are painted on the breed and cat bodies and on Chewy
+  const fits = !!dog || c.species === 'cat' || chewy;
+  const petId = chewy ? 'chewy' : '';
   const hexOf = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+  const tag = (id: string) => `<small>${WARDROBE_FREE ? 'Free to try' : `🔒 ${WARDROBE_UNLOCK[id] ?? ''}`}</small>`;
+  const item = (attr: string, on: boolean, icon: string, label: string, id: string, disabled = false) =>
+    `<button class="item${on ? ' on' : ''}" ${attr}${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
+  const none = (attr: string, on: boolean) => `<button class="item${on ? ' on' : ''}" ${attr}><span class="swatch none"></span><span>None</span></button>`;
+  const chips = (attr: string, colors: Record<string, number>, cur: string | undefined) =>
+    `<div class="chips">${Object.entries(colors)
+      .map(([k, v]) => `<button class="chip coat${cur === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)}" style="--coat:${hexOf(v)}"></button>`)
+      .join('')}</div>`;
+
+  // hats (one picture fits every pet, so any pet can wear one)
+  const worn = wornTopper();
+  const hats =
+    none('data-topper=""', !worn) +
+    TOPPERS.map((t) => item(`data-topper="${t.id}"`, worn?.id === t.id, topperIconUrl(t.id), t.label, t.id)).join('');
+  const hatColor = worn && topperById(worn.id)?.tint ? chips('data-topper-color', BANDANAS, worn.color ?? TOPPER.defaultTint[worn.id]) : '';
+
+  // around the neck: the colored bandana (dogs) or a Wardrobe neck item, one at a time
+  const neckOn = c.neck?.id;
   const bandanas = dog
-    ? `<button class="item${dog.bandana ? '' : ' on'}" data-bandana=""><span class="swatch none"></span><span>None</span></button>` +
-      Object.entries(BANDANAS)
-        .map(([k, v]) => `<button class="item${dog.bandana === k ? ' on' : ''}" data-bandana="${k}"><span class="swatch" style="background:${hexOf(v)}"></span><span>${cap(k)}</span></button>`)
+    ? Object.entries(BANDANAS)
+        .map(([k, v]) => `<button class="item${!neckOn && dog.bandana === k ? ' on' : ''}" data-bandana="${k}"><span class="swatch" style="background:${hexOf(v)}"></span><span>${cap(k)}</span></button>`)
         .join('')
     : '';
+  const neck = fits
+    ? none('data-neck=""', !neckOn && !dog?.bandana) +
+      bandanas +
+      NECK_ITEMS.map((n) => item(`data-neck="${n.id}"`, neckOn === n.id, neckIconUrl(n.id), n.label, n.id, !!petId && isNeckHidden(petId, n.id))).join('')
+    : '';
+  const neckItem = neckItemById(neckOn);
+  const neckColor = neckItem && neckItem.fixedTint === undefined ? chips('data-neck-color', NECK_COLORS, c.neck?.color ?? neckItem.defaultColor) : '';
+
+  const face = fits ? FACE_ITEMS.map((f) => item(`data-face="${f.id}"`, c.face?.id === f.id, faceIconUrl(f.id), f.label, f.id)).join('') : '';
+  const back = fits ? BACK_ITEMS.map((b) => item(`data-back="${b.id}"`, c.back?.id === b.id, backIconUrl(b.id), b.label, b.id)).join('') : '';
+  const backColor = c.back ? chips('data-back-color', CAPE_COLORS, c.back.color ?? backItemById(c.back.id)?.defaultColor) : '';
   const sloth = `<button class="item${slothWanted() || chewy ? ' on' : ''}" data-sloth${chewy ? ' disabled' : ''}><img src="art/sloth/side.webp" alt="" /><span>${chewy ? 'Always on' : 'Sloth'}</span></button>`;
-  const soon = WARDROBE_SOON.map((w) => `<div class="item lock"><span class="ic">${w.icon}</span><span>${w.name}</span><small>🔒 ${w.unlock}</small></div>`).join('');
+
   const r = homeCard(
     host,
     'wardrobe',
     'Wardrobe',
-    `<div class="tryon">${petPicture(c, 'try')}<div class="who"><b>${esc(cap(displayName(loadHero(), c.species)))}</b><p>Tap something to try it on.${dog ? '' : ` Bandanas come to ${chewy ? 'Chewy' : 'cats'} with Elon's next pictures.`}</p></div></div>
-     <div class="items">${bandanas}${sloth}</div>
-     <h2>Coming soon</h2>
-     <div class="items">${soon}</div>`,
+    `<div class="tryon">${petPicture(c, 'try')}<div class="who"><b>${esc(cap(displayName(loadHero(), c.species)))}</b><p>Tap something to put it on. You'll see it on the trail.</p></div></div>
+     <h2>Hats</h2><div class="items">${hats}</div>${hatColor}
+     ${neck ? `<h2>Neck</h2><div class="items">${neck}</div>${neckColor}` : ''}
+     ${face || back ? `<h2>Face and back</h2><div class="items">${face}${back}${sloth}</div>${backColor}` : `<h2>Rider</h2><div class="items">${sloth}</div>`}
+     ${WARDROBE_FREE ? '<p class="note">Everything is free while we test. Later these unlock with treats, stars and levels.</p>' : ''}`,
   );
   seatSloths(r);
-  r.querySelectorAll<HTMLButtonElement>('[data-bandana]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const cur = host.choice();
-      if (!cur.dog) return;
-      const d = { ...cur.dog };
-      if (b.dataset.bandana) d.bandana = b.dataset.bandana;
-      else delete d.bandana;
-      host.setChoice({ ...cur, dog: d });
-      openWardrobe(host);
+  const update = (f: (cur: PetChoice) => PetChoice) => {
+    host.setChoice(f(host.choice()));
+    openWardrobe(host);
+  };
+  const on = (sel: string, f: (b: HTMLButtonElement) => void) => r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
+  on('[data-topper]', (b) => {
+    const id = b.dataset.topper;
+    setWornTopper(id ? { id, color: wornTopper()?.color } : undefined);
+    update((cur) => cur);
+  });
+  on('[data-topper-color]', (b) => {
+    const w = wornTopper();
+    if (w) setWornTopper({ ...w, color: b.dataset.topperColor });
+    update((cur) => cur);
+  });
+  on('[data-bandana]', (b) =>
+    update((cur) => {
+      if (!cur.dog) return cur;
+      const { neck: _n, ...rest } = cur;
+      return { ...rest, dog: { ...cur.dog, bandana: b.dataset.bandana } };
     }),
   );
+  on('[data-neck]', (b) =>
+    update((cur) => {
+      const id = b.dataset.neck;
+      const { neck: _n, ...rest } = cur;
+      const dogNoBandana = cur.dog ? (({ bandana: _b, ...d }) => d)(cur.dog) : undefined;
+      if (!id) return { ...rest, ...(dogNoBandana ? { dog: dogNoBandana } : {}) };
+      return { ...rest, neck: validNeck({ id, color: cur.neck?.color }) };
+    }),
+  );
+  on('[data-neck-color]', (b) => update((cur) => (cur.neck ? { ...cur, neck: { ...cur.neck, color: b.dataset.neckColor } } : cur)));
+  on('[data-face]', (b) =>
+    update((cur) => {
+      const { face: _f, ...rest } = cur;
+      return cur.face?.id === b.dataset.face ? rest : { ...rest, face: validFace({ id: b.dataset.face }) };
+    }),
+  );
+  on('[data-back]', (b) =>
+    update((cur) => {
+      const { back: _b, ...rest } = cur;
+      return cur.back?.id === b.dataset.back ? rest : { ...rest, back: validBack({ id: b.dataset.back, color: cur.back?.color }) };
+    }),
+  );
+  on('[data-back-color]', (b) => update((cur) => (cur.back ? { ...cur, back: { ...cur.back, color: b.dataset.backColor } } : cur)));
   r.querySelector('[data-sloth]')?.addEventListener('click', () => {
     setSlothWanted(!slothWanted());
-    host.setChoice(host.choice());
-    openWardrobe(host);
+    update((cur) => cur);
   });
 }
 
@@ -1314,7 +1392,7 @@ export function openTreats(host: CardHost): void {
        <div class="bar"><span style="width:${pct}%"></span></div>
        <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
      </div>
-     <div class="row"><div class="grow"><b>Spend them in the Wardrobe</b><br><small>Bow ties, caps, sunglasses and more, as Elon paints them.</small></div><button class="btn ghost" data-open="wardrobe">Wardrobe</button></div>
+     <div class="row"><div class="grow"><b>Spend them in the Wardrobe</b><br><small>Bow ties, caps, sunglasses, the hero cape and more.</small></div><button class="btn ghost" data-open="wardrobe">Wardrobe</button></div>
      <div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>Coming in the next build.</small></div></div>`,
   );
 }

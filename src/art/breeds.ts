@@ -1,4 +1,7 @@
 import Phaser from 'phaser';
+import { neckLayers, wearsNeck, type NeckPick } from './neck';
+import { faceLayers, type FacePick } from './face';
+import { backLayers, type BackPick } from './cape';
 
 /**
  * Playable breeds, painted in layers (Elon's breed drop, v1; see
@@ -56,6 +59,15 @@ export interface DogChoice {
   tailtip?: boolean;
   /** Lab only: gray muzzle */
   muzzle?: boolean;
+  /**
+   * the Wardrobe neck item (see neck.ts). It's saved on the PetChoice, not
+   * here: petLook.ts copies it in before drawing, and validDog drops it.
+   */
+  neck?: NeckPick;
+  /** the Wardrobe face item (see face.ts), copied in the same way as neck */
+  face?: FacePick;
+  /** the Wardrobe back item (the hero cape; see cape.ts), copied in the same way */
+  back?: BackPick;
 }
 
 export interface Breed {
@@ -535,6 +547,10 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   const body = (b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers;
   // a repainted look is one untinted picture with the ears, tail and eyes already in it
   const out = painted ? [L(painted)] : [...body];
+  // the hero cape goes right on the body, under the neck item and under the ear and tail options, so tails always show over it
+  out.push(...backLayers(c.back, b.id));
+  // collar, bow tie and scarf go under the ear and tail options, so a drop ear hangs over them
+  out.push(...neckLayers(c.neck, b.id, 'under-ears'));
   if (!painted) {
     for (const group of ['ears', 'tail'] as const) {
       const opt = shapeOption(c, group);
@@ -543,8 +559,12 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   }
   if (c.tailtip && b.features.tailtip) out.push(L('mark-tailtip', FEATURE_TINT.tailtip));
   if (c.muzzle && b.features.muzzle) out.push(L('mark-muzzle', FEATURE_TINT.muzzle));
-  if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
+  // one neck item at a time: the colored bandana is off while a Wardrobe neck item is on
+  if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id, 'bandana'));
+  else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
   if (!painted) out.push(L('detail'));
+  // sunglasses go last, over the eyes and the ear options
+  out.push(...faceLayers(c.face, b.id));
   return out;
 }
 
