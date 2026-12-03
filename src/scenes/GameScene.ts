@@ -4661,8 +4661,15 @@ export class GameScene extends Phaser.Scene {
     const r = this.ride;
     if (!r) return;
     const anchor = r.ledge.img;
-    if (r.state === 'riding') anchor.x += dx; // (the ledge scrolled with the trail: the ride goes along instead)
-    else if (r.state === 'parked') anchor.x -= dx;
+    if (r.state === 'riding') {
+      anchor.x += dx; // (the ledge scrolled with the trail: the ride goes along instead)
+      // the pet lands near the deck's back edge: it walks up onto the deck (the ride eases
+      // back under it), so its back legs stand on the ride instead of hanging off the end
+      const pw = Math.max(this.petW, this.petSprite.displayWidth * 0.85);
+      const want = Math.min(Math.max(pw * 0.5 + 12, r.ledge.w * 0.3), r.ledge.w - pw * 0.4);
+      const gap = this.pet.x - anchor.x - want;
+      if (gap < 0) anchor.x += Math.max(gap, -RIDE.settlePx);
+    } else if (r.state === 'parked') anchor.x -= dx;
     r.img.x = anchor.x - r.def.roof[0] * r.k;
     const mid = r.img.x + r.img.displayWidth / 2;
     const base = this.groundAt(mid) + r.def.sink * r.k;
@@ -4803,9 +4810,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** How a springboard jump goes: its starting speed up and its (lighter) pull down. */
-  private springArc(): { vy: number; g: number; t: number; h: number } {
-    const t = BOOST.springAirS;
-    const h = BOOST.springHeight;
+  private springArc(superBounce = false): { vy: number; g: number; t: number; h: number } {
+    const t = superBounce ? BOOST.superAirS : BOOST.springAirS;
+    const h = superBounce ? BOOST.superHeight : BOOST.springHeight;
     return { vy: (4 * h) / t, g: (8 * h) / (t * t), t, h };
   }
 
@@ -4846,7 +4853,7 @@ export class GameScene extends Phaser.Scene {
     this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + from + reach);
     const scale = this.baseSpeed / this.level.speed.start;
     this.nextSpawnIn = reach + SPAWN.minGap * scale;
-    this.hint('springboard', 'A springboard! Run onto it (or jump onto it) for a big bounce');
+    this.hint('springboard', 'A springboard! Run onto it for a big bounce');
   }
 
   /** A speed strip: run over it for a short burst of the Zoomies, with a line of treats to zoom through. */
@@ -4875,20 +4882,20 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.boosts) {
       if (b.used || !b.img.active) continue;
       const half = (b.kind === 'spring' ? BOOST.springW : BOOST.stripW) / 2;
-      const past = b.kind === 'spring' ? BOOST.springCatchPast : 0;
-      if (px > b.img.x + half + past) {
+      if (px > b.img.x + half) {
         b.used = true; // went over it in the air
         continue;
       }
       if (px < b.img.x - half + 6) continue;
       if (b.kind === 'spring') {
-        // run onto it, or come down on it (or anywhere over it) from a jump
+        // run onto it for the bounce; a jump that comes down right onto it is a super bounce
         if (this.chasing || this.state !== 'playing' || this.springFlight) continue;
         const above = b.img.y - b.img.displayHeight - this.petBody.bottom;
-        if (above > BOOST.springCatchH) continue;
+        const landing = !this.grounded && this.petBody.velocity.y > 0 && above <= BOOST.superLandH;
+        if (!this.grounded && !landing) continue; // (in the air over it: sails on by)
         b.used = true;
         b.tag?.destroy();
-        this.springLaunch(b.img);
+        this.springLaunch(b.img, landing);
       } else if (this.petBody.bottom >= this.groundAt(px) - 24 && this.state === 'playing' && !this.chasing) {
         b.used = true;
         this.startPower('zoomies', BOOST.stripMs, 'Speed strip! Zoom!');
@@ -4900,14 +4907,24 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Thrown up by a springboard: a big jump with a lighter pull, until the pet lands. */
-  private springLaunch(board: Img): void {
+  private springLaunch(board: Img, superBounce = false): void {
     this.jump();
     this.jumpFromKey = false; // (holding Space doesn't change this one)
-    const a = this.springArc();
-    // (caught in the air: thrown to the same top, not higher)
+    const a = this.springArc(superBounce);
+    // (from a little above the ground: thrown to the same top, not higher)
     const up = Math.max(0, board.y - this.petBody.bottom);
     const vy = up > 0 ? Math.sqrt(2 * a.g * Math.max(40, a.h - up)) : a.vy;
     this.petBody.setVelocityY(-vy);
+    if (superBounce) {
+      // off the top of the screen and back down a long way on: nothing to bump into on the way down
+      const reach = Math.max(150, this.speed) * a.t;
+      this.safeUntil = Math.max(this.safeUntil, this.time.now + a.t * 1000 + 600);
+      this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + this.pet.x + reach + 120);
+      this.nextSpawnIn = Math.max(this.nextSpawnIn, reach + 120);
+      this.extraTreats += BOOST.superTreats;
+      this.toast(`Super bounce! +${BOOST.superTreats} treats`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+      sfx.ding();
+    }
     this.petBody.setGravityY(a.g - this.physics.world.gravity.y);
     this.springFlight = true;
     this.springAt = this.time.now;

@@ -131,6 +131,10 @@ export function queueArt(scene: Phaser.Scene, keys: Iterable<string>): void {
       // that stand-in makes way for the file, as this scene hasn't drawn anything yet)
       if (queued.has(key) || scene.textures.get(key).getSourceImage() instanceof HTMLImageElement) continue;
       if (scene.sys.settings.status >= Phaser.Scenes.CREATING) continue;
+      // (and the animations made from it, so they're made again from the file)
+      for (const anim of scene.anims.toJSON().anims) {
+        if (anim.frames.some((f) => f.key === key)) scene.anims.remove(anim.key);
+      }
       scene.textures.remove(key);
     }
     queued.add(key);

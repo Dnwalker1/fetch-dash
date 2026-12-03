@@ -10,6 +10,9 @@ export const RIDE = {
   lengthM: 75, // how far a ride goes
   speed: 1.3, // a ride goes this much faster than running
   hopLeadPx: 70, // a pet that runs up to it without jumping hops on by itself from this close
+  // (Don, 3 Dec: pets landed on the deck's back edge with their back legs in the air, so once
+  // aboard the ride eases back under the pet, this many px a frame, until it stands well on)
+  settlePx: 4,
 };
 
 export interface RideDef {
