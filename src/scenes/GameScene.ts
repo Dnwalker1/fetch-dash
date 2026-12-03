@@ -23,7 +23,7 @@ import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, 
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
-import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
+import { SLOTH, headTop, paintedWithSloth, queueSloth, type SlothPose } from '../art/rider';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
@@ -5313,9 +5313,16 @@ export class GameScene extends Phaser.Scene {
       s.setVisible(false);
       return;
     }
-    const useBack = back && this.textures.exists(SLOTH.back);
-    const seat = useBack ? SLOTH.seat.back : SLOTH.seat.side;
-    s.setTexture(useBack ? SLOTH.back : SLOTH.side);
+    // his picture follows what the pet is doing
+    const key = sp.texture.key;
+    let pose: SlothPose = 'side';
+    if (back) pose = 'back';
+    else if (this.extra.dive && key === this.extra.dive) pose = 'dive';
+    else if (key === this.look.slide) pose = 'flat';
+    else if (key === this.look.jump) pose = 'jump';
+    if (pose !== 'side' && !this.textures.exists(SLOTH[pose])) pose = 'side'; // not loaded: fall back
+    const seat = SLOTH.seat[pose];
+    if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
     let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
     let dy = (o.y + SLOTH.sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
     // with a space helmet on, it sits up on top of the helmet
@@ -5329,18 +5336,19 @@ export class GameScene extends Phaser.Scene {
       .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
       .setRotation(sp.rotation)
       .setFlipX(sp.flipX)
-      .setScale((size * this.slothBaseH * Math.abs(sp.scaleX)) / s.height)
+      .setScale((size * (SLOTH.poseScale[pose] ?? 1) * this.slothBaseH * Math.abs(sp.scaleX)) / s.height)
       .setDepth(sp.depth + 0.05)
       .setAlpha(sp.alpha)
       .setTint(this.petDim ? dim(0xffffff) : 0xffffff)
       .setVisible(sp.visible);
     const bb = this.slothBubble;
     if (bb) {
-      // the bubble goes round the sloth's head (the upper middle of its picture)
-      const hx = s.x + (sp.flipX ? -1 : 1) * (0.62 - seat.x) * s.displayWidth;
-      const hy = s.y + (0.3 - seat.y) * s.displayHeight;
+      // the bubble goes round the sloth's face
+      const face = SLOTH.face[pose];
+      const hx = s.x + (sp.flipX ? -1 : 1) * (face.x - seat.x) * s.displayWidth;
+      const hy = s.y + (face.y - seat.y) * s.displayHeight;
       bb.setPosition(hx, hy)
-        .setScale((0.78 * s.displayHeight) / bb.height)
+        .setScale((0.5 * s.displayHeight) / bb.height)
         .setDepth(s.depth + 0.01)
         .setVisible(!!hm && s.visible);
     }

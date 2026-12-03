@@ -46,8 +46,11 @@ What each picture shows:
 The seat point is how the game lines him up. Put it at the spot given in the
 table, or say where it ended up and the numbers can be changed in `SLOTH.seat`.
 
-For now, `side.webp` is a stand-in cut from Chewy's card. Until `back.webp`
-arrives, the runs into the screen show the side picture.
+Elon's five pictures arrived on 3 Dec 2026 and are all in the game: `syncSloth`
+in `GameScene.ts` shows `back` on the runs into the screen, `flat` on the slide,
+`dive` on the dive, `jump` on the jump and `side` on everything else. With a
+space helmet on, his little glass bubble is centred on his face, using
+`SLOTH.face` for each picture.
 
 ### Chewy without the sloth (later)
 
