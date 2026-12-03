@@ -5,7 +5,7 @@ import { paintCritters } from '../art/critters';
 import { paintCritters2 } from '../art/critters2';
 import { denFiles, paintDen, paintProps2 } from '../art/props2';
 import { artScale, outlined, resized, resOf } from '../art/paint';
-import { artBox, artFromFile, markArt, queueArt } from '../art/artFiles';
+import { ALWAYS_ART, artBox, artFromFile, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
 import { LEDGE_H, ledgeTexture, pillarTexture } from '../art/ledges';
@@ -6622,10 +6622,32 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
     ...(l.ride?.kind === 'boat' ? ['water', 'water-cap', 'water-cap-blend'] : []),
     ...(l.boost ? ['springboard', 'speed-strip'] : []),
     ...(l.ball ? [l.ball] : []),
+    // (Elon's worlds art: power-ups and signs on every level, and each new level's own extras)
+    ...ALWAYS_ART,
+    ...(l.judges ? ['judge-card'] : []),
+    ...('jack-o' in l.obstacles ? ['lantern-glow'] : []),
+    ...(l.ice ? ['ice-fish'] : []),
+    ...('press' in l.obstacles || 'shirt-cart' in l.obstacles ? ['print-shirt'] : []),
+    ...(l.rocket ? ['fuel-cell'] : []),
+    ...(l.swim?.extras?.includes('ducks') ? ['hz-duck', 'hz-duckling'] : []),
+    ...(l.horizon ? horizonExtras(l.horizon) : []),
     // (a cat chases a ball of yarn)
     ...(pet.species === 'cat' ? ['toss-yarn'] : []),
   ];
   queueArt(scene, [...propKeys(kinds), ...swimKeys, ...extras, ...critterKeys(l)]);
+}
+
+/** A run into the screen's own painted things: its look's props, its extras and its zones' tiles. */
+function horizonExtras(h: NonNullable<LevelDef['horizon']>): string[] {
+  const keys = ['hz-arch', 'hz-gap'];
+  if (h.extras?.includes('ducks')) keys.push('hz-pond', 'hz-duck', 'hz-duckling');
+  if (h.extras?.includes('weave')) keys.push('weave');
+  if (h.scenery === 'snow') keys.push('hz-flag');
+  if (h.scenery === 'mine') keys.push('mine-beam', 'mine-post', 'crystal', 'hz-cart');
+  if (h.scenery === 'comet') keys.push('crystal');
+  if (h.scenery === 'woods' || h.zones?.some((z) => z.kind === 'forest')) keys.push('hz-ground-forest', 'hz-ground-marsh', 'hz-road-boards', 'hz-near-woods');
+  if (h.zones?.some((z) => z.kind === 'boardwalk')) keys.push('hz-ground-marsh', 'hz-road-boards');
+  return keys;
 }
 
 /** How light a color is (0 to 255). */

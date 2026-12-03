@@ -7,6 +7,12 @@ https://claude.ai/artifact/MxXb48b5SWmccRxsEyE2vj. Until a picture comes back it
 in code as a stand-in, at the same size and pose, so the game runs and a painted file drops in
 later with no code change.
 
+**All 165 are painted (Elon, batches 1 to 5, 3 December 2026) and in the game.** The new
+levels' strips are in `public/art/l<art>/` (shown at `scale: 0.5`, so the 2048 px files show
+at the stand-in's 1024 game px), the runs' tiles and near things in `public/art/horizon/`, and
+the rest in `props/`, `bonus/` and `boss/`, all shrunk with `tools/shrink-art.py`. The painted
+moon was taken out of Pumpkin Patch Night's far strip, since the level's own moon is drawn in code.
+
 When a picture comes back:
 
 - Save it as `public/art/<folder>/<key>.webp` at **exactly 2x** the size listed here (the
