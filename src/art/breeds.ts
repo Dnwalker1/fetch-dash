@@ -388,8 +388,7 @@ const PAINTED: Partial<Record<BreedId, ReadonlySet<string>>> = {
     'fawn-ears-rose',
     'red-ears-cropped',
     'red-ears-rose',
-    'white-ears-cropped',
-    'white-ears-rose',
+    // white: the refined layers (the repaint gave white backs dark ears and paws)
   ]),
   corgi: new Set([
     'black-ears-tipped-tail-full',

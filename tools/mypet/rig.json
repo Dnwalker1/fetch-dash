@@ -1760,7 +1760,15 @@
    },
    "layers": [
     {
-     "layer": "painted-white-ears-rose"
+     "layer": "coat",
+     "tint": "#f2eee6"
+    },
+    {
+     "layer": "ears-rose",
+     "tint": "#f2eee6"
+    },
+    {
+     "layer": "detail"
     }
    ]
   },
@@ -1776,7 +1784,15 @@
    },
    "layers": [
     {
-     "layer": "painted-white-ears-cropped"
+     "layer": "coat",
+     "tint": "#f2eee6"
+    },
+    {
+     "layer": "ears-cropped",
+     "tint": "#f2eee6"
+    },
+    {
+     "layer": "detail"
     }
    ]
   },

@@ -74,3 +74,19 @@ plus `-<group>-<option>` for a shape that isn't the breed's first (for
 example `card-blue-merle-ears-prick.webp`). Chewy's is `card.webp` and the
 cat's `card-<palette>.webp`. The hero card and the photo box show them when
 the player has no portrait.
+
+## Refined bodies (3 Dec 2026)
+
+Twelve of the later bodies (Golden, Terrier, Husky, Fluffy, Spaniel, Doodle,
+Athletic, Bully, Small smooth, Corgi, Long-hair cat) were repainted with the
+OpenAI image model by `tools/mypet/refine.py`. Each body's neutral coat layer
+(and its black coat, ears and tails) was sent as one grid with the first six
+breeds' cards as the style reference, cut back to the old outline, turned
+back to gray at the old brightness (so every tint still gives the same coat
+color) and kept the old paint under the eyes and nose. Outlines of every
+coat, ear, tail, painted and bandana layer in those folders and the three
+short-hair cat folders were anti-aliased (stair steps came from upscaling).
+Pet maker cards for the same bodies were repainted by `tools/mypet/cards.py`,
+four per call, from each look's ready pose. White Bully now uses the refined
+layers instead of its old repaint (dark ears and paws from behind).
+Cost: about $3.70 for the layers and $1.39 for 121 cards.
