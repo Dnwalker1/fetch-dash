@@ -28,7 +28,7 @@ Menu icons: `public/art/wardrobe/<id>-icon.webp`, 256 x 256, from `neckIconUrl(i
 
 - Slide: the bandana is scrunched into a soft roll round the neck, with no hanging point and no logo.
 - The GoodWookie paw (`acc-goodwookie-detail`) is stamped on the hanging point where it has room (standing, running, jumping, swimming, catching); never in the slide, the dive or from behind. The paw is cut from `art/wardrobe/goodwookie-icon.webp` (`tools/mypet/goodwookie-paw.png`).
-- Bodies done so far: chewy, lab, smallsmooth, dane, cat (the pilot). The rest still use the earlier art until they are painted.
+- Painted on all 35 bodies (Dec 4 2026): chewy, lab, smallsmooth, dane and cat first as a pilot, then the other 30. About 26 paintings per body (13 keys for each item), roughly $0.62 a body. OpenAI allows 20 pictures a minute, so run at most 4 bodies at once.
 - `tools/mypet/wardrobe_preview.py` draws a before/after sheet.
 
 ## Per-pet hide list

@@ -204,13 +204,22 @@ def edit(image_png: bytes, prompt: str, budget: O.Budget, note: str, quality: st
     parts.append(b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())
     last = None
-    for attempt in range(3):
+    for attempt in range(10):
         try:
             j = O._post('/images/edits', b''.join(parts), f'multipart/form-data; boundary={boundary}')
             break
-        except O.OpenAIError as e:  # a safety false alarm or a busy server: once more
+        except O.OpenAIError as e:  # the per-minute limit (20 pictures a minute), a safety false alarm or a busy server
             last = e
-            if e.status in (400, 429, 500, 502, 503) and attempt < 2:
+            if e.status == 429 and attempt < 9:
+                time.sleep(12 + attempt * 6)
+                continue
+            if e.status in (400, 500, 502, 503) and attempt < 2:
+                time.sleep(4 + attempt * 6)
+                continue
+            raise
+        except OSError as e:  # a dropped connection
+            last = e
+            if attempt < 2:
                 time.sleep(4 + attempt * 6)
                 continue
             raise
