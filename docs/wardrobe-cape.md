@@ -35,3 +35,7 @@ Optional doc (not in Don's spec). It covers how the cape works in code and what 
   - Outlines are a darker shade, never black. No baked shadow.
   - The detail layer is a small gold clasp at the end of a short neck tie, in side views only.
 - **No logos or emblems.**
+
+## Repainted with OpenAI (Dec 4 2026)
+
+`tools/mypet/wardrobe_paint.py` paints the cape on each body the same way as the bandana (see wardrobe-neck.md): fastened at the base of the neck, over the shoulders and back, ending before the tail. It streams back and ripples in the run, billows in the jump, trails flat in the slide and floats on the water in the swim. On top of the painting, the loose end flutters a little from frame to frame in the run, swim, ready, catch and the views from behind (`flutter` in the tool). The clasp layer (`acc-cape-detail`) is left empty on repainted bodies. Painted on all 35 bodies.

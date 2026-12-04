@@ -73,3 +73,7 @@ second set without the sloth:
 
 The Backyard Toss bonus round, the end card and the share picture don't show
 the sloth yet.
+
+## Size per body (Dec 4 2026)
+
+`SLOTH_FIT` in `src/art/rider.ts` gives each body a size factor (against `SLOTH.size`) and, for tall prick ears, a lower seat (`sink`), so he hugs the head the same way on every pet: smaller on the long-legged and big dogs (Dane, Greyhound, Walker, Shepherd) and on cats, seated on the skull between the ears instead of on the ear tips (Shepherd, Papillon, Corgi, Bull Terrier, Spitz, the cats). The game, the bonus games and the card pictures all use `slothFit(choice)`. `tools/mypet/sloth_fit.py` draws every body with the sloth for checking.

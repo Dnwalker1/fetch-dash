@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import type { PetChoice } from './pets';
+import { slothWanted } from '../hero/store';
+import { catBodyOf } from './cats';
 
 /**
  * The Goodwookie sloth riding on the pet's head (the "Bring the sloth along"
@@ -47,6 +49,55 @@ export const SLOTH = {
   /** how far down into the head's outline it sits (share of the pet's height): ears are thin */
   sink: 0.07,
 };
+
+/**
+ * Per body (a breed id or a cat body folder): his size against SLOTH.size, and
+ * how far down he sits instead of SLOTH.sink. He hugs the head, so he follows
+ * the head's size, not the whole pet's: long-legged and big dogs (Dane,
+ * Greyhound, Walker) get a smaller share of their height, cats a smaller one
+ * than before, and pets with tall prick ears (Shepherd, Papillon, Corgi, the
+ * cats) seat him lower, on the skull between the ears instead of on the ear
+ * tips. Checked on every body with tools/mypet/sloth_fit.py (Dec 4 2026).
+ */
+export const SLOTH_FIT: Record<string, { size?: number; sink?: number }> = {
+  gsd: { size: 0.85, sink: 0.11 },
+  collie: { size: 0.95, sink: 0.1 },
+  beagle: { size: 0.9 },
+  doxie: { size: 0.95 },
+  frenchie: { size: 0.95, sink: 0.14 },
+  bulldog: { size: 0.95 },
+  dane: { size: 0.85 },
+  papillon: { size: 0.85, sink: 0.24 },
+  bullterrier: { size: 0.9, sink: 0.16 },
+  sighthound: { size: 0.85 },
+  walker: { size: 0.85 },
+  setter: { size: 0.95 },
+  afghan: { size: 0.95 },
+  bully: { size: 0.95 },
+  fluffy: { size: 1.05 },
+  spitz: { size: 0.9, sink: 0.15 },
+  corgi: { size: 0.85, sink: 0.18 },
+  athletic: { size: 0.9 },
+  cat: { size: 0.8, sink: 0.12 },
+  'cat-longhair': { size: 0.85, sink: 0.11 },
+  'cat-persian': { size: 0.85, sink: 0.09 },
+  'cat-chunky': { size: 0.85, sink: 0.11 },
+  'cat-exotic': { size: 0.85, sink: 0.09 },
+  'cat-fold': { size: 0.85 },
+  'cat-slim': { size: 0.8, sink: 0.13 },
+};
+
+/** The body the pet is drawn with: a breed id, a cat body folder, or undefined (a painted sheet such as Chewy). */
+export function slothBody(c: PetChoice): string | undefined {
+  if (c.species === 'cat') return catBodyOf(c).dir;
+  return c.dog?.breed;
+}
+
+/** His size (share of the pet's standing height) and how far down he sits, for this pet. */
+export function slothFit(c: PetChoice): { size: number; sink: number } {
+  const f = SLOTH_FIT[slothBody(c) ?? ''] ?? {};
+  return { size: SLOTH.size[c.species === 'cat' ? 'cat' : 'dog'] * (f.size ?? 1), sink: f.sink ?? SLOTH.sink };
+}
 
 /** Chewy is painted with the sloth already on, so he gets no second one. */
 export function paintedWithSloth(c: PetChoice): boolean {
@@ -134,4 +185,61 @@ export function headTop(scene: Phaser.Scene, key: string, frame: string | number
   }
   outlines.set(id, out);
   return out ?? undefined;
+}
+
+/**
+ * The sloth for the bonus games (Backyard Toss and the others): the same
+ * seating as the runner's syncSloth in GameScene, without the helmet. Call
+ * setup when the pet changes and sync after the pet is drawn each frame.
+ */
+export class SlothRider {
+  private img?: Phaser.GameObjects.Image;
+  private baseH = 0;
+  private fit = { size: SLOTH.size.dog, sink: SLOTH.sink };
+
+  constructor(private scene: Phaser.Scene) {}
+
+  setup(c: PetChoice, idle: string, stand?: string | number): void {
+    this.img?.destroy();
+    this.img = undefined;
+    if (!slothWanted() || paintedWithSloth(c) || !this.scene.textures.exists(SLOTH.side)) return;
+    const o = headTop(this.scene, idle, stand ?? '__BASE', false);
+    if (!o) return;
+    this.baseH = o.h;
+    this.fit = slothFit(c);
+    this.img = this.scene.add.image(0, 0, SLOTH.side);
+  }
+
+  sync(sp: Phaser.GameObjects.Sprite, pose: SlothPose = 'side'): void {
+    const s = this.img;
+    if (!s) return;
+    const o = sp.visible ? headTop(this.scene, sp.texture.key, sp.frame.name, false) : undefined;
+    if (!o) {
+      s.setVisible(false);
+      return;
+    }
+    if (!this.scene.textures.exists(SLOTH[pose])) pose = 'side';
+    if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
+    const seat = SLOTH.seat[pose];
+    // Phaser flips a picture in place (the origin still counts from its left edge), so a
+    // flipped head sits at the mirrored column, measured from that same origin
+    const w = sp.frame.realWidth;
+    const dx = ((sp.flipX ? w - o.x : o.x) - sp.originX * w) * sp.scaleX;
+    const dy = (o.y + this.fit.sink * this.baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    const c = Math.cos(sp.rotation);
+    const n = Math.sin(sp.rotation);
+    s.setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
+      .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
+      .setRotation(sp.rotation)
+      .setFlipX(sp.flipX)
+      .setScale((this.fit.size * (SLOTH.poseScale[pose] ?? 1) * this.baseH * Math.abs(sp.scaleX)) / s.height)
+      .setDepth(sp.depth + 0.05)
+      .setAlpha(sp.alpha)
+      .setVisible(true);
+  }
+
+  destroy(): void {
+    this.img?.destroy();
+    this.img = undefined;
+  }
 }

@@ -39,7 +39,7 @@ import { backLayers, type BackPick } from './cape';
  *
  * Cat bodies (CAT_BODIES) each have every layer above in all states, in their
  * own folder: cat (shorthair, the default), cat-longhair, cat-persian, cat-chunky,
- * cat-exotic, cat-slim.
+ * cat-exotic, cat-fold, cat-slim.
  *
  * Wardrobe neck items (neck.ts) add acc-<item> and acc-<item>-detail layers
  * (and acc-bandana plus acc-goodwookie-detail for the GoodWookie bandana)
@@ -101,6 +101,8 @@ export const CAT_BODIES: readonly CatBody[] = [
   { id: 'chunky', label: 'Chunky', dir: 'cat-chunky', fit: 1.05 },
   // Exotic Shorthair and flat-faced short-hair cats: grown from the Chunky body (Dec 3 2026)
   { id: 'exotic', label: 'Exotic', dir: 'cat-exotic', fit: 1.05 },
+  // Scottish Fold: ears folded flat on a round head, grown from the Chunky body (Dec 4 2026)
+  { id: 'fold', label: 'Fold', dir: 'cat-fold', fit: 1.05 },
   // Siamese, Oriental, Abyssinian, Sphynx-shaped cats: slim body, tucked belly, longer-looking legs, bigger ears, longer finer tail
   { id: 'slim', label: 'Slim', dir: 'cat-slim', fit: 0.95 },
 ];

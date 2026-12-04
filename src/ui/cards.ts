@@ -3,7 +3,7 @@ import './cards.css';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl } from '../art/petLook';
-import { BANDANAS, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice } from '../art/breeds';
+import { BANDANAS, FEATURES, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice, type Feature } from '../art/breeds';
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
@@ -14,11 +14,12 @@ import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age
 import { openAgeGate } from './ageGate';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
-import { SLOTH, paintedWithSloth } from '../art/rider';
+import { SLOTH, paintedWithSloth, slothFit } from '../art/rider';
 import { TOPPER, TOPPERS, setWornTopper, topperById, topperIconUrl, wornTopper } from '../art/topper';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
+import { UNLOCKS, claimItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow } from '../wardrobe';
 import {
   MAX_PETS,
   PORTRAITS_PER_PET,
@@ -432,7 +433,9 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         : `<p class="note">Bandanas come to ${isChewy ? 'Chewy' : 'cats'} with Elon's next pictures.</p>`;
     const toggles =
       breed && dog
-        ? [breed.features.tailtip ? `<button class="seg${dog.tailtip ? ' on' : ''}" data-feature="tailtip">White tail tip</button>` : '', breed.features.muzzle ? `<button class="seg${dog.muzzle ? ' on' : ''}" data-feature="muzzle">Gray muzzle</button>` : ''].join('')
+        ? FEATURES.filter((f) => breed.features[f.id])
+            .map((f) => `<button class="seg${dog[f.id] ? ' on' : ''}" data-feature="${f.id}">${f.label}</button>`)
+            .join('')
         : '';
     pane = `<h2>Extras</h2>
       <label class="sloth"><input type="checkbox"${slothWanted() || isChewy ? ' checked' : ''}${isChewy ? ' disabled' : ''} />
@@ -658,7 +661,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelectorAll<HTMLButtonElement>('[data-feature]').forEach((b) =>
     b.addEventListener('click', () =>
       setDog((d) => {
-        const k = b.dataset.feature as 'tailtip' | 'muzzle';
+        const k = b.dataset.feature as Feature;
         const n = { ...d };
         if (n[k]) delete n[k];
         else n[k] = true;
@@ -802,7 +805,7 @@ function petPicture(c: PetChoice, cls = ''): string {
   const card = cardArtUrl(c);
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
-  const sloth = slothWanted() && !paintedWithSloth(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-species="${c.species}" />` : '';
+  const sloth = slothWanted() && !paintedWithSloth(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
   return `<div class="petpic ${cls}"><img class="card-art" src="${card}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}" />${sloth}</div>`;
 }
 
@@ -853,10 +856,11 @@ function seatSloths(r: HTMLElement): void {
       }
       if (top < 0 || bottom <= top) return;
       const petH = bottom - top;
-      const size = sloth.dataset.species === 'cat' ? SLOTH.size.cat : SLOTH.size.dog;
+      const size = Number(sloth.dataset.size) || SLOTH.size.dog;
+      const sink = Number(sloth.dataset.sink) || SLOTH.sink;
       const sh = petH * size;
       const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-      const y = top + petH * SLOTH.sink;
+      const y = top + petH * sink;
       sloth.style.width = `${(sw / w) * 100}%`;
       sloth.style.left = `${((headX - SLOTH.seat.side.x * sw) / w) * 100}%`;
       sloth.style.top = `${((y - SLOTH.seat.side.y * sh) / h) * 100}%`;
@@ -1048,10 +1052,13 @@ function portraitBlock(host: CardHost, hero: Hero | null, ribbon?: string): stri
   }
   // No portrait yet: show the pet's painted card picture (or the in-game pet) big on a sunburst instead
   const runner = '<div class="runner big"><img alt="" /></div>';
-  const card = cardArtUrl(host.choice());
+  const c = host.choice();
+  const card = cardArtUrl(c);
+  // with the sloth riding, the card picture gets him on its head (seatSloths)
+  const pic = slothWanted() && !paintedWithSloth(c) ? petPicture(c, 'withrider') : `<img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" />`;
   return `<div class="portrait empty">
       <div class="burst"></div>
-      ${card ? `<div class="card-pic"><img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" /></div>` : runner}
+      ${card ? `<div class="card-pic">${pic}</div>` : runner}
       ${plate(displayName(hero, host.choice().species))}
       ${ribbon ? `<div class="ribbon">${ribbon}</div>` : ''}
     </div>`;
@@ -1252,38 +1259,23 @@ function homeCard(host: CardHost, cls: string, title: string, body: string): HTM
   return r;
 }
 
-/**
- * How each Wardrobe item is meant to be unlocked (Don's list, wardrobe-for-elon.md).
- * Spending treats and stars on them isn't built yet, so while testing every
- * item is free to wear (WARDROBE_FREE) and the card just shows the plan.
- */
-const WARDROBE_UNLOCK: Record<string, string> = {
-  collar: '15 ★',
-  bowtie: '600 treats',
-  scarf: '900 treats',
-  'ball-cap': '1,000 treats',
-  'flower-crown': '1,200 treats',
-  sunglasses: '1,500 treats',
-  'party-hat': 'Rank 5',
-  cape: 'All levels',
-  goodwookie: 'DYP coupon',
-  'gold-crown': '3 ★ everywhere',
-  'santa-hat': 'December',
-  'witch-hat': 'October',
-};
-const WARDROBE_FREE = true;
+/** A note on the Wardrobe card after tapping a locked item: what it takes, and a Buy button for treat items. */
+let wardrobeNote: { id: string; text: string; buy?: number } | undefined;
 
 export function openWardrobe(host: CardHost): void {
   const c = host.choice();
+  const p = host.progress();
+  const owned = ownedItems(c);
+  const open = (id: string) => isUnlocked(id, p, c);
   const dog = c.species === 'dog' ? c.dog : undefined;
   const chewy = paintedWithSloth(c);
   // the neck, face and back items are painted on the breed and cat bodies and on Chewy
   const fits = !!dog || c.species === 'cat' || chewy;
   const petId = chewy ? 'chewy' : '';
   const hexOf = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-  const tag = (id: string) => `<small>${WARDROBE_FREE ? 'Free to try' : `🔒 ${WARDROBE_UNLOCK[id] ?? ''}`}</small>`;
+  const tag = (id: string) => (open(id) ? (UNLOCKS[id] && !owned.has(id) ? '<small>Earned</small>' : '') : `<small>🔒 ${unlockHint(id, p)}</small>`);
   const item = (attr: string, on: boolean, icon: string, label: string, id: string, disabled = false) =>
-    `<button class="item${on ? ' on' : ''}" ${attr}${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
+    `<button class="item${on ? ' on' : ''}${open(id) ? '' : ' locked'}" ${attr} data-label="${esc(label)}"${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
   const none = (attr: string, on: boolean) => `<button class="item${on ? ' on' : ''}" ${attr}><span class="swatch none"></span><span>None</span></button>`;
   const chips = (attr: string, colors: Record<string, number>, cur: string | undefined) =>
     `<div class="chips">${Object.entries(colors)
@@ -1325,8 +1317,53 @@ export function openWardrobe(host: CardHost): void {
      <h2>Hats</h2><div class="items">${hats}</div>${hatColor}
      ${neck ? `<h2>Neck</h2><div class="items">${neck}</div>${neckColor}` : ''}
      ${face || back ? `<h2>Face and back</h2><div class="items">${face}${back}${sloth}</div>${backColor}` : `<h2>Rider</h2><div class="items">${sloth}</div>`}
-     ${WARDROBE_FREE ? '<p class="note">Everything is free while we test. Later these unlock with treats, stars and levels.</p>' : ''}`,
+     <p class="note">Buy items with treats, or earn them with stars, bosses and levels. Bandanas and the sloth are always free.</p>`,
   );
+  const note = wardrobeNote;
+  wardrobeNote = undefined;
+  if (note) {
+    const box = document.createElement('div');
+    box.className = 'row warm wnote';
+    box.innerHTML = `<div class="grow">${esc(note.text)}</div>${note.buy !== undefined ? `<button class="btn gold" data-buy="${esc(note.id)}">Buy for ${note.buy.toLocaleString()}</button>` : ''}<button class="btn ghost" data-note-close>OK</button>`;
+    r.querySelector('.tryon')?.after(box);
+    box.querySelector('[data-note-close]')?.addEventListener('click', () => box.remove());
+    box.querySelector<HTMLButtonElement>('[data-buy]')?.addEventListener('click', (e) => {
+      const id = (e.currentTarget as HTMLButtonElement).dataset.buy!;
+      if (claimItem(id, host.progress()) === 'ok') wear(id);
+      else openWardrobe(host);
+    });
+  }
+  /** Puts a just-bought or just-claimed item on. */
+  const wear = (id: string) => {
+    if (topperById(id)) setWornTopper({ id, color: wornTopper()?.color });
+    else if (neckItemById(id)) {
+      host.setChoice(((cur) => {
+        const { neck: _n, ...rest } = cur;
+        return { ...rest, neck: validNeck({ id, color: cur.neck?.color }) };
+      })(host.choice()));
+    } else if (FACE_ITEMS.some((f) => f.id === id)) host.setChoice({ ...host.choice(), face: validFace({ id }) });
+    else if (backItemById(id)) host.setChoice({ ...host.choice(), back: validBack({ id, color: host.choice().back?.color }) });
+    openWardrobe(host);
+  };
+  /**
+   * A locked item was tapped: a seasonal hat in its month is claimed and put
+   * on; a treat item asks first; anything else says what it takes.
+   * Returns true when the tap was handled here.
+   */
+  const locked = (b: HTMLButtonElement, id: string | undefined): boolean => {
+    if (!id || open(id)) return false;
+    const u = UNLOCKS[id];
+    const label = b.dataset.label ?? id;
+    if (u?.kind === 'month' && inSeason(id)) {
+      claimItem(id, host.progress());
+      wear(id);
+      return true;
+    }
+    const enough = u?.kind === 'treats' && host.progress().bonusTreats >= u.price;
+    wardrobeNote = { id, text: unlockHow(id, label, host.progress()), buy: enough && u?.kind === 'treats' ? u.price : undefined };
+    openWardrobe(host);
+    return true;
+  };
   seatSloths(r);
   const update = (f: (cur: PetChoice) => PetChoice) => {
     host.setChoice(f(host.choice()));
@@ -1335,6 +1372,7 @@ export function openWardrobe(host: CardHost): void {
   const on = (sel: string, f: (b: HTMLButtonElement) => void) => r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
   on('[data-topper]', (b) => {
     const id = b.dataset.topper;
+    if (locked(b, id)) return;
     setWornTopper(id ? { id, color: wornTopper()?.color } : undefined);
     update((cur) => cur);
   });
@@ -1351,6 +1389,7 @@ export function openWardrobe(host: CardHost): void {
     }),
   );
   on('[data-neck]', (b) =>
+    locked(b, b.dataset.neck) ||
     update((cur) => {
       const id = b.dataset.neck;
       const { neck: _n, ...rest } = cur;
@@ -1361,12 +1400,14 @@ export function openWardrobe(host: CardHost): void {
   );
   on('[data-neck-color]', (b) => update((cur) => (cur.neck ? { ...cur, neck: { ...cur.neck, color: b.dataset.neckColor } } : cur)));
   on('[data-face]', (b) =>
+    locked(b, b.dataset.face) ||
     update((cur) => {
       const { face: _f, ...rest } = cur;
       return cur.face?.id === b.dataset.face ? rest : { ...rest, face: validFace({ id: b.dataset.face }) };
     }),
   );
   on('[data-back]', (b) =>
+    locked(b, b.dataset.back) ||
     update((cur) => {
       const { back: _b, ...rest } = cur;
       return cur.back?.id === b.dataset.back ? rest : { ...rest, back: validBack({ id: b.dataset.back, color: cur.back?.color }) };
@@ -1852,6 +1893,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  seatSloths(r);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.skip')?.addEventListener('click', () =>
     adBreak(() => (bonus && boss ? host.playBoss!(boss.id) : next && !step.gated ? host.play(next.id) : openHome(host))),
@@ -2085,6 +2127,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     go,
   );
   startRunner(r, host);
+  seatSloths(r);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.toss')?.addEventListener('click', () => adBreak(() => host.playBonus?.(res.after ?? 0)));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
@@ -2117,6 +2160,11 @@ async function savePicture(hero: Hero, name: string, levelName: string, res: Run
     g.font = '28px Arial, sans-serif';
     g.fillStyle = '#D9C8A2';
     g.fillText(`Score ${res.score}  ·  Fetch Dash by Goodwookie`, S / 2, S + 116);
+    // the sloth came along: he waves from the corner, over the edge of the portrait
+    if (slothWanted()) {
+      const sloth = await loadImage('art/sloth/side.webp').catch(() => undefined);
+      if (sloth) g.drawImage(sloth, S - 200, S - 150, 190, 190);
+    }
     const a = document.createElement('a');
     a.href = c.toDataURL('image/jpeg', 0.9);
     a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-fetch-dash.jpg`;

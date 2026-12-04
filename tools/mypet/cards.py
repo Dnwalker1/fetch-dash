@@ -76,7 +76,7 @@ def main_blob(a: np.ndarray) -> np.ndarray:
 
 def _breed_rule(d: str) -> str:
     from newbody import NEW
-    nid = {'cat-persian': 'persian', 'cat-exotic': 'exotic'}.get(d, d)
+    nid = {'cat-persian': 'persian', 'cat-exotic': 'exotic', 'cat-fold': 'fold'}.get(d, d)
     if nid not in NEW:
         return ''
     return f"\n- Every pet here is {NEW[nid]['what']}. Keep exactly that breed's head, ears and build as image 1 shows them."
