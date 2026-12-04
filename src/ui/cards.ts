@@ -3,7 +3,7 @@ import './cards.css';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl } from '../art/petLook';
-import { BANDANAS, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice } from '../art/breeds';
+import { BANDANAS, FEATURES, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice, type Feature } from '../art/breeds';
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
@@ -433,7 +433,9 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         : `<p class="note">Bandanas come to ${isChewy ? 'Chewy' : 'cats'} with Elon's next pictures.</p>`;
     const toggles =
       breed && dog
-        ? [breed.features.tailtip ? `<button class="seg${dog.tailtip ? ' on' : ''}" data-feature="tailtip">White tail tip</button>` : '', breed.features.muzzle ? `<button class="seg${dog.muzzle ? ' on' : ''}" data-feature="muzzle">Gray muzzle</button>` : ''].join('')
+        ? FEATURES.filter((f) => breed.features[f.id])
+            .map((f) => `<button class="seg${dog[f.id] ? ' on' : ''}" data-feature="${f.id}">${f.label}</button>`)
+            .join('')
         : '';
     pane = `<h2>Extras</h2>
       <label class="sloth"><input type="checkbox"${slothWanted() || isChewy ? ' checked' : ''}${isChewy ? ' disabled' : ''} />
@@ -659,7 +661,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelectorAll<HTMLButtonElement>('[data-feature]').forEach((b) =>
     b.addEventListener('click', () =>
       setDog((d) => {
-        const k = b.dataset.feature as 'tailtip' | 'muzzle';
+        const k = b.dataset.feature as Feature;
         const n = { ...d };
         if (n[k]) delete n[k];
         else n[k] = true;

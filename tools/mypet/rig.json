@@ -1497,6 +1497,156 @@
    ]
   },
   {
+   "id": "walker/tan",
+   "species": "dog",
+   "label": "Walker hound, tan",
+   "dir": "public/art/pets/walker/",
+   "choice": {
+    "breed": "walker",
+    "coat": "tan"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#c98f55"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "walker/red",
+   "species": "dog",
+   "label": "Walker hound, red",
+   "dir": "public/art/pets/walker/",
+   "choice": {
+    "breed": "walker",
+    "coat": "red"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#a5532c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "walker/lemon",
+   "species": "dog",
+   "label": "Walker hound, lemon",
+   "dir": "public/art/pets/walker/",
+   "choice": {
+    "breed": "walker",
+    "coat": "lemon"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e6c98e"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "walker/black-and-tan",
+   "species": "dog",
+   "label": "Walker hound, black and tan",
+   "dir": "public/art/pets/walker/",
+   "choice": {
+    "breed": "walker",
+    "coat": "black-and-tan"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "setter/red",
+   "species": "dog",
+   "label": "Setter, irish red",
+   "dir": "public/art/pets/setter/",
+   "choice": {
+    "breed": "setter",
+    "coat": "red"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#a8482a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "setter/mahogany",
+   "species": "dog",
+   "label": "Setter, mahogany",
+   "dir": "public/art/pets/setter/",
+   "choice": {
+    "breed": "setter",
+    "coat": "mahogany"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#7e3a22"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "setter/white",
+   "species": "dog",
+   "label": "Setter, white",
+   "dir": "public/art/pets/setter/",
+   "choice": {
+    "breed": "setter",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "setter/black",
+   "species": "dog",
+   "label": "Setter, black",
+   "dir": "public/art/pets/setter/",
+   "choice": {
+    "breed": "setter",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
    "id": "golden/golden",
    "species": "dog",
    "label": "Golden, golden",
