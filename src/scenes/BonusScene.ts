@@ -4,6 +4,7 @@ import { artFromFile, markArt, queueArt } from '../art/artFiles';
 import { LAWN_TOP, halfWidthAt, paintBonusArt } from '../art/bonusArt';
 import { artScale } from '../art/paint';
 import { petFrameUrls, petLookFor, queuePetArt, type PetLook } from '../art/petLook';
+import { SlothRider, queueSloth } from '../art/rider';
 import { SIZE_SCALE, loadPet, savePet, type PetChoice } from '../art/pets';
 import { paintTreats } from '../art/props';
 import { paintTossVariants } from '../art/bonusArt2';
@@ -364,6 +365,8 @@ export class BonusScene extends Phaser.Scene {
   private pet!: { x: number; y: number; vx: number; vy: number; face: number };
   private sizeF = 1;
   private petSprite!: Phaser.GameObjects.Sprite;
+  /** the sloth on the pet's head, if the player brought him along */
+  private rider?: SlothRider;
   private petMarks: Phaser.GameObjects.Sprite[] = [];
   private petShadow!: Img;
   private hopAt = -1e9;
@@ -485,6 +488,7 @@ export class BonusScene extends Phaser.Scene {
 
   preload(): void {
     queuePetArt(this, loadPet());
+    queueSloth(this);
     queueArt(this, ['ball', ...BONUS_TEXTURES, ...TOSS_VARIANT_TEXTURES]);
   }
 
@@ -666,6 +670,9 @@ export class BonusScene extends Phaser.Scene {
     if (this.look.tint !== undefined) sp.setTint(this.look.tint);
     this.petMarks.forEach((m) => m.destroy());
     this.petMarks = this.look.marks.map((k) => this.add.sprite(sp.x, sp.y, k.run, 0).setOrigin(this.look.originX, 1));
+    this.rider?.destroy();
+    this.rider = new SlothRider(this);
+    this.rider.setup(this.choice, this.look.idle);
   }
 
   /** Where the pet wants to go: the thrown ball at first, then the finger, the mouse or the keys. */
@@ -794,6 +801,8 @@ export class BonusScene extends Phaser.Scene {
       if (k.tint !== undefined) m.setTint(k.tint);
       else m.clearTint();
     });
+    // the sloth hangs on, arms up on a leap
+    this.rider?.sync(sp, hop > 0 ? 'jump' : 'side');
   }
 
   /**
