@@ -44,12 +44,13 @@ Shape rules:
 - A Husky look (white face with a dark cap, white cheeks, often blue eyes) is the Husky body, not the Shepherd.
 - Siamese, Oriental, pointed and Bengal-type cats use Cat (slim). A short coat uses a short-hair cat body even when the cat looks fluffy.
 - A small dog uses a small body (Small smooth, Jack Russell, Papillon, Small fluffy, Terrier, Corgi, Dachshund, Beagle, Frenchie, Pug), never the Collie or a big body.
-- Big upright fringed ears on a tiny dog (Papillon, Russian Toy) use the Papillon body.
+- Papillon is only for a fine-boned toy dog with a long silky coat, big butterfly ears with long fringes AND a plumed tail over the back. Terriers and terrier mixes (Jack Russell, Rat Terrier, Fox Terrier, Chihuahua or Min Pin mixes) with a short or wiry coat and a sturdy body use the Jack Russell body, even when their ears stand up or have a little fringe.
 - Very tall dogs (Great Dane, Mastiff) use the Great Dane body; Greyhounds and Whippets the Greyhound body.
 
 Answer with JSON:
 {{"is_pet_photo": bool, "has_person": bool, "species": "dog" | "cat" | "other",
   "look_id": "<one id from the list>", "confidence": 0.0-1.0,
+  "coat_length": "short" | "medium" | "long",
   "coat": {{"base": "#rrggbb", "light": "#rrggbb", "dark": "#rrggbb"}},
   "markings": "<short: where the white, dark or patterned areas are>",
   "why": "<one short sentence>"}}"""
@@ -181,6 +182,12 @@ def match(photo: bytes, budget, note: str) -> dict:
         species = ans.get('species') if ans.get('species') in ('dog', 'cat') else 'dog'
         ans['look_id'] = 'cat/grey' if species == 'cat' else 'lab/yellow'
         ans['look_fallback'] = True
+    # Upright fringed ears pulled short-coated terrier mixes to the Papillon (Dec 3 likeness test):
+    # a short coat is never a Papillon, so it goes to the Jack Russell in the nearest color
+    if ans['look_id'].startswith('papillon/') and ans.get('coat_length') == 'short':
+        coat = ans['look_id'].split('/', 1)[1]
+        ans['look_id'] = {'white': 'jrt/white', 'black': 'jrt/black'}.get(coat, 'jrt/tan')
+        ans['look_rule'] = 'short coat: papillon -> jrt'
     return ans
 
 
