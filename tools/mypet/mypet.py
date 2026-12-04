@@ -34,7 +34,7 @@ MATCH_PROMPT = """You help a pet game pick the closest ready-made sprite for a p
 
 First decide:
 - is_pet_photo: true only if the photo clearly shows a real dog or cat.
-- has_person: true if any person or human body part is visible.
+- has_person: true only if you can clearly see a real person or a human body part (face, hand, arm, leg, foot). Furniture, trees, stumps, toys, hair bows, collars, a leash running out of frame, shadows and reflections do not count.
 
 Then pick look_id: the one look from this list whose body shape, ears, tail and coat pattern are closest to the pet (colors are repainted later, so shape and pattern matter most):
 {looks}
