@@ -1,4 +1,7 @@
 import { validDog, type DogChoice } from './breeds';
+import { validNeck, type NeckPick } from './neck';
+import { validFace, type FacePick } from './face';
+import { validBack, type BackPick } from './cape';
 import Phaser from 'phaser';
 import { circle, css, ellipse, fillOut, grain, lin, line, paint, rad, roundX, roundY, shade, type Ctx } from './paint';
 
@@ -45,6 +48,12 @@ export interface PetChoice {
   catPattern?: string;
   /** the painted cat's body (see CAT_BODIES in cats.ts); none = the default shorthair */
   catBody?: string;
+  /** the Wardrobe neck item (collar, bow tie, scarf, GoodWookie bandana; see neck.ts), or none */
+  neck?: NeckPick;
+  /** the Wardrobe face item (sunglasses; see face.ts), or none. Worn together with a neck item. */
+  face?: FacePick;
+  /** the Wardrobe back item (the hero cape and its color; see cape.ts), or none. Worn together with a neck and a face item. */
+  back?: BackPick;
   /** save format version */
   v?: 1;
 }
@@ -424,6 +433,12 @@ export function loadPet(): PetChoice {
       const id = (v: unknown) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v);
       if (id(raw.catPattern)) c.catPattern = raw.catPattern;
       if (id(raw.catBody)) c.catBody = raw.catBody;
+      const neck = validNeck(raw.neck);
+      if (neck) c.neck = neck;
+      const face = validFace(raw.face);
+      if (face) c.face = face;
+      const back = validBack(raw.back);
+      if (back) c.back = back;
       return c;
     }
   } catch {

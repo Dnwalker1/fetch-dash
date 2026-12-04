@@ -1,4 +1,7 @@
 import Phaser from 'phaser';
+import { neckLayers, wearsNeck, type NeckPick } from './neck';
+import { faceLayers, type FacePick } from './face';
+import { backLayers, type BackPick } from './cape';
 
 /**
  * Playable breeds, painted in layers (Elon's breed drop, v1; see
@@ -32,7 +35,7 @@ import Phaser from 'phaser';
  * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -56,6 +59,15 @@ export interface DogChoice {
   tailtip?: boolean;
   /** Lab only: gray muzzle */
   muzzle?: boolean;
+  /**
+   * the Wardrobe neck item (see neck.ts). It's saved on the PetChoice, not
+   * here: petLook.ts copies it in before drawing, and validDog drops it.
+   */
+  neck?: NeckPick;
+  /** the Wardrobe face item (see face.ts), copied in the same way as neck */
+  face?: FacePick;
+  /** the Wardrobe back item (the hero cape; see cape.ts), copied in the same way */
+  back?: BackPick;
 }
 
 export interface Breed {
@@ -157,6 +169,107 @@ export const BREEDS: Breed[] = [
     },
     variants: { tail: ['stub', 'screw'] },
     features: {},
+  },
+  {
+    // Pug and flat-faced mixes: grown from the Frenchie body with OpenAI (Dec 3 2026, tools/mypet/newbody.py).
+    // The face, its dark muzzle and the eyes are painted into the coat layer, so the detail layer only holds the ball.
+    id: 'pug',
+    label: 'Pug',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xe8bf86)] },
+      apricot: { label: 'Apricot', layers: [L('coat', 0xd99a5b)] },
+      silver: { label: 'Silver', layers: [L('coat', 0xd6d0c6)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+  },
+  {
+    // English Bulldog and flat-faced bulldogs: grown from the Bully body (Dec 3 2026, newbody.py)
+    id: 'bulldog',
+    label: 'Bulldog',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xe2bb86)] },
+      white: { label: 'White', layers: [L('coat', 0xf4eee4)] },
+      red: { label: 'Red', layers: [L('coat', 0xc9844c)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+  },
+  {
+    // Great Dane, Mastiff, giant breeds: grown from the Athletic body, drawn bigger
+    id: 'dane',
+    label: 'Great Dane',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xdcb57c)] },
+      blue: { label: 'Blue', layers: [L('coat', 0x9a9fa6)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1.2,
+  },
+  {
+    // Jack Russell, Rat Terrier, Fox Terrier, small terrier mixes: grown from the Small smooth body
+    id: 'jrt',
+    label: 'Jack Russell',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      tan: { label: 'Tan', layers: [L('coat', 0xd9a76a)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 0.8,
+  },
+  {
+    // Papillon, Russian Toy, big-eared toy breeds: grown from the Small fluffy body
+    id: 'papillon',
+    label: 'Papillon',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      red: { label: 'Red', layers: [L('coat', 0xc77a3f)] },
+      sable: { label: 'Sable', layers: [L('coat', 0xa8774c)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 0.75,
+  },
+  {
+    // Bull Terrier (egg-shaped head): grown from the Bully body
+    id: 'bullterrier',
+    label: 'Bull Terrier',
+    defaultCoat: 'white',
+    coats: {
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      red: { label: 'Red', layers: [L('coat', 0xc0703c)] },
+      brindle: { label: 'Brindle', layers: [L('coat', 0x9c7552)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+  },
+  {
+    // Greyhound, Whippet, Italian Greyhound, sighthound mixes: grown from the Athletic body
+    id: 'sighthound',
+    label: 'Greyhound',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xdcb57c)] },
+      gray: { label: 'Gray', layers: [L('coat', 0x9aa0a6)] },
+      white: { label: 'White', layers: [L('coat', 0xf2ece2)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: {},
+    fit: 1.05,
   },
   {
     // feathered retriever body (no sloth): Golden, golden mixes, setters, Flat-coat, Toller
@@ -388,8 +501,7 @@ const PAINTED: Partial<Record<BreedId, ReadonlySet<string>>> = {
     'fawn-ears-rose',
     'red-ears-cropped',
     'red-ears-rose',
-    'white-ears-cropped',
-    'white-ears-rose',
+    // white: the refined layers (the repaint gave white backs dark ears and paws)
   ]),
   corgi: new Set([
     'black-ears-tipped-tail-full',
@@ -435,6 +547,10 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   const body = (b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers;
   // a repainted look is one untinted picture with the ears, tail and eyes already in it
   const out = painted ? [L(painted)] : [...body];
+  // the hero cape goes right on the body, under the neck item and under the ear and tail options, so tails always show over it
+  out.push(...backLayers(c.back, b.id));
+  // collar, bow tie and scarf go under the ear and tail options, so a drop ear hangs over them
+  out.push(...neckLayers(c.neck, b.id, 'under-ears'));
   if (!painted) {
     for (const group of ['ears', 'tail'] as const) {
       const opt = shapeOption(c, group);
@@ -443,8 +559,12 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   }
   if (c.tailtip && b.features.tailtip) out.push(L('mark-tailtip', FEATURE_TINT.tailtip));
   if (c.muzzle && b.features.muzzle) out.push(L('mark-muzzle', FEATURE_TINT.muzzle));
-  if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
+  // one neck item at a time: the colored bandana is off while a Wardrobe neck item is on
+  if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id, 'bandana'));
+  else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
   if (!painted) out.push(L('detail'));
+  // sunglasses go last, over the eyes and the ear options
+  out.push(...faceLayers(c.face, b.id));
   return out;
 }
 
