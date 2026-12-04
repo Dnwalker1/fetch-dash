@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--Google Play game services IDs. Save this file as res/values/games-ids.xml in your project.-->
+<resources>
+  <!--app_id-->
+  <string name="app_id" translatable="false">658194330057</string>
+  <!--package_name-->
+  <string name="package_name" translatable="false">com.goodwookie.fetchdash</string>
+  <!--achievement First Fetch-->
+  <string name="achievement_first_fetch" translatable="false">CgkIyePB-5MTEAIQCA</string>
+  <!--achievement Good Listener-->
+  <string name="achievement_good_listener" translatable="false">CgkIyePB-5MTEAIQEg</string>
+  <!--achievement Power Pup-->
+  <string name="achievement_power_pup" translatable="false">CgkIyePB-5MTEAIQCQ</string>
+  <!--achievement Not a Scratch-->
+  <string name="achievement_not_a_scratch" translatable="false">CgkIyePB-5MTEAIQFQ</string>
+  <!--achievement Perfect Trail-->
+  <string name="achievement_perfect_trail" translatable="false">CgkIyePB-5MTEAIQBw</string>
+  <!--achievement Treat Collector-->
+  <string name="achievement_treat_collector" translatable="false">CgkIyePB-5MTEAIQCw</string>
+  <!--achievement Spell It Out-->
+  <string name="achievement_spell_it_out" translatable="false">CgkIyePB-5MTEAIQFg</string>
+  <!--achievement Backyard Bonus-->
+  <string name="achievement_backyard_bonus" translatable="false">CgkIyePB-5MTEAIQBg</string>
+  <!--achievement Daily Dasher-->
+  <string name="achievement_daily_dasher" translatable="false">CgkIyePB-5MTEAIQBA</string>
+  <!--achievement Bandit Busted-->
+  <string name="achievement_bandit_busted" translatable="false">CgkIyePB-5MTEAIQEA</string>
+  <!--achievement Trail Blazer-->
+  <string name="achievement_trail_blazer" translatable="false">CgkIyePB-5MTEAIQBQ</string>
+  <!--achievement Goose Chase-->
+  <string name="achievement_goose_chase" translatable="false">CgkIyePB-5MTEAIQCg</string>
+  <!--achievement Star Gazer-->
+  <string name="achievement_star_gazer" translatable="false">CgkIyePB-5MTEAIQDw</string>
+  <!--achievement Word Wizard-->
+  <string name="achievement_word_wizard" translatable="false">CgkIyePB-5MTEAIQGQ</string>
+  <!--achievement Five Day Streak-->
+  <string name="achievement_five_day_streak" translatable="false">CgkIyePB-5MTEAIQFw</string>
+  <!--achievement Mountain King-->
+  <string name="achievement_mountain_king" translatable="false">CgkIyePB-5MTEAIQEQ</string>
+  <!--achievement Over the Moon-->
+  <string name="achievement_over_the_moon" translatable="false">CgkIyePB-5MTEAIQAg</string>
+  <!--achievement Marathon Runner-->
+  <string name="achievement_marathon_runner" translatable="false">CgkIyePB-5MTEAIQDA</string>
+  <!--achievement Twenty Trails-->
+  <string name="achievement_twenty_trails" translatable="false">CgkIyePB-5MTEAIQDg</string>
+  <!--achievement Vroom Vanquished-->
+  <string name="achievement_vroom_vanquished" translatable="false">CgkIyePB-5MTEAIQEw</string>
+  <!--achievement Space Explorer-->
+  <string name="achievement_space_explorer" translatable="false">CgkIyePB-5MTEAIQGg</string>
+  <!--achievement Superstar-->
+  <string name="achievement_superstar" translatable="false">CgkIyePB-5MTEAIQAw</string>
+  <!--achievement Treat Hoarder-->
+  <string name="achievement_treat_hoarder" translatable="false">CgkIyePB-5MTEAIQDQ</string>
+  <!--achievement Squirrel Brain-->
+  <string name="achievement_squirrel_brain" translatable="false">CgkIyePB-5MTEAIQGA</string>
+  <!--achievement Comeback Kid-->
+  <string name="achievement_comeback_kid" translatable="false">CgkIyePB-5MTEAIQFA</string>
+  <!--leaderboard Trail Score-->
+  <string name="leaderboard_trail_score" translatable="false">CgkIyePB-5MTEAIQGw</string>
+  <!--leaderboard Most Stars-->
+  <string name="leaderboard_most_stars" translatable="false">CgkIyePB-5MTEAIQHA</string>
+  <!--leaderboard Daily Trail-->
+  <string name="leaderboard_daily_trail" translatable="false">CgkIyePB-5MTEAIQHQ</string>
+  <!--leaderboard Treats Caught-->
+  <string name="leaderboard_treats_caught" translatable="false">CgkIyePB-5MTEAIQHg</string>
+</resources>
