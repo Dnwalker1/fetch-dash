@@ -35,7 +35,7 @@ import { backLayers, type BackPick } from './cape';
  * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound' | 'walker' | 'setter';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -55,8 +55,12 @@ export interface DogChoice {
   tail?: string;
   /** a bandana color name, or none */
   bandana?: string;
-  /** Lab only: white tail tip */
+  /** white tail tip (the Lab, and bodies with white-marking layers) */
   tailtip?: boolean;
+  /** white chest, white socks, white blaze: bodies with white-marking layers (whitemarks.py) */
+  chest?: boolean;
+  socks?: boolean;
+  blaze?: boolean;
   /** Lab only: gray muzzle */
   muzzle?: boolean;
   /**
@@ -79,7 +83,7 @@ export interface Breed {
   /** shape groups ('ears', 'tail'): options, default first */
   variants: Partial<Record<'ears' | 'tail', string[]>>;
   /** optional Lab features */
-  features: { tailtip?: boolean; muzzle?: boolean };
+  features: Partial<Record<Feature, boolean>>;
   /**
    * Size of the drawn body against the shared painted scale (1 = as painted).
    * Only the picture changes; the hit box stays PET.width x PET.height.
@@ -88,6 +92,16 @@ export interface Breed {
    */
   fit?: number;
 }
+
+/** The optional markings a body can have: each is a layer, mark-<feature>, drawn white over the coat. */
+export type Feature = 'chest' | 'socks' | 'blaze' | 'tailtip' | 'muzzle';
+export const FEATURES: { id: Feature; label: string }[] = [
+  { id: 'chest', label: 'White chest' },
+  { id: 'socks', label: 'White socks' },
+  { id: 'blaze', label: 'White blaze' },
+  { id: 'tailtip', label: 'White tail tip' },
+  { id: 'muzzle', label: 'Gray muzzle' },
+];
 
 export const CELL = { frameWidth: 189, frameHeight: 112, frames: 8, frameRate: 16 };
 /** Same as Chewy: painted at 2x, a little bigger to match the drawn pets, hit box center 0.66 across. */
@@ -183,7 +197,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // English Bulldog and flat-faced bulldogs: grown from the Bully body (Dec 3 2026, newbody.py)
@@ -197,7 +211,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // Great Dane, Mastiff, giant breeds: grown from the Athletic body, drawn bigger
@@ -210,7 +224,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.2,
   },
   {
@@ -224,7 +238,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.8,
   },
   {
@@ -239,7 +253,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.75,
   },
   {
@@ -254,7 +268,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // Greyhound, Whippet, Italian Greyhound, sighthound mixes: grown from the Athletic body
@@ -268,8 +282,37 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.05,
+  },
+  {
+    // Treeing Walker, Coonhounds, Foxhounds, leggy hounds: grown from the Athletic body (Dec 4 2026, newbody.py)
+    id: 'walker',
+    label: 'Walker hound',
+    defaultCoat: 'tan',
+    coats: {
+      tan: { label: 'Tan', layers: [L('coat', 0xc98f55)] },
+      red: { label: 'Red', layers: [L('coat', 0xa5532c)] },
+      lemon: { label: 'Lemon', layers: [L('coat', 0xe6c98e)] },
+      'black-and-tan': { label: 'Black and tan', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
+    fit: 1.1,
+  },
+  {
+    // Irish, English and Gordon Setters: grown from the Golden body (Dec 4 2026, newbody.py)
+    id: 'setter',
+    label: 'Setter',
+    defaultCoat: 'red',
+    coats: {
+      red: { label: 'Irish red', layers: [L('coat', 0xa8482a)] },
+      mahogany: { label: 'Mahogany', layers: [L('coat', 0x7e3a22)] },
+      white: { label: 'White', layers: [L('coat', 0xf2ece2)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // feathered retriever body (no sloth): Golden, golden mixes, setters, Flat-coat, Toller
@@ -441,7 +484,7 @@ export const BANDANAS: Record<string, number> = {
   pink: 0xe07aa6,
 };
 
-const FEATURE_TINT = { tailtip: 0xf4efe6, muzzle: 0xd9d3ca };
+const FEATURE_TINT: Record<Feature, number> = { chest: 0xf7f3ec, socks: 0xf7f3ec, blaze: 0xf7f3ec, tailtip: 0xf4efe6, muzzle: 0xd9d3ca };
 /** Swatch for painted black coats on the coat chips. */
 const BLACK_SWATCH = 0x2b2724;
 
@@ -465,8 +508,7 @@ export function validDog(raw: unknown): DogChoice | undefined {
     if (typeof r.bandana !== 'string' || !(r.bandana in BANDANAS)) return undefined;
     d.bandana = r.bandana;
   }
-  if (r.tailtip === true && b.features.tailtip) d.tailtip = true;
-  if (r.muzzle === true && b.features.muzzle) d.muzzle = true;
+  for (const f of FEATURES) if (r[f.id] === true && b.features[f.id]) d[f.id] = true;
   return d;
 }
 
@@ -557,8 +599,8 @@ export function layersFor(c: DogChoice): CoatLayer[] {
       if (opt) for (const l of body) out.push({ ...l, layer: shapeName(group, opt, l.layer) });
     }
   }
-  if (c.tailtip && b.features.tailtip) out.push(L('mark-tailtip', FEATURE_TINT.tailtip));
-  if (c.muzzle && b.features.muzzle) out.push(L('mark-muzzle', FEATURE_TINT.muzzle));
+  // painted looks have their own coat painted in, so the white markings only go on the layered ones
+  for (const f of FEATURES) if (c[f.id] && b.features[f.id] && (!painted || f.id === 'tailtip' || f.id === 'muzzle')) out.push(L(`mark-${f.id}`, FEATURE_TINT[f.id]));
   // one neck item at a time: the colored bandana is off while a Wardrobe neck item is on
   if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id, 'bandana'));
   else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));

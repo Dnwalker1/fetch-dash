@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
+import { connectStore } from '../store';
 import { markArt, queueArt } from '../art/artFiles';
 import { MINI_GROUND, paintMiniArt } from '../art/bonusArt2';
 import { artScale } from '../art/paint';
 import { petFrameUrls, petLookFor, queuePetArt, type PetLook } from '../art/petLook';
+import { SlothRider, queueSloth } from '../art/rider';
 import { SIZE_SCALE, loadPet, savePet, type PetChoice } from '../art/pets';
 import { paintTreats } from '../art/props';
 import * as sfx from '../audio/sfx';
@@ -118,6 +120,8 @@ export class MiniScene extends Phaser.Scene {
 
   private pet = { x: 0, y: GROUND, vx: 0, vy: 0, face: 1, ground: true, dizzyUntil: 0 };
   private petSprite!: Phaser.GameObjects.Sprite;
+  /** the sloth on the pet's head, if the player brought him along */
+  private rider?: SlothRider;
   private petMarks: Phaser.GameObjects.Sprite[] = [];
   private petShadow!: Img;
 
@@ -151,6 +155,7 @@ export class MiniScene extends Phaser.Scene {
 
   preload(): void {
     queuePetArt(this, loadPet());
+    queueSloth(this);
     queueArt(this, ['bone', 'fish', 'shadow', ...MINI_TEXTURES]);
   }
 
@@ -160,6 +165,8 @@ export class MiniScene extends Phaser.Scene {
     this.after = data?.after;
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     this.progress = loadProgress();
+    // treat packs bought in the app are added to this scene's progress (store.ts)
+    connectStore(() => this.progress);
     this.choice = loadPet();
     this.phase = 'ready';
     this.paused = false;
@@ -315,6 +322,9 @@ export class MiniScene extends Phaser.Scene {
     if (this.look.tint !== undefined) sp.setTint(this.look.tint);
     this.petMarks.forEach((m) => m.destroy());
     this.petMarks = this.look.marks.map((k) => this.add.sprite(sp.x, sp.y, k.run, 0).setOrigin(this.look.originX, 1));
+    this.rider?.destroy();
+    this.rider = new SlothRider(this);
+    this.rider.setup(this.choice, this.look.idle, this.look.stand);
   }
 
   /** Which way the player wants the pet to run: -1, 0 or 1, and how hard (0 to 1). */
@@ -410,6 +420,7 @@ export class MiniScene extends Phaser.Scene {
       if (k.tint !== undefined) m.setTint(k.tint);
       else m.clearTint();
     });
+    this.rider?.sync(sp, sp.texture.key === look.jump ? 'jump' : 'side');
   }
 
   /** The pet's head (what catches things): a circle near the front top of the picture. */

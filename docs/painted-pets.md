@@ -149,3 +149,24 @@ Same `newbody.py` route, each grown from its nearest body:
   Lab. It was repainted without the ear layer in the reference and with a
   leaner description (deep chest, high tuck, folded rose ears).
 - Cost: about $1.64 for the seven bodies (Greyhound twice) and $0.37 for their cards.
+
+## Walker hound and Setter (4 Dec 2026)
+
+Two more bodies from `newbody.py`, about $0.48 with their cards:
+
+| Body | From | Coats |
+| --- | --- | --- |
+| `walker` (Treeing Walker, Coonhounds, Foxhounds; fit 1.1) | `athletic` (drop ears, natural tail) | tan, red, lemon (tints) and black-and-tan (the painted dark coat came out black and tan, so it is named that) |
+| `setter` (Irish, English, Gordon) | `golden` | Irish red, mahogany, white (tints) and black |
+
+Wardrobe layers from `wardrobe_fit.py`. In the pet maker's search, "hound",
+"coonhound" and "foxhound" now find the Walker hound, and "setter" the Setter.
+
+## White markings (tool, 4 Dec 2026)
+
+`tools/mypet/whitemarks.py <body>` sends a body's frames tinted brown and has
+the image model add a white chest, socks, blaze and tail tip, then cuts that
+white into `mark-chest`, `mark-socks`, `mark-blaze` and `mark-tailtip` layers
+(by where it sits on the body). A body offers them in the pet maker's Extras
+once its `features` in breeds.ts lists them. Tail tips are skipped on bodies
+with tail options, since the tip would only fit the default tail.
