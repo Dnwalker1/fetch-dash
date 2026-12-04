@@ -51,7 +51,7 @@
       [
         "./plugins/withFetchGames",
         {
-          "gameCenter": false
+          "gameCenter": true
         }
       ],
       [
