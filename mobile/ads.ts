@@ -74,7 +74,7 @@ const isAgeBand = (v: unknown): v is AgeBand => v === 'under13' || v === '13-17'
 /** What the game is told, so it can show a "Privacy choices" button. */
 export interface AdStatus {
   privacy: boolean;
-  /** a video ad for Save me is loaded */
+  /** a video ad is loaded (Save me, free treats, double treats all use it) */
   rewarded?: boolean;
 }
 
@@ -83,7 +83,7 @@ type GameMessage =
   | { fd: 'ads'; type: 'hello'; age?: string }
   | { fd: 'ads'; type: 'break'; id: number; at?: number; age?: string }
   | { fd: 'ads'; type: 'privacy' }
-  | { fd: 'ads'; type: 'rewarded'; id: number; age?: string };
+  | { fd: 'ads'; type: 'rewarded'; id: number; age?: string; placement?: string };
 
 /** Script lines sent back into the game. */
 export type Reply = (script: string) => void;
@@ -112,6 +112,12 @@ class Ads {
 
   private breaks = 0;
   private lastShown = 0;
+  /** Remove ads was bought (store.ts): no ads between runs; videos for rewards stay */
+  private noAds = false;
+
+  setNoAds(on: boolean): void {
+    this.noAds = on;
+  }
 
   /** Save me's video ad (see showReward) */
   private reward: RewardedAd | undefined;
@@ -319,7 +325,7 @@ class Ads {
     // The game goes on by itself after 1.5 s without an answer, so a late
     // message never gets an ad: it could cover the next run.
     const late = typeof at === 'number' && Math.abs(Date.now() - at) > 1000;
-    const due = !late && this.breaks > AD_RULES.freeBreaks && Date.now() - this.lastShown >= AD_RULES.minGapMs;
+    const due = !this.noAds && !late && this.breaks > AD_RULES.freeBreaks && Date.now() - this.lastShown >= AD_RULES.minGapMs;
     const ad = this.ad;
     // An ad loaded for another age answer isn't shown; the right one loads for next time
     if (ad && this.loaded && this.adFor !== this.ageKey()) {

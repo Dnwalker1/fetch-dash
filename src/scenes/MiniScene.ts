@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { connectStore } from '../store';
 import { markArt, queueArt } from '../art/artFiles';
 import { MINI_GROUND, paintMiniArt } from '../art/bonusArt2';
 import { artScale } from '../art/paint';
@@ -164,6 +165,8 @@ export class MiniScene extends Phaser.Scene {
     this.after = data?.after;
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     this.progress = loadProgress();
+    // treat packs bought in the app are added to this scene's progress (store.ts)
+    connectStore(() => this.progress);
     this.choice = loadPet();
     this.phase = 'ready';
     this.paused = false;

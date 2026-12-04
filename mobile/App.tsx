@@ -10,6 +10,7 @@ import { adStatusScript, ads, type AdStatus } from './ads';
 import { games } from './games';
 import { getPlayerId, playerIdScript, type PlayerId } from './playerId';
 import { prepareGame } from './prepareGame';
+import { store, storeStatusScript, type StoreStatus } from './store';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -60,6 +61,7 @@ function Game() {
   // WebView's extra-props type is named (<object>) so its ref type-checks
   const web = useRef<WebView<object>>(null);
   const adStatus = useRef<AdStatus>({ privacy: false });
+  const storeStatus = useRef<StoreStatus>({ ready: false, prices: {}, removeAds: false });
   const frame = useRef<ViewHandle>(null);
   const keyboard = useKeyboardCover(frame);
   const insets = useSafeAreaInsets();
@@ -71,6 +73,15 @@ function Game() {
     return ads.onStatus((s) => {
       adStatus.current = s;
       web.current?.injectJavaScript(adStatusScript(s));
+    });
+  }, []);
+
+  // Purchases (store.ts): prices, Remove ads and treat packs, ready before the game asks
+  useEffect(() => {
+    void store.start();
+    return store.onStatus((s) => {
+      storeStatus.current = s;
+      ads.setNoAds(s.removeAds);
     });
   }, []);
 
@@ -113,7 +124,7 @@ function Game() {
           domStorageEnabled
           // The ID goodwookie.com counts free hero portraits against (playerId.ts).
           // Given twice, in case a phone skips the early one; the game reads it late.
-          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + safeAreaScript(insets)}
+          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets)}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
           // shows an ad if one is due, then tells the game to carry on. It also
@@ -123,6 +134,7 @@ function Game() {
             const reply = (js: string) => web.current?.injectJavaScript(js);
             ads.handle(e.nativeEvent.data, reply);
             games.handle(e.nativeEvent.data, reply);
+            store.handle(e.nativeEvent.data, reply);
           }}
           // Sound effects start on the first tap without asking.
           mediaPlaybackRequiresUserAction={false}

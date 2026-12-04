@@ -982,3 +982,9 @@
 .awardnote i { font-style: normal; font-size: 1.5em; width: 1.6em; height: 1.6em; display: grid; place-items: center; background: #fbf6ea; border-radius: 50%; }
 .awardnote small { display: block; color: #c79a3e; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.08em; }
 .awardnote b { display: block; }
+
+/* The Treats card as the store (store.ts) */
+#ui .treats .code { font-family: ui-monospace, Menlo, monospace; font-size: 1.25em; font-weight: bold; letter-spacing: 0.08em; user-select: all; -webkit-user-select: all; }
+#ui .treats p.wnote { margin: 0 0 0.6em; padding: 0.4em 0.7em; background: var(--cream); border: 1px solid var(--aged); border-radius: 8px; }
+#ui .card.end .double { display: block; margin: 0.4em 0 0.2em; }
+#ui .treats .buy { flex: none; min-width: 6.5em; }

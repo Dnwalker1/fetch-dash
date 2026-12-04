@@ -44,6 +44,25 @@ import {
   type LimitReason,
 } from '../hero/store';
 import { adBreak, addPrivacyButton } from '../ads';
+import {
+  COUPON,
+  COUPONS_ON,
+  PRODUCTS,
+  VIDEO_REWARDS,
+  buy,
+  couponThisMonth,
+  doubleRunTreats,
+  freeVideosLeft,
+  getCoupon,
+  inAppStore,
+  nextCouponDate,
+  onGrant,
+  onStoreStatus,
+  restorePurchases,
+  storeStatus,
+  videoReady,
+  watchForTreats,
+} from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 
@@ -1159,8 +1178,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
-/** 3,000 treats buy a $3 Design Your Pet coupon (Don, Nov 28). The coupon itself comes in a later build. */
-export const COUPON = { treats: 3000, dollars: 3 };
+export { COUPON };
 
 function treatPill(host: CardHost, cls = ''): string {
   const cat = host.choice().species === 'cat';
@@ -1419,25 +1437,118 @@ export function openWardrobe(host: CardHost): void {
   });
 }
 
+/** A note at the top of the Treats card after a video, purchase or coupon. */
+let treatsNote: string | undefined;
+
+/**
+ * The Treats card is the store: the coupon, free treats for videos, treat
+ * packs, Remove ads and Restore purchases (store.ts). Purchases and videos
+ * only exist in the phone app.
+ */
 export function openTreats(host: CardHost): void {
-  const jar = host.progress().bonusTreats;
+  const p = host.progress();
+  const jar = p.bonusTreats;
   const cat = host.choice().species === 'cat';
   const toGo = Math.max(0, COUPON.treats - jar);
   const pct = Math.min(100, Math.round((jar / COUPON.treats) * 100));
-  homeCard(
+  const st = storeStatus();
+  const app = inAppStore();
+  const mine = couponThisMonth();
+  const left = freeVideosLeft();
+  const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+
+  const couponRow = mine
+    ? `<div class="row warm coupon"><div class="grow"><b>Your $${COUPON.dollars} coupon</b><br>
+         <span class="code">${esc(mine.code)}</span> <button class="btn link copycode">Copy</button><br>
+         <small>Use it at goodwookie.com by ${when(mine.expires)} on an order of $${COUPON.minimum} or more. Your next coupon: ${when(nextCouponDate().toISOString())}.</small></div>
+         <a class="btn gold" href="${shopUrl('coupon')}" target="_blank" rel="noopener">Shop →</a></div>`
+    : `<div class="row warm"><div class="grow"><b>Treat rewards</b>${COUPONS_ON ? '' : ' <span class="soon-tag">Coming soon</span>'}<br>
+         <small>${COUPON.treats.toLocaleString()} treats get you a $${COUPON.dollars} Design Your Pet coupon, for a shirt or hoodie with your hero on it. One a month.</small>
+         <div class="bar"><span style="width:${pct}%"></span></div>
+         <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
+         ${COUPONS_ON && !toGo ? '<button class="btn gold getcoupon">Get my coupon</button>' : ''}</div>`;
+
+  const videoRow = app
+    ? `<div class="row"><div class="grow"><b>Free treats</b><br><small>Watch a short video for ${VIDEO_REWARDS.freeTreats} ${cat ? 'fish' : 'treats'}. ${left ? `${left} left today.` : 'Come back tomorrow for more.'}</small></div>
+       <button class="btn ghost watch"${left && videoReady() ? '' : ' disabled'}>${left && !videoReady() ? 'No video yet' : '🎬 Watch'}</button></div>`
+    : '';
+
+  const price = (id: string) => st.prices[id];
+  const packRows = !app
+    ? '<div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>In the Fetch Dash app for Android and iPhone.</small></div></div>'
+    : !st.ready
+      ? '<div class="row"><div class="grow"><b>Treat packs and Remove ads</b><br><small>The store is loading. Check your connection.</small></div></div>'
+      : PRODUCTS.filter((x) => x.treats > 0 && price(x.id))
+          .map((x) => `<div class="row"><div class="grow"><b>${x.label}</b></div><button class="btn primary buy" data-product="${x.id}">${esc(price(x.id)!)}</button></div>`)
+          .join('') +
+        (st.removeAds
+          ? '<div class="row"><div class="grow"><b>Ads removed</b> ✓<br><small>Videos you choose to watch for rewards are still here.</small></div></div>'
+          : price('fd_remove_ads')
+            ? `<div class="row"><div class="grow"><b>Remove ads</b><br><small>No more ads between runs. Videos for rewards stay, if you want them.</small></div><button class="btn primary buy" data-product="fd_remove_ads">${esc(price('fd_remove_ads')!)}</button></div>`
+            : '') +
+        '<div class="row"><button class="btn link restore">Restore purchases</button></div>';
+
+  const r = homeCard(
     host,
     'treats',
     'Treats',
     `<p class="lead">Every ${cat ? 'fish' : 'treat'} your pet catches is saved here: on the trail, in bonus rounds, everywhere.</p>
-     <div class="row warm">
-       <div class="grow"><b>Treat rewards</b> <span class="soon-tag">Coming soon</span><br>
-       <small>${COUPON.treats.toLocaleString()} treats get you a $${COUPON.dollars} Design Your Pet coupon, for a shirt or hoodie with your hero on it.</small>
-       <div class="bar"><span style="width:${pct}%"></span></div>
-       <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
-     </div>
-     <div class="row"><div class="grow"><b>Spend them in the Wardrobe</b><br><small>Bow ties, caps, sunglasses, the hero cape and more.</small></div><button class="btn ghost" data-open="wardrobe">Wardrobe</button></div>
-     <div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>Coming in the next build.</small></div></div>`,
+     ${treatsNote ? `<p class="wnote">${esc(treatsNote)}</p>` : ''}
+     ${couponRow}
+     ${videoRow}
+     ${packRows}
+     <div class="row"><div class="grow"><b>Spend them in the Wardrobe</b><br><small>Bow ties, caps, sunglasses, the hero cape and more.</small></div><button class="btn ghost" data-open="wardrobe">Wardrobe</button></div>`,
   );
+  treatsNote = undefined;
+  // Redraws the card (if it's still the one showing) with a note on top
+  const again = (note?: string) => {
+    offStatus();
+    offGrant();
+    if (!r.querySelector('.card.treats')) return;
+    treatsNote = note;
+    openTreats(host);
+  };
+  // The app's store can answer after the card opens, and a pack's treats arrive on their own
+  const offStatus = onStoreStatus(() => again());
+  const offGrant = onGrant((x) => again(`Thank you! ${x.label} added to your jar.`));
+  r.querySelector('.watch')?.addEventListener('click', (e) => {
+    (e.currentTarget as HTMLButtonElement).disabled = true;
+    watchForTreats(p, (got) => again(got ? `+${got} treats!` : 'The video was closed early, so no treats this time.'));
+  });
+  r.querySelectorAll<HTMLButtonElement>('.buy').forEach((b) =>
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      buy(b.dataset.product!, (res) => {
+        // a pack's treats come separately, as a grant
+        if (res === 'ok') return b.dataset.product === 'fd_remove_ads' ? again('Ads removed. Thank you!') : undefined;
+        again(res === 'pending' ? 'Your purchase is waiting for approval. The treats arrive once it goes through.' : res === 'failed' ? "That didn't go through. You weren't charged." : undefined);
+      });
+    }),
+  );
+  r.querySelector('.restore')?.addEventListener('click', (e) => {
+    (e.currentTarget as HTMLButtonElement).disabled = true;
+    restorePurchases((res) =>
+      again(res === 'ok' ? (storeStatus().removeAds ? 'Remove ads is back on.' : 'Nothing to restore on this account.') : "Couldn't reach the store. Try again later."),
+    );
+  });
+  r.querySelector('.getcoupon')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    b.textContent = 'Making your code…';
+    try {
+      const { spent } = await getCoupon(p);
+      again(spent ? `${COUPON.treats.toLocaleString()} treats spent. Here's your coupon, and the GoodWookie bandana is in your Wardrobe!` : undefined);
+    } catch (err) {
+      again(err instanceof HeroError ? err.message : messageFor('coupon_unavailable'));
+    }
+  });
+  r.querySelector('.copycode')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    void navigator.clipboard?.writeText(mine!.code).then(
+      () => (b.textContent = 'Copied'),
+      () => (b.textContent = 'Press and hold to copy'),
+    );
+  });
 }
 
 export function openMerch(host: CardHost): void {
@@ -1456,7 +1567,7 @@ export function openMerch(host: CardHost): void {
          <p>${hero?.portrait ? `${esc(name)}'s Arcade Hero portrait` : 'Your pet as an Arcade Hero'}, printed by Design Your Pet. Sizes XS to 5XL.</p>
          <div class="segs"><span class="seg on">Front print $26</span><span class="seg">Back print $34</span></div>
          <div class="actions"><a class="btn gold" href="${shopUrl('home-merch')}" target="_blank" rel="noopener">Open Design Your Pet →</a>${hero?.portrait ? '' : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
-         <p class="small">Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.</p>
+         <p class="small">${COUPONS_ON ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
      </div>`,
   );
@@ -1875,6 +1986,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
             <div><b>${res.treats}</b><span>Treats</span></div>
             <div><b>${res.best}</b><span>Best</span></div>
           </div>
+          ${res.treats > 0 && videoReady() ? `<button class="btn ghost double">🎬 Watch a video to double your ${res.treats} treats</button>` : ''}
           <div class="actions">
             <button class="btn ghost levels-btn">Levels</button>
             ${skipTo ? `<button class="btn ghost skip">Skip to ${skipTo}</button>` : ''}
@@ -1903,6 +2015,14 @@ export function openEnd(host: CardHost, res: RunResult): void {
       openHome(host);
     }),
   );
+  r.querySelector('.double')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    doubleRunTreats(host.progress(), res.treats, (got) => {
+      b.textContent = got ? `Doubled! +${got} treats in your jar` : 'The video was closed early, so no extra treats.';
+      if (got) r.querySelectorAll('.treatpill b').forEach((x) => (x.textContent = host.progress().bonusTreats.toLocaleString()));
+    });
+  });
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
   r.querySelector('.savepic')?.addEventListener('click', () => void savePicture(hero!, name, level.name, res));
   r.querySelector('.report')?.addEventListener('click', async (e) => {

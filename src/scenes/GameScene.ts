@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { connectStore } from '../store';
 import { makeTextures } from '../art/textures';
 import { paintProps } from '../art/props';
 import { paintCritters } from '../art/critters';
@@ -812,6 +813,8 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     this.popPool = [];
     this.progress = loadProgress();
+    // treat packs bought in the app are added to this scene's progress (store.ts)
+    connectStore(() => this.progress);
     this.level = levelById(data?.level ?? this.progress.current);
     // (a Daily Trail leaves the player's place on the trail map where it was)
     if (!data?.daily) this.progress.current = this.level.id;

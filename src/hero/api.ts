@@ -63,6 +63,8 @@ const MESSAGES: Record<string, string> = {
   age_blocked: ageLine('under13'),
   minor_portraits_paused: ageLine('13-17'),
   age_check_unavailable: 'Hero portraits are unavailable right now. Try again in a minute.',
+  bad_player: "This phone couldn't be recognized. Restart the game and try again.",
+  coupon_unavailable: "Coupons can't be made right now. Your treats are safe; try again later.",
 };
 
 /** The server's answer on age: it keeps the first band it was sent. */
@@ -332,4 +334,24 @@ export const HERO_STEPS = ['Finding the hero in your photo…', 'Rolling out the
 export async function reportDesign(designId: string, reason: 'offensive' | 'person' | 'other'): Promise<void> {
   if (!LIVE) return;
   await call('/report', { method: 'POST', body: JSON.stringify({ designId, reason }) });
+}
+
+export interface CouponAnswer {
+  code: string;
+  /** ISO date the code stops working */
+  expires: string;
+  /** true when the server gave back this month's coupon again */
+  again: boolean;
+  /** ISO date the next coupon can be had */
+  next?: string;
+}
+
+/** Asks goodwookie.com for this month's treat coupon (wix-backend/backend/fetchDashCoupon.js). */
+export async function requestCoupon(): Promise<CouponAnswer> {
+  const d = await call('/fetchDashCoupon', { method: 'POST', body: JSON.stringify({}) });
+  if (d.ok !== true || typeof d.code !== 'string' || typeof d.expires !== 'string') {
+    const code = typeof d.code === 'string' && d.ok === false ? d.code : 'coupon_unavailable';
+    throw new HeroError(code, messageFor(code));
+  }
+  return { code: d.code, expires: d.expires, again: d.again === true, next: typeof d.next === 'string' ? d.next : undefined };
 }

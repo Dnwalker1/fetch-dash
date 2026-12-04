@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { connectStore } from '../store';
 import { addDebugOverlay } from '../ui/debug';
 import { artFromFile, markArt, queueArt } from '../art/artFiles';
 import { LAWN_TOP, halfWidthAt, paintBonusArt } from '../art/bonusArt';
@@ -508,6 +509,8 @@ export class BonusScene extends Phaser.Scene {
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(CX, GAME_HEIGHT / 2);
     this.after = data?.after;
     this.progress = loadProgress();
+    // treat packs bought in the app are added to this scene's progress (store.ts)
+    connectStore(() => this.progress);
     this.choice = loadPet();
     const cat = this.choice.species === 'cat';
     this.kind = feel.bounce ?? BONUS[this.choice.species];
