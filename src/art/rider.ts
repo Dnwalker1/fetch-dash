@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { PetChoice } from './pets';
+import { slothWanted } from '../hero/store';
 
 /**
  * The Goodwookie sloth riding on the pet's head (the "Bring the sloth along"
@@ -134,4 +135,61 @@ export function headTop(scene: Phaser.Scene, key: string, frame: string | number
   }
   outlines.set(id, out);
   return out ?? undefined;
+}
+
+/**
+ * The sloth for the bonus games (Backyard Toss and the others): the same
+ * seating as the runner's syncSloth in GameScene, without the helmet. Call
+ * setup when the pet changes and sync after the pet is drawn each frame.
+ */
+export class SlothRider {
+  private img?: Phaser.GameObjects.Image;
+  private baseH = 0;
+  private species: 'dog' | 'cat' = 'dog';
+
+  constructor(private scene: Phaser.Scene) {}
+
+  setup(c: PetChoice, idle: string, stand?: string | number): void {
+    this.img?.destroy();
+    this.img = undefined;
+    if (!slothWanted() || paintedWithSloth(c) || !this.scene.textures.exists(SLOTH.side)) return;
+    const o = headTop(this.scene, idle, stand ?? '__BASE', false);
+    if (!o) return;
+    this.baseH = o.h;
+    this.species = c.species === 'cat' ? 'cat' : 'dog';
+    this.img = this.scene.add.image(0, 0, SLOTH.side);
+  }
+
+  sync(sp: Phaser.GameObjects.Sprite, pose: SlothPose = 'side'): void {
+    const s = this.img;
+    if (!s) return;
+    const o = sp.visible ? headTop(this.scene, sp.texture.key, sp.frame.name, false) : undefined;
+    if (!o) {
+      s.setVisible(false);
+      return;
+    }
+    if (!this.scene.textures.exists(SLOTH[pose])) pose = 'side';
+    if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
+    const seat = SLOTH.seat[pose];
+    // Phaser flips a picture in place (the origin still counts from its left edge), so a
+    // flipped head sits at the mirrored column, measured from that same origin
+    const w = sp.frame.realWidth;
+    const dx = ((sp.flipX ? w - o.x : o.x) - sp.originX * w) * sp.scaleX;
+    const dy = (o.y + SLOTH.sink * this.baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    const c = Math.cos(sp.rotation);
+    const n = Math.sin(sp.rotation);
+    s.setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
+      .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
+      .setRotation(sp.rotation)
+      .setFlipX(sp.flipX)
+      .setScale((SLOTH.size[this.species] * (SLOTH.poseScale[pose] ?? 1) * this.baseH * Math.abs(sp.scaleX)) / s.height)
+      .setDepth(sp.depth + 0.05)
+      .setAlpha(sp.alpha)
+      .setVisible(true);
+  }
+
+  destroy(): void {
+    this.img?.destroy();
+    this.img = undefined;
+  }
 }

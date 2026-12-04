@@ -203,7 +203,7 @@
 #ui .runner.big { position: absolute; inset: 18% 8% 26%; background: none; height: auto; }
 #ui .runner.big img { bottom: 0; height: 100%; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.15)); }
 #ui .portrait .card-pic { position: absolute; inset: 4% 4% 20%; }
-#ui .portrait .card-pic img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.15)); }
+#ui .portrait .card-pic img.card-art { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.15)); }
 
 /* Buttons */
 #ui .actions { display: flex; gap: 0.6em; justify-content: flex-end; margin-top: 0.8em; flex-wrap: wrap; }
@@ -721,6 +721,7 @@
 #ui .petpic img.card-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #ui .petpic img.flip { position: absolute; left: 5%; right: 5%; bottom: 8%; width: 90%; object-fit: contain; }
 #ui .petpic img.rider { position: absolute; pointer-events: none; }
+#ui .portrait .card-pic .petpic.withrider { height: 100%; width: auto; margin: 0 auto; }
 #ui .petpic.home { width: calc(48 * var(--u)); margin-bottom: calc(-5 * var(--u)); animation: bob 1.4s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(calc(-0.8 * var(--u, 4px))); } }
 #ui .plate.edit, #ui .maker .plate {
@@ -801,6 +802,9 @@
 #ui .item small { font-weight: normal; font-size: 0.9em; }
 #ui .item img { width: 70%; }
 #ui .item:disabled { cursor: default; }
+#ui .item.locked { background: #f6efdf; }
+#ui .item.locked img { filter: grayscale(0.85); opacity: 0.55; }
+#ui .wnote { align-items: center; gap: 8px; flex-wrap: wrap; }
 #ui .swatch { width: 2em; height: 2em; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.2); }
 #ui .swatch.none { background: repeating-linear-gradient(45deg, #fff 0 4px, #e6ddcc 4px 8px); }
 #ui .tryon { display: flex; align-items: center; gap: 1em; background: linear-gradient(#bfe6ff 0 68%, #6fbf5a 68% 80%, #b98b5a 80%); border: 2px solid var(--aged); border-radius: 12px; padding: 0.2em 1em; }
