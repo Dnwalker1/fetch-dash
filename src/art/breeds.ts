@@ -35,7 +35,7 @@ import { backLayers, type BackPick } from './cape';
  * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound' | 'walker' | 'setter';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound' | 'walker' | 'setter' | 'afghan' | 'lhasa';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -313,6 +313,37 @@ export const BREEDS: Breed[] = [
     },
     variants: {},
     features: { chest: true, socks: true, blaze: true, tailtip: true },
+  },
+  {
+    // Afghan Hound, Saluki-type long-coated sighthounds: grown from the Greyhound body (Dec 4 2026)
+    id: 'afghan',
+    label: 'Afghan',
+    defaultCoat: 'cream',
+    coats: {
+      cream: { label: 'Cream', layers: [L('coat', 0xecd9b4)] },
+      gold: { label: 'Gold', layers: [L('coat', 0xd9a868)] },
+      silver: { label: 'Silver', layers: [L('coat', 0xc4c2bd)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
+    fit: 1.05,
+  },
+  {
+    // Lhasa Apso, Shih Tzu and Maltese in a long show coat: grown from the Small fluffy body (Dec 4 2026)
+    id: 'lhasa',
+    label: 'Lhasa',
+    defaultCoat: 'gold',
+    coats: {
+      gold: { label: 'Gold', layers: [L('coat', 0xe2c08a)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xf1e4cc)] },
+      white: { label: 'White', layers: [L('coat', 0xf6f1e8)] },
+      silver: { label: 'Silver', layers: [L('coat', 0xbdbab4)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
+    fit: 0.8,
   },
   {
     // feathered retriever body (no sloth): Golden, golden mixes, setters, Flat-coat, Toller

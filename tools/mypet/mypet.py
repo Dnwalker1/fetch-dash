@@ -46,6 +46,9 @@ Shape rules:
 - A small dog uses a small body (Small smooth, Jack Russell, Papillon, Small fluffy, Terrier, Corgi, Dachshund, Beagle, Frenchie, Pug), never the Collie or a big body.
 - Papillon is only for a fine-boned toy dog with a long silky coat, big butterfly ears with long fringes AND a plumed tail over the back. Terriers and terrier mixes (Jack Russell, Rat Terrier, Fox Terrier, Chihuahua or Min Pin mixes) with a short or wiry coat and a sturdy body use the Jack Russell body, even when their ears stand up or have a little fringe.
 - Very tall dogs (Great Dane, Mastiff) use the Great Dane body; Greyhounds and Whippets the Greyhound body.
+- A long, silky coat that hangs toward the ground: a big sighthound (Afghan, long-haired Saluki) uses the Afghan body; a small dog in a long coat (Lhasa, Shih Tzu or Maltese not clipped short) uses the Lhasa body.
+- Setters (Irish, Gordon, English) use the Setter body, not the Spaniel or Golden.
+- A cat whose ears fold flat forward on a round head (Scottish Fold) uses Cat (fold).
 
 Answer with JSON:
 {{"is_pet_photo": bool, "has_person": bool, "species": "dog" | "cat" | "other",
@@ -70,7 +73,7 @@ Rules, for every sprite:
 
 BACK_PROMPT = """Image 1 is a sheet of {n} small game sprites of one {species} seen from behind (running away, leaning left, leaning right, jumping), each in its own box on {bg_desc}. Image 2 is a photo of the player's real {species}. Image 3 shows the same {species} already painted from the side for this game.
 
-Repaint every sprite in image 1 so it is clearly this exact {species}, seen from behind: the same coat colors, markings, tail and ear colors as in images 2 and 3, on the body parts you would see from behind (back, rump, tail, back of the head and ears, back legs).{markings}
+Repaint every sprite in image 1 so it is clearly this exact {species}, seen from behind: the same coat colors, markings, tail and ear colors as in images 2 and 3, on the body parts you would see from behind (back, hindquarters, tail, back of the head and ears, back legs).{markings}
 
 Rules, for every sprite:
 - Keep each sprite's exact outline, pose, size and position in its box. Each sprite must fill the same area as in image 1: do not shrink, move, resize, redraw or add legs, ears or tails. Only the colors and fur inside each outline change.

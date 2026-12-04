@@ -1647,6 +1647,175 @@
    ]
   },
   {
+   "id": "afghan/cream",
+   "species": "dog",
+   "label": "Afghan, cream",
+   "dir": "public/art/pets/afghan/",
+   "choice": {
+    "breed": "afghan",
+    "coat": "cream"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#ecd9b4"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "afghan/gold",
+   "species": "dog",
+   "label": "Afghan, gold",
+   "dir": "public/art/pets/afghan/",
+   "choice": {
+    "breed": "afghan",
+    "coat": "gold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a868"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "afghan/silver",
+   "species": "dog",
+   "label": "Afghan, silver",
+   "dir": "public/art/pets/afghan/",
+   "choice": {
+    "breed": "afghan",
+    "coat": "silver"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#c4c2bd"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "afghan/black",
+   "species": "dog",
+   "label": "Afghan, black",
+   "dir": "public/art/pets/afghan/",
+   "choice": {
+    "breed": "afghan",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "lhasa/gold",
+   "species": "dog",
+   "label": "Lhasa, gold",
+   "dir": "public/art/pets/lhasa/",
+   "choice": {
+    "breed": "lhasa",
+    "coat": "gold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e2c08a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "lhasa/cream",
+   "species": "dog",
+   "label": "Lhasa, cream",
+   "dir": "public/art/pets/lhasa/",
+   "choice": {
+    "breed": "lhasa",
+    "coat": "cream"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f1e4cc"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "lhasa/white",
+   "species": "dog",
+   "label": "Lhasa, white",
+   "dir": "public/art/pets/lhasa/",
+   "choice": {
+    "breed": "lhasa",
+    "coat": "white"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f6f1e8"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "lhasa/silver",
+   "species": "dog",
+   "label": "Lhasa, silver",
+   "dir": "public/art/pets/lhasa/",
+   "choice": {
+    "breed": "lhasa",
+    "coat": "silver"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#bdbab4"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "lhasa/black",
+   "species": "dog",
+   "label": "Lhasa, black",
+   "dir": "public/art/pets/lhasa/",
+   "choice": {
+    "breed": "lhasa",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
    "id": "golden/golden",
    "species": "dog",
    "label": "Golden, golden",
@@ -8251,6 +8420,800 @@
     "palette": "white",
     "catPattern": "pointed",
     "catBody": "exotic"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "mark-points",
+     "tint": "#827568"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/brown",
+   "species": "cat",
+   "label": "Cat (fold), brown",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/golden",
+   "species": "cat",
+   "label": "Cat (fold), golden",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "golden",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a441"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6dfa8"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/black",
+   "species": "cat",
+   "label": "Cat (fold), black",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/white",
+   "species": "cat",
+   "label": "Cat (fold), white",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "white",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/grey",
+   "species": "cat",
+   "label": "Cat (fold), grey",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/ginger",
+   "species": "cat",
+   "label": "Cat (fold), ginger",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "ginger",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/cream",
+   "species": "cat",
+   "label": "Cat (fold), cream",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/brown/tabby",
+   "species": "cat",
+   "label": "Cat (fold), brown, mackerel tabby",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "tabby",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/golden/tabby",
+   "species": "cat",
+   "label": "Cat (fold), golden, mackerel tabby",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "golden",
+    "catPattern": "tabby",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a441"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6dfa8"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a8762a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/grey/tabby",
+   "species": "cat",
+   "label": "Cat (fold), grey, mackerel tabby",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tabby",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/ginger/tabby",
+   "species": "cat",
+   "label": "Cat (fold), ginger, mackerel tabby",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "ginger",
+    "catPattern": "tabby",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/cream/tabby",
+   "species": "cat",
+   "label": "Cat (fold), cream, mackerel tabby",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "tabby",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-tabby",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/white/calico",
+   "species": "cat",
+   "label": "Cat (fold), white, calico",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "white",
+    "catPattern": "calico",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#f2ece2"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#ffffff"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#c9bfae"
+    },
+    {
+     "layer": "mark-calico-orange",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-calico-dark",
+     "tint": "#3a3330"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/cream/calico",
+   "species": "cat",
+   "label": "Cat (fold), cream, calico",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "calico",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-calico-orange",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-calico-dark",
+     "tint": "#3a3330"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/black/tortie",
+   "species": "cat",
+   "label": "Cat (fold), black, tortoiseshell",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catPattern": "tortie",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#c8692a"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/brown/tortie",
+   "species": "cat",
+   "label": "Cat (fold), brown, tortoiseshell",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "tortie",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#e19e65"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/grey/tortie",
+   "species": "cat",
+   "label": "Cat (fold), grey, tortoiseshell",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tortie",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-tortie",
+     "tint": "#d9aa88"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/black/tuxedo",
+   "species": "cat",
+   "label": "Cat (fold), black, tuxedo",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catPattern": "tuxedo",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-tuxedo",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/grey/tuxedo",
+   "species": "cat",
+   "label": "Cat (fold), grey, tuxedo",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "tuxedo",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-tuxedo",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/black/bicolor",
+   "species": "cat",
+   "label": "Cat (fold), black, bicolor",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "black",
+    "catPattern": "bicolor",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#c58b54"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#1f1a18"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/grey/bicolor",
+   "species": "cat",
+   "label": "Cat (fold), grey, bicolor",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "grey",
+    "catPattern": "bicolor",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#9a9ea6"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#d9dce0"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#6b6f77"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/ginger/bicolor",
+   "species": "cat",
+   "label": "Cat (fold), ginger, bicolor",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "ginger",
+    "catPattern": "bicolor",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9782f"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#f6c99a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#a4541c"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/brown/bicolor",
+   "species": "cat",
+   "label": "Cat (fold), brown, bicolor",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "brown",
+    "catPattern": "bicolor",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b07040"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#e8c39a"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#7a4a26"
+    },
+    {
+     "layer": "mark-bicolor",
+     "tint": "#f6f2ea"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/cream/pointed",
+   "species": "cat",
+   "label": "Cat (fold), cream, pointed",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "cream",
+    "catPattern": "pointed",
+    "catBody": "fold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#e9d2a8"
+    },
+    {
+     "layer": "mark-light",
+     "tint": "#fff6e4"
+    },
+    {
+     "layer": "mark-dark",
+     "tint": "#bfa477"
+    },
+    {
+     "layer": "mark-points",
+     "tint": "#7d674d"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "cat-fold/white/pointed",
+   "species": "cat",
+   "label": "Cat (fold), white, pointed",
+   "dir": "public/art/pets/cat-fold/",
+   "fit": 1.05,
+   "choice": {
+    "palette": "white",
+    "catPattern": "pointed",
+    "catBody": "fold"
    },
    "layers": [
     {
