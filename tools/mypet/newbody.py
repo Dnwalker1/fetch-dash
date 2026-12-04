@@ -57,9 +57,24 @@ NEW = {
     'sighthound': dict(base='athletic', stack=['coat', 'tail-natural'], tint='#c9b79c', species='dog',
                        what='a Greyhound / Whippet, much leaner than the dog in image 1: a long, narrow, pointed wedge-shaped head with a long fine snout and no stop, tiny rose ears folded flat back along the neck (no hanging ears), a long arched neck, a very deep narrow chest, a waist tucked up very high like an hourglass, visible ribs and hip bones, very thin long legs, and a long thin whip tail held low. Thin it down: the belly line rises sharply behind the chest',
                        light='a pale fawn coat, one even color'),
+    'walker': dict(base='athletic', stack=['coat', 'ears-drop', 'tail-natural'], tint='#c9b79c', species='dog',
+                   what='a Treeing Walker Coonhound / American Foxhound, a tall leggy scent hound: a long square muzzle with a slight stop, soft loose lips, long thin drop ears hanging well below the jaw, a lean deep-chested body, long straight legs, tight feet, and a long tail carried up in a gentle curve',
+                   light='a pale cream coat, one even color'),
+    'setter': dict(base='golden', stack=['coat'], tint='#e3c9a0', species='dog',
+                   what='an Irish Setter / English Setter, finer and leaner than the retriever in image 1: a long narrow head with a long refined muzzle and a clear stop, long low-set ears covered in long silky feathering, a long elegant neck, a lean athletic body with a tucked belly, longer finer legs with feathering on the backs of the legs and the chest, and a long feathered flag tail carried level',
+                   light='a pale cream coat, one even color'),
     'exotic': dict(base='cat-chunky', stack=['coat'], tint='#d8d2c8', species='cat',
                    what='an Exotic Shorthair / flat-faced short-haired cat: a big round head with a completely flat face, the nose pushed in level with the big round eye (no snout sticking out), full round cheeks, small rounded ears set far apart, a cobby body and a thick plush short coat',
                    light='a pale silver-cream coat, one even color'),
+    'afghan': dict(base='sighthound', stack=['coat'], tint='#d8c4a0', species='dog',
+                   what='a long-coated show sighthound: a tall, lean sighthound covered in a very long, silky, flowing coat that hangs from the body and legs almost to the ground in straight curtains, a long narrow refined head with a silky topknot on the skull, long ears covered in silky fur that falls past the jaw, a shorter smooth saddle along the back, big feathered paws, and a thin tail with a ring curl at the tip. The long hair must sway and flow with each pose',
+                   light='a pale cream coat, one even color'),
+    'lhasa': dict(base='fluffy', stack=['coat', 'ears-drop'], tint='#ece4d6', species='dog',
+                  what='a Lhasa Apso / Shih Tzu in a long show coat: a small sturdy dog whose straight, heavy, silky coat parts down the middle of the back and falls to the ground on both sides hiding the legs, long hair falling over the eyes and a long beard and moustache on a short muzzle, long heavily coated drop ears that blend into the coat, and a plumed tail carried over the back with long hair falling over the side. The long hair must sway and flow with each pose',
+                  light='a pale cream coat, one even color'),
+    'fold': dict(base='cat-chunky', stack=['coat'], tint='#d8d2c8', species='cat',
+                 what='a Scottish Fold cat: a big perfectly round head with round cheeks, big round eyes, a short nose, and small ears folded flat forward and down against the skull like a cap, so the head reads as a round ball with no ear points sticking up; a round cobby body, a thick plush short coat and a thick tail',
+                 light='a pale silver-cream coat, one even color'),
 }
 
 SIDE_PROMPT = """Image 1 is a sheet of {n} small game sprites of one {species}, each in its own box on a transparent background. They are frames of the same animal running, jumping, sliding, standing, catching a ball, swimming and diving. Image 2 shows pets from the same game, painted in the look we want.
@@ -76,7 +91,7 @@ Rules, for every sprite:
 
 BACK_PROMPT = """Image 1 is a sheet of {n} small game sprites of one {species} seen from behind (running away, leaning left, leaning right, jumping), each in its own box on a transparent background. Image 2 shows pets from the same game, painted in the look we want. Image 3 is the new breed already painted from the side.
 
-Redraw every sprite in image 1 as the {species} of image 3, {what_short}, seen from behind: back, rump, tail, the back of the head and the ears.
+Redraw every sprite in image 1 as the {species} of image 3, {what_short}, seen from behind: its back, hindquarters, tail, the back of the head and the ears.
 
 Rules, for every sprite:
 - Keep the same pose, legs, size and place in its box as image 1. Change the ears, head and tail only as much as this breed needs.
