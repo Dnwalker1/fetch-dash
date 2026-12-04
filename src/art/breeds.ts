@@ -197,7 +197,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // English Bulldog and flat-faced bulldogs: grown from the Bully body (Dec 3 2026, newbody.py)
@@ -211,7 +211,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // Great Dane, Mastiff, giant breeds: grown from the Athletic body, drawn bigger
@@ -224,7 +224,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.2,
   },
   {
@@ -238,7 +238,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.8,
   },
   {
@@ -253,7 +253,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.75,
   },
   {
@@ -268,7 +268,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // Greyhound, Whippet, Italian Greyhound, sighthound mixes: grown from the Athletic body
@@ -282,7 +282,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.05,
   },
   {
@@ -297,7 +297,7 @@ export const BREEDS: Breed[] = [
       'black-and-tan': { label: 'Black and tan', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.1,
   },
   {
@@ -312,7 +312,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     // feathered retriever body (no sloth): Golden, golden mixes, setters, Flat-coat, Toller
