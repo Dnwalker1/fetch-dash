@@ -6,19 +6,44 @@ import type { PetChoice } from './pets';
  * box on the setup card). It is its own picture, laid over whichever pet
  * picture is showing: the spot it sits on is found from that picture's
  * outline (the top of the head), so one sloth fits every breed and the cat
- * in every pose. See docs/sloth-rider.md for the pictures Elon paints.
- *
- * Until his pictures arrive, side.webp is a stand-in cut from Chewy's card.
+ * in every pose. Elon painted the pictures (Dec 2026); see docs/sloth-rider.md.
  */
+export type SlothPose = 'side' | 'back' | 'flat' | 'dive' | 'jump';
+
 export const SLOTH = {
   /** the sloth hugging a head, seen from the side (facing right, like the pets) */
   side: 'sloth-side',
-  /** the sloth seen from behind, for the runs into the screen (falls back to `side`) */
+  /** the sloth seen from behind, for the runs into the screen */
   back: 'sloth-back',
+  /** lying flat and holding on tight, for the slide */
+  flat: 'sloth-flat',
+  /** cheeks puffed, holding his breath, for the dive */
+  dive: 'sloth-dive',
+  /** arms up, for the jump */
+  jump: 'sloth-jump',
   /** where in the sloth picture the top of the pet's head goes (share of width, height) */
-  seat: { side: { x: 0.6, y: 0.6 }, back: { x: 0.5, y: 0.72 } },
-  /** the sloth's height as a share of the pet's height (the standing pet) */
-  size: { dog: 0.44, cat: 0.5 },
+  seat: {
+    side: { x: 154 / 256, y: 154 / 256 },
+    back: { x: 128 / 256, y: 184 / 256 },
+    flat: { x: 154 / 256, y: 154 / 256 },
+    dive: { x: 154 / 256, y: 154 / 256 },
+    jump: { x: 154 / 256, y: 154 / 256 },
+  } as Record<SlothPose, { x: number; y: number }>,
+  /**
+   * the sloth picture's height as a share of the pet's height (the standing
+   * pet). The sloth fills about 63% of his 256 px picture.
+   */
+  size: { dog: 0.7, cat: 0.8 },
+  /** jump.webp is drawn at 80% inside its picture, so it's shown that much bigger */
+  poseScale: { jump: 1.25 } as Partial<Record<SlothPose, number>>,
+  /** the middle of his face in each picture (share of width, height): the space helmet's bubble goes there */
+  face: {
+    side: { x: 0.63, y: 0.4 },
+    back: { x: 0.5, y: 0.36 },
+    flat: { x: 0.71, y: 0.4 },
+    dive: { x: 0.5, y: 0.36 },
+    jump: { x: 0.56, y: 0.12 },
+  } as Record<SlothPose, { x: number; y: number }>,
   /** how far down into the head's outline it sits (share of the pet's height): ears are thin */
   sink: 0.07,
 };
@@ -28,8 +53,8 @@ export function paintedWithSloth(c: PetChoice): boolean {
   return c.species === 'dog' && !c.dog && (c.look ?? 'chewy') === 'chewy';
 }
 
-/** The sloth pictures painted so far (add 'back' when it arrives). */
-const PAINTED = [SLOTH.side];
+/** The sloth pictures to load (only listed files are loaded). */
+const PAINTED = [SLOTH.side, SLOTH.back, SLOTH.flat, SLOTH.dive, SLOTH.jump];
 
 export function queueSloth(scene: Phaser.Scene): boolean {
   let queued = false;

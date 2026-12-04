@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { artScale } from './paint';
 import { PALETTES, RUN_FRAMES, makePetTextures, petKey, type PetChoice } from './pets';
-import { makeSheetAnim, marksFor, queueSheet, sheetFor, sheetFrameUrls, sheetKeys, sheetReady } from './sheets';
+import { makeSheetAnim, markTint, markingsFor, marksFor, queueSheet, sheetFor, sheetFrameUrls, sheetKeys, sheetNeckLayers, sheetReady, sheetUrl } from './sheets';
 import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, breedById, breedDir, breedFrameUrls, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
 import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLayersFor, catPatternById, catReady, catUrl, makeCatAnim, queueCat } from './cats';
 
@@ -11,7 +11,9 @@ import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLay
  * the cat as that breed.
  */
 function dogOf(c: PetChoice): PetChoice['dog'] {
-  return c.species === 'dog' ? c.dog : undefined;
+  if (c.species !== 'dog' || !c.dog) return undefined;
+  // the Wardrobe neck, face and back items are saved on the choice; the breed layers need them to draw them
+  return c.neck || c.face || c.back ? { ...c.dog, neck: c.neck, face: c.face, back: c.back } : c.dog;
 }
 
 /** The textures the pet is drawn with right now (a painted sheet, or the code-drawn pet). */
@@ -100,7 +102,7 @@ export function petLookFor(scene: Phaser.Scene, c: PetChoice): PetLook {
       scale: sheet.fit / sheet.res,
       originX: sheet.originX,
       tint: sheet.coat === 'tint' ? PALETTES[c.palette].fur : undefined,
-      marks: marks.map((m) => sheetKeys(sheet, m)),
+      marks: marks.map((m) => ({ ...sheetKeys(sheet, m), tint: markTint(sheet, c, m) })),
     };
   }
   if (c.species === 'cat' && catReady(scene, c)) {
@@ -156,9 +158,10 @@ function poseLayers(c: PetChoice): { key: (p: Pose) => string; url: (p: Pose) =>
   }
   const sheet = sheetFor(c);
   if (sheet) {
-    // (no sheet has marking layers painted in these poses yet)
-    if (!sheet.poses || marksFor(sheet, c).length) return undefined;
-    return [{ key: (p) => `pet-${sheet.id}-${p}`, url: (p) => `${sheet.dir}${p}.webp` }];
+    // (no sheet has marking layers painted in these poses yet; the neck items are painted in all of them)
+    if (!sheet.poses || markingsFor(sheet, c).length) return undefined;
+    const neck = sheetNeckLayers(sheet, c).map((l) => ({ key: (p: Pose) => `pet-${sheet.id}-${l.layer}-${p}`, url: (p: Pose) => sheetUrl(sheet, p, l.layer) }));
+    return [{ key: (p) => `pet-${sheet.id}-${p}`, url: (p) => sheetUrl(sheet, p) }, ...neck];
   }
   if (c.species === 'cat') return catLayersFor(c).map((l) => ({ key: (p) => catKey(l.layer, p, c), url: (p) => catUrl(l.layer, p, c) }));
   return undefined;
@@ -294,19 +297,20 @@ export function petFrameUrls(scene: Phaser.Scene, c: PetChoice, cache: Map<strin
   const marks = sheet ? marksFor(sheet, c) : [];
   const painted = sheet && sheetReady(scene, sheet, marks);
   if (!painted && !sheet && c.species === 'cat' && catReady(scene, c)) {
-    const ck = `cat|${c.palette}|${catPatternById(c.catPattern).id}|${catBodyOf(c).id}`;
+    const ck = `cat|${c.palette}|${catPatternById(c.catPattern).id}|${catBodyOf(c).id}|${c.neck ? `${c.neck.id}:${c.neck.color ?? ''}` : ''}|${c.face?.id ?? ''}|${c.back ? `${c.back.id}:${c.back.color ?? ''}` : ''}`;
     const hit = cache.get(ck);
     if (hit) return hit;
     const frames = catFrameUrls(scene, c);
     cache.set(ck, frames);
     return frames;
   }
-  const key = painted ? `${sheet.id}|${sheet.coat === 'tint' ? c.palette : ''}|${marks.join(',')}` : petKey(c);
+  const tints = painted ? marks.map((m) => markTint(sheet, c, m)) : [];
+  const key = painted ? `${sheet.id}|${sheet.coat === 'tint' ? c.palette : ''}|${marks.join(',')}|${tints.join(',')}` : petKey(c);
   const cached = cache.get(key);
   if (cached) return cached;
   let frames: string[];
   if (painted) {
-    frames = sheetFrameUrls(scene, sheet, sheet.coat === 'tint' ? PALETTES[c.palette].fur : undefined, marks);
+    frames = sheetFrameUrls(scene, sheet, sheet.coat === 'tint' ? PALETTES[c.palette].fur : undefined, marks, tints);
   } else {
     makePetTextures(scene, c);
     frames = Array.from({ length: RUN_FRAMES }, (_, i) => scene.textures.getBase64(`${key}-run-${i}`) as string);

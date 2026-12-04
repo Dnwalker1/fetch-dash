@@ -74,3 +74,78 @@ plus `-<group>-<option>` for a shape that isn't the breed's first (for
 example `card-blue-merle-ears-prick.webp`). Chewy's is `card.webp` and the
 cat's `card-<palette>.webp`. The hero card and the photo box show them when
 the player has no portrait.
+
+## Refined bodies (3 Dec 2026)
+
+Twelve of the later bodies (Golden, Terrier, Husky, Fluffy, Spaniel, Doodle,
+Athletic, Bully, Small smooth, Corgi, Long-hair cat) were repainted with the
+OpenAI image model by `tools/mypet/refine.py`. Each body's neutral coat layer
+(and its black coat, ears and tails) was sent as one grid with the first six
+breeds' cards as the style reference, cut back to the old outline, turned
+back to gray at the old brightness (so every tint still gives the same coat
+color) and kept the old paint under the eyes and nose. Outlines of every
+coat, ear, tail, painted and bandana layer in those folders and the three
+short-hair cat folders were anti-aliased (stair steps came from upscaling).
+Pet maker cards for the same bodies were repainted by `tools/mypet/cards.py`,
+four per call, from each look's ready pose. White Bully now uses the refined
+layers instead of its old repaint (dark ears and paws from behind).
+Cost: about $3.70 for the layers and $1.39 for 121 cards.
+
+## Faces and new bodies (3 Dec 2026, later)
+
+Don's review of the likeness test: doubled eyes, cat faces turned toward the
+viewer, and no body for flat-faced pets.
+
+- **Doubled eyes, two causes.** (1) The Husky (`spitz`) and Shepherd (`gsd`)
+  coat layers had an old round eye socket painted on the cheek under the real
+  eye. `tools/mypet/ghosteye.py` finds it in every side-view frame and paints
+  it out (`coat` and `coat-black`). (2) My Pet sent the frames to the image
+  model without the eyes and nose, so the model painted its own eye wherever
+  it liked and the game's eye went on top. It now sends the eyes and nose too
+  (`--face show`, the default) and the prompt asks for one eye, in that spot.
+- **Cats painted face-on.** The paint prompt now asks for a strict side view
+  with one eye showing. Persians, calico and Maine Coon re-ran clean.
+- **New bodies, grown from the nearest one** with `tools/mypet/newbody.py`:
+  the model redraws every frame of the base body as the new breed (same pose
+  and legs, new head, ears and build) and the new outline is kept.
+  - `pug` (from `frenchie`): coats fawn, apricot, silver (tints) and black
+    (painted). The dark muzzle and the eyes are painted into the coat layer,
+    so `detail` only holds the ball.
+  - `cat-persian` (from `cat-longhair`), CAT_BODIES id `persian`: flat face,
+    small low ears. Pattern layers are the long-hair's, cut to the new outline.
+  Cards came from `cards.py`. In the pet maker: Pug after Frenchie, Persian
+  after Long-hair (the search names moved with them).
+- Re-run of the four pug and Persian photos: both pugs now match the Pug body
+  instead of the Frenchie, both Persians the Persian body.
+
+## Seven more bodies and matching rules (3 Dec 2026, evening)
+
+Same `newbody.py` route, each grown from its nearest body:
+
+| Body | From | Coats (tints, plus painted black) |
+| --- | --- | --- |
+| `bulldog` (English Bulldog) | `bully` | fawn, white, red |
+| `dane` (Great Dane, fit 1.2) | `athletic` | fawn, blue |
+| `jrt` (Jack Russell, fit 0.8) | `smallsmooth` | white, tan |
+| `papillon` (fit 0.75) | `fluffy` | white, red, sable |
+| `bullterrier` | `bully` | white, red, brindle |
+| `sighthound` (Greyhound, fit 1.05) | `athletic` | fawn, gray, white |
+| `cat-exotic` (CAT_BODIES `exotic`, fit 1.05) | `cat-chunky` | the chunky cat's patterns |
+
+- `cards.py` now adds a breed rule to the card prompt ("every pet here is a
+  Papillon, keep that head and ears") because the first Papillon and Bull
+  Terrier cards drifted back to the base breed's head.
+- The match prompt has shape rules: flat face goes to Pug, Bulldog, Persian
+  or Exotic; a Husky look to Husky, not Shepherd; Siamese, Oriental and
+  pointed cats to the slim cat; short coats to short-hair bodies; small dogs
+  never to the Collie; very tall dogs to Great Dane; Greyhound and Whippet to
+  Greyhound.
+- Re-run of ten photos that scored 2 or 3: the bull terrier, Great Dane,
+  Russian toy, sitting husky and silver tabby came out clearly better. Still
+  missing: a leggy hound (Walker, Foxhound) and a setter body; a Yorkie mix
+  still lands on the terrier, and a Jack Russell mix with upright fringed ears
+  matched the Papillon.
+- The first Greyhound kept the Athletic body's drop ears and looked like a
+  Lab. It was repainted without the ear layer in the reference and with a
+  leaner description (deep chest, high tuck, folded rose ears).
+- Cost: about $1.64 for the seven bodies (Greyhound twice) and $0.37 for their cards.

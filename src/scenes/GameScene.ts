@@ -23,7 +23,8 @@ import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, 
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
-import { SLOTH, headTop, paintedWithSloth, queueSloth } from '../art/rider';
+import { SLOTH, headTop, paintedWithSloth, queueSloth, type SlothPose } from '../art/rider';
+import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
@@ -489,6 +490,11 @@ export class GameScene extends Phaser.Scene {
   private sloth?: Phaser.GameObjects.Image;
   /** the standing pet's height in its picture's pixels, which sizes the sloth */
   private slothBaseH = 0;
+  /** the wardrobe topper on the pet's head (or the sloth's), and its untinted parts (see syncTopper) */
+  private topper?: Phaser.GameObjects.Image;
+  private topperDetail?: Phaser.GameObjects.Image;
+  /** the standing pet's height in its picture's pixels, which sizes the topper */
+  private topperBaseH = 0;
   private look!: PetLook;
   /** the pet from behind, while it runs into the screen (if it's painted that way) */
   private backLook?: BackLook;
@@ -980,6 +986,8 @@ export class GameScene extends Phaser.Scene {
     this.petSprite = this.add.sprite(PET.homeX, gy, `${petKey(this.choice)}-run-0`).setOrigin(0.5, 1).setDepth(2);
     this.petMarks = [];
     this.sloth = undefined;
+    this.topper = undefined;
+    this.topperDetail = undefined;
     this.petDim = false;
     this.applyPet();
 
@@ -5482,6 +5490,7 @@ export class GameScene extends Phaser.Scene {
     this.petMarks.forEach((m) => m.destroy());
     this.petMarks = this.look.marks.map((k, i) => this.add.sprite(this.petSprite.x, this.petSprite.y, k.run, 0).setOrigin(this.look.originX, 1).setDepth(2.01 + i * 0.001));
     this.setupSloth();
+    this.setupTopper();
     this.syncMarks();
   }
 
@@ -5522,6 +5531,8 @@ export class GameScene extends Phaser.Scene {
     const poses = queuePoses(this, this.choice, posesFor(this.level, !!this.level.swim || bossById((this.scene.settings.data as { boss?: string } | undefined)?.boss)?.view === 'swim'));
     if (this.choice.species === 'cat') queueArt(this, ['toss-yarn']);
     if (this.wantsSloth()) queueSloth(this);
+    const worn = wornTopper();
+    if (worn) queueTopper(this, worn.id);
     if (!side && !poses && this.load.list.size === 0) return;
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       if (!this.sys.isActive() || !this.petSprite?.active) return;
@@ -5562,6 +5573,7 @@ export class GameScene extends Phaser.Scene {
       m.setTint(this.petDim ? dim(tint) : tint);
     });
     this.syncSloth();
+    this.syncTopper();
   }
 
   /** The player ticked "Bring the sloth along", and the pet isn't Chewy (who is painted with him). */
@@ -5590,9 +5602,16 @@ export class GameScene extends Phaser.Scene {
       s.setVisible(false);
       return;
     }
-    const useBack = back && this.textures.exists(SLOTH.back);
-    const seat = useBack ? SLOTH.seat.back : SLOTH.seat.side;
-    s.setTexture(useBack ? SLOTH.back : SLOTH.side);
+    // his picture follows what the pet is doing
+    const key = sp.texture.key;
+    let pose: SlothPose = 'side';
+    if (back) pose = 'back';
+    else if (this.extra.dive && key === this.extra.dive) pose = 'dive';
+    else if (key === this.look.slide) pose = 'flat';
+    else if (key === this.look.jump) pose = 'jump';
+    if (pose !== 'side' && !this.textures.exists(SLOTH[pose])) pose = 'side'; // not loaded: fall back
+    const seat = SLOTH.seat[pose];
+    if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
     let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
     let dy = (o.y + SLOTH.sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
     // with a space helmet on, it sits up on top of the helmet
@@ -5606,20 +5625,110 @@ export class GameScene extends Phaser.Scene {
       .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
       .setRotation(sp.rotation)
       .setFlipX(sp.flipX)
-      .setScale((size * this.slothBaseH * Math.abs(sp.scaleX)) / s.height)
+      .setScale((size * (SLOTH.poseScale[pose] ?? 1) * this.slothBaseH * Math.abs(sp.scaleX)) / s.height)
       .setDepth(sp.depth + 0.05)
       .setAlpha(sp.alpha)
       .setTint(this.petDim ? dim(0xffffff) : 0xffffff)
       .setVisible(sp.visible);
     const bb = this.slothBubble;
     if (bb) {
-      // the bubble goes round the sloth's head (the upper middle of its picture)
-      const hx = s.x + (sp.flipX ? -1 : 1) * (0.62 - seat.x) * s.displayWidth;
-      const hy = s.y + (0.3 - seat.y) * s.displayHeight;
+      // the bubble goes round the sloth's face
+      const face = SLOTH.face[pose];
+      const hx = s.x + (sp.flipX ? -1 : 1) * (face.x - seat.x) * s.displayWidth;
+      const hy = s.y + (face.y - seat.y) * s.displayHeight;
       bb.setPosition(hx, hy)
-        .setScale((0.78 * s.displayHeight) / bb.height)
+        .setScale((0.5 * s.displayHeight) / bb.height)
         .setDepth(s.depth + 0.01)
         .setVisible(!!hm && s.visible);
+    }
+  }
+
+  /** The wardrobe topper the player put on, once its side picture is loaded. */
+  private setupTopper(): void {
+    this.topper?.destroy();
+    this.topperDetail?.destroy();
+    this.topper = undefined;
+    this.topperDetail = undefined;
+    const worn = wornTopper();
+    const def = topperById(worn?.id);
+    if (!worn || !def || !this.textures.exists(topperKey(def.id, 'side'))) return;
+    const stand = headTop(this, this.look.idle, this.look.stand ?? '__BASE', false);
+    if (!stand) return;
+    this.topperBaseH = stand.h;
+    this.topper = this.add.image(0, 0, topperKey(def.id, 'side')).setDepth(2.06);
+    if (def.tint && this.textures.exists(topperKey(def.id, 'side', true))) this.topperDetail = this.add.image(0, 0, topperKey(def.id, 'side', true)).setDepth(2.061);
+  }
+
+  /**
+   * The topper stays on top of the pet's head, whatever picture the pet shows:
+   * the side, back or flat (slide) picture, hidden in the dive and under a
+   * space helmet. With the sloth riding it goes on the sloth's head, a little
+   * smaller.
+   */
+  private syncTopper(): void {
+    const t = this.topper;
+    if (!t) return;
+    const d = this.topperDetail;
+    const hide = () => {
+      t.setVisible(false);
+      d?.setVisible(false);
+    };
+    const worn = wornTopper();
+    if (!worn) return hide();
+    const sp = this.petSprite;
+    const key = sp.texture.key;
+    const back = key.includes('-back-');
+    const flat = key === this.look.slide;
+    if (!sp.visible || (this.extra.dive && key === this.extra.dive) || this.helmet?.visible) return hide();
+    const view: TopperView = back ? 'back' : flat ? 'flat' : 'side';
+    if (!this.textures.exists(topperKey(worn.id, view))) return hide();
+    const baseH = this.topperBaseH;
+    const s = this.sloth;
+    const onRider = !!s && s.visible;
+    const onPainted = paintedWithSloth(this.choice);
+    const size = TOPPER.size[this.choice.species === 'cat' ? 'cat' : 'dog'] * (onRider || onPainted ? TOPPER.onSloth : 1);
+    const c = Math.cos(sp.rotation);
+    const n = Math.sin(sp.rotation);
+    let x: number;
+    let y: number;
+    if (onRider && s) {
+      // the top of the sloth's head, from whichever of his pictures is showing
+      const pose = (Object.keys(TOPPER.slothCrown) as SlothPose[]).find((p) => s.texture.key === SLOTH[p]) ?? 'side';
+      const crown = TOPPER.slothCrown[pose];
+      let ox = (crown.x - s.originX) * s.displayWidth;
+      if (s.flipX) ox = -ox;
+      const oy = (crown.y - s.originY) * s.displayHeight + TOPPER.slothSink * baseH * Math.abs(sp.scaleY);
+      x = s.x + ox * c - oy * n;
+      y = s.y + ox * n + oy * c;
+    } else {
+      const o = crownTop(this, key, sp.frame.name, back, baseH) ?? headTop(this, key, sp.frame.name, back);
+      if (!o) return hide();
+      const sink = onPainted ? TOPPER.paintedSlothSink : TOPPER.sink[back ? 'back' : 'side'];
+      let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+      const dy = (o.y + sink * baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+      if (sp.flipX) dx = -dx;
+      x = sp.x + dx * c - dy * n;
+      y = sp.y + dx * n + dy * c;
+    }
+    const seat = TOPPER.seat[view];
+    const tint = topperTint(worn);
+    const place = (img: Phaser.GameObjects.Image, k: string, color: number, depth: number) => {
+      img
+        .setTexture(k)
+        .setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
+        .setPosition(x, y)
+        .setRotation(sp.rotation)
+        .setFlipX(sp.flipX)
+        .setScale((size * baseH * Math.abs(sp.scaleX)) / img.height)
+        .setDepth(sp.depth + depth)
+        .setAlpha(sp.alpha)
+        .setTint(this.petDim ? dim(color) : color)
+        .setVisible(true);
+    };
+    place(t, topperKey(worn.id, view), tint, 0.06);
+    if (d) {
+      if (this.textures.exists(topperKey(worn.id, view, true))) place(d, topperKey(worn.id, view, true), 0xffffff, 0.061);
+      else d.setVisible(false);
     }
   }
 
@@ -6743,6 +6852,8 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
   // the pet's painted sprites, if it has them (and from behind, for the runs into the screen)
   queuePetArt(scene, pet);
   if (slothWanted() && !paintedWithSloth(pet)) queueSloth(scene);
+  const worn = wornTopper();
+  if (worn) queueTopper(scene, worn.id);
   queuePoses(scene, pet, posesFor(l, !!l.swim || swimChase));
   // the painted props and critters this level uses (anything without a file is painted in code)
   // (the tunnels have stones in them; the runs into the screen and the water have their own things)

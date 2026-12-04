@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { PALETTES, type PetChoice, type Species } from './pets';
+import { neckLayers } from './neck';
+import { faceLayers } from './face';
+import { backLayers } from './cape';
 
 /**
  * Painted pet sprites (made in Grok), used in place of the code-drawn pet.
@@ -21,6 +24,16 @@ import { PALETTES, type PetChoice, type Species } from './pets';
  * row), jump.webp and slide.webp, plus run-<marking>.webp, jump-<marking>.webp
  * and slide-<marking>.webp for each marking layer (same cells, transparent
  * elsewhere).
+ *
+ * A sheet with `wardrobe` set also has the Wardrobe neck items (neck.ts)
+ * painted in every pose, named like the breed layers: acc-<item>-<pose>.webp
+ * and acc-<item>-detail-<pose>.webp (Chewy: acc-scarf and the GoodWookie
+ * bandana's acc-bandana and acc-goodwookie-detail). They are drawn as extra
+ * marks, tinted like the breed layers. NECK_HIDDEN in neck.ts lists the
+ * items a sheet never shows. The face items (face.ts, acc-sunglasses-<pose>.webp,
+ * side poses painted, back views empty) are drawn after the neck item. The
+ * hero cape (cape.ts, acc-cape-<pose>.webp tinted, acc-cape-detail-<pose>.webp)
+ * is drawn first, right on the body, under the neck and face items.
  */
 
 /** Body types the sheet library is planned around. */
@@ -79,6 +92,8 @@ export interface PaintedSheet {
    * catching the ball (catch), swimming (swim, dive), and its card picture (card)
    */
   poses?: boolean;
+  /** the Wardrobe neck items are painted for this sheet in all 11 poses (see neck.ts) */
+  wardrobe?: boolean;
 }
 
 export const SHEETS: PaintedSheet[] = [
@@ -96,6 +111,7 @@ export const SHEETS: PaintedSheet[] = [
     fit: 1.15,
     originX: 0.66,
     poses: true,
+    wardrobe: true,
   },
 ];
 
@@ -132,9 +148,34 @@ export function sheetKeys(s: PaintedSheet, mark?: string): { run: string; jump: 
   return { run: `${k}-run`, jump: `${k}-jump`, slide: `${k}-slide`, anim: `${k}-run` };
 }
 
-/** The marking layers to draw for a pet on this sheet. */
-export function marksFor(s: PaintedSheet, c: PetChoice): string[] {
+/** The marking layers the pet shows on this sheet (painted in run, jump and slide only). */
+export function markingsFor(s: PaintedSheet, c: PetChoice): string[] {
   return (c.markings ?? []).filter((m) => s.markings?.includes(m));
+}
+
+/**
+ * The Wardrobe layers this pet wears on this sheet, back to front, if the
+ * sheet has them painted: the hero cape, the neck item (each a tinted layer,
+ * then detail), then the face item.
+ */
+export function sheetNeckLayers(s: PaintedSheet, c: PetChoice): { layer: string; tint?: number }[] {
+  return s.wardrobe ? [...backLayers(c.back, s.id), ...neckLayers(c.neck, s.id), ...faceLayers(c.face, s.id)] : [];
+}
+
+/** Every layer drawn over the sheet, back to front: the markings, then the cape, the neck item and the face item. */
+export function marksFor(s: PaintedSheet, c: PetChoice): string[] {
+  return [...markingsFor(s, c), ...sheetNeckLayers(s, c).map((l) => l.layer)];
+}
+
+/** The tint of a layer drawn over the sheet (the neck item's), or undefined for markings and details. */
+export function markTint(s: PaintedSheet, c: PetChoice, mark: string): number | undefined {
+  return sheetNeckLayers(s, c).find((l) => l.layer === mark)?.tint;
+}
+
+/** A sheet picture's file: <state>.webp, <state>-<marking>.webp, or <layer>-<state>.webp for the neck layers (acc-...). */
+export function sheetUrl(s: PaintedSheet, state: string, mark?: string): string {
+  if (!mark) return `${s.dir}${state}.webp`;
+  return mark.startsWith('acc-') ? `${s.dir}${mark}-${state}.webp` : `${s.dir}${state}-${mark}.webp`;
 }
 
 /** True once the sheet's pictures (and the pet's marking layers) are loaded. */
@@ -150,18 +191,17 @@ export function queueSheet(scene: Phaser.Scene, s: PaintedSheet, marks: string[]
   let queued = false;
   for (const m of [undefined, ...marks]) {
     const k = sheetKeys(s, m);
-    const suffix = m ? `-${m}` : '';
     const { frameWidth, frameHeight } = s.run;
     if (!scene.textures.exists(k.run)) {
-      scene.load.spritesheet(k.run, `${s.dir}run${suffix}.webp`, { frameWidth, frameHeight });
+      scene.load.spritesheet(k.run, sheetUrl(s, 'run', m), { frameWidth, frameHeight });
       queued = true;
     }
     if (!scene.textures.exists(k.jump)) {
-      scene.load.image(k.jump, `${s.dir}jump${suffix}.webp`);
+      scene.load.image(k.jump, sheetUrl(s, 'jump', m));
       queued = true;
     }
     if (!scene.textures.exists(k.slide)) {
-      scene.load.image(k.slide, `${s.dir}slide${suffix}.webp`);
+      scene.load.image(k.slide, sheetUrl(s, 'slide', m));
       queued = true;
     }
   }
@@ -184,8 +224,9 @@ export function makeSheetAnim(scene: Phaser.Scene, s: PaintedSheet): void {
  * The run frames as picture URLs for the cards' little flipbook, tinted and
  * with the marking layers on, the way the pet looks in the game.
  */
-export function sheetFrameUrls(scene: Phaser.Scene, s: PaintedSheet, tint: number | undefined, marks: string[]): string[] {
+export function sheetFrameUrls(scene: Phaser.Scene, s: PaintedSheet, tint: number | undefined, marks: string[], markTints: (number | undefined)[] = []): string[] {
   const k = sheetKeys(s);
+  const tmp = document.createElement('canvas');
   return Array.from({ length: s.run.frames }, (_, i) => {
     if (tint === undefined && !marks.length) return scene.textures.getBase64(k.run, i) as string;
     const f = scene.textures.getFrame(k.run, i);
@@ -207,7 +248,27 @@ export function sheetFrameUrls(scene: Phaser.Scene, s: PaintedSheet, tint: numbe
       draw(k.run);
       g.globalCompositeOperation = 'source-over';
     }
-    for (const m of marks) draw(sheetKeys(s, m).run);
+    marks.forEach((m, j) => {
+      const mt = markTints[j];
+      if (mt === undefined) {
+        draw(sheetKeys(s, m).run);
+        return;
+      }
+      // a tinted neck layer: multiply it by its color on its own canvas, then lay it on
+      const fr = scene.textures.getFrame(sheetKeys(s, m).run, i);
+      tmp.width = fr.cutWidth;
+      tmp.height = fr.cutHeight;
+      const t = tmp.getContext('2d')!;
+      t.clearRect(0, 0, tmp.width, tmp.height);
+      t.drawImage(fr.source.image as CanvasImageSource, fr.cutX, fr.cutY, fr.cutWidth, fr.cutHeight, 0, 0, fr.cutWidth, fr.cutHeight);
+      t.globalCompositeOperation = 'multiply';
+      t.fillStyle = `#${mt.toString(16).padStart(6, '0')}`;
+      t.fillRect(0, 0, tmp.width, tmp.height);
+      t.globalCompositeOperation = 'destination-in';
+      t.drawImage(fr.source.image as CanvasImageSource, fr.cutX, fr.cutY, fr.cutWidth, fr.cutHeight, 0, 0, fr.cutWidth, fr.cutHeight);
+      t.globalCompositeOperation = 'source-over';
+      g.drawImage(tmp, 0, 0);
+    });
     return cv.toDataURL();
   });
 }
