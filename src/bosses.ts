@@ -7,9 +7,10 @@ import type { Progress } from './levels';
  * dodges the boss gets dizzy and drifts back, and a jump tags it. Three tags
  * and the boss drops the ball, and catching it wins.
  *
- * A boss sits on the trail map between two levels, after `after`. A new
- * player has to beat it to open the next level; players who were already
- * past it keep their levels, and the boss is there for them to try.
+ * A boss sits on the trail map at the end of its world (WORLDS in
+ * levels.ts), after the world's last level. A new player has to beat it to
+ * open the next world; players who were already past it keep their levels,
+ * and the boss is there for them to try. Beating it opens the world's bonus game.
  */
 
 /**
@@ -26,9 +27,9 @@ export interface BossDef {
   /** what the game calls it in short ("Tag Bandit 3 times") */
   short: string;
   icon: string;
-  /** the level it follows on the trail map */
+  /** the level it follows on the trail map: its world's last level, filled in by levels.ts from WORLDS (0 while its world isn't on the trail) */
   after: number;
-  /** the world it ends (the levels from the boss before it up to `after`) */
+  /** the name of the world it ends, filled in by levels.ts */
   world: string;
   /** what the map and the start screen say about the chase */
   blurb: string;
@@ -49,11 +50,18 @@ export interface BossDef {
   /** one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws */
   phases: { throws: BossThrow[]; gapMs: [number, number] }[];
   /**
-   * 'horizon': the chase runs into the screen, down the 3D trail of the level
-   * before (Vroom-9000 on Canyon Highway): the boss rides ahead and throws into
-   * the lanes. Left out: the usual side-on chase.
+   * How the chase goes (left out: the usual side-on chase on the trail).
+   * 'horizon': it runs into the screen, down the 3D trail of the level before
+   *   (Vroom-9000 on Canyon Highway): the boss rides ahead and throws into the lanes.
+   * 'swim': the whole chase is in the river (the River Otter): the pet swims,
+   *   hops over what floats at it and dives under what leaps at its head.
+   * 'dark': a chase at night (the Night Owl): the boss flies high, only its
+   *   eyes show in the dark, and it lands when it's dizzy (jump to tag it).
+   * 'rocket': the pet wears a rocket pack that never runs out (the Space
+   *   Saucer): the boss bobs up and down and throws at its own height, so the
+   *   pet flies over or under; fly into it while it's dizzy to tag it.
    */
-  view?: 'horizon';
+  view?: 'horizon' | 'swim' | 'dark' | 'rocket';
   /** the trail's speed in the chase (px per second); it doesn't speed up */
   speed: number;
   /** treats put in the jar the first time it's beaten */
@@ -69,8 +77,8 @@ export const BOSSES: BossDef[] = [
     name: 'Bandit the Raccoon',
     short: 'Bandit',
     icon: '\u{1F99D}',
-    after: 5,
-    world: 'Town',
+    after: 0,
+    world: '',
     blurb: 'Bandit stole the ball! Dodge his junk, then jump to tag him 3 times',
     art: { ride: 'bandit-ride', throw: 'bandit-throw', dizzy: 'bandit-dizzy', run: 'bandit-run' },
     things: { roll: 'boss-lid', drop: 'boss-peel', fly: 'boss-lid-fly' },
@@ -92,8 +100,8 @@ export const BOSSES: BossDef[] = [
     name: 'Big Honk the Goose',
     short: 'Big Honk',
     icon: '\u{1F9A2}',
-    after: 10,
-    world: 'Wild Trails',
+    after: 0,
+    world: '',
     blurb: 'Big Honk grabbed the ball! Dodge what he throws, then jump to tag him 3 times',
     art: { ride: 'honk-ride', throw: 'honk-throw', dizzy: 'honk-dizzy', run: 'honk-run' },
     things: { roll: 'boss-melon', drop: 'boss-duckie', fly: 'boss-bread' },
@@ -115,8 +123,8 @@ export const BOSSES: BossDef[] = [
     name: 'Billy the Mountain Goat',
     short: 'Billy',
     icon: '\u{1F410}',
-    after: 15,
-    world: 'Farm and Mountains',
+    after: 0,
+    world: '',
     blurb: 'Billy took the ball for a ride! Dodge his junk, then jump to tag him 3 times',
     art: { ride: 'billy-ride', throw: 'billy-throw', dizzy: 'billy-dizzy', run: 'billy-run' },
     things: { roll: 'boss-can', drop: 'boss-hay', fly: 'boss-boot' },
@@ -138,8 +146,8 @@ export const BOSSES: BossDef[] = [
     name: 'Vroom-9000',
     short: 'Vroom-9000',
     icon: '\u{1F916}',
-    after: 21,
-    world: 'Far Out',
+    after: 0,
+    world: '',
     blurb: 'A runaway robot vacuum gobbled up the ball! Dodge what it spits out, then jump to tag it 3 times',
     art: { ride: 'vroom-ride', throw: 'vroom-throw', dizzy: 'vroom-dizzy', run: 'vroom-run' },
     things: { roll: 'boss-fluff', drop: 'boss-sock', fly: 'boss-slipper' },
@@ -157,6 +165,78 @@ export const BOSSES: BossDef[] = [
     speed: 400,
     chest: 500,
   },
+  {
+    id: 'otter',
+    name: 'Ollie the River Otter',
+    short: 'Ollie',
+    icon: '\u{1F9A6}',
+    after: 0,
+    world: '',
+    blurb: 'Ollie the otter swam off with the ball! Hop over what he floats your way, dive under his fish, then hop into him 3 times',
+    art: { ride: 'otter-ride', throw: 'otter-throw', dizzy: 'otter-dizzy', run: 'otter-run' },
+    things: { roll: 'boss-driftwood', drop: 'boss-pail', fly: 'boss-fish' },
+    intro: 'Ollie swam off with the ball! Into the river after him',
+    dizzy: 'Ollie got water up his nose! Hop to tag him!',
+    flyName: 'the fish',
+    he: 'he',
+    view: 'swim',
+    carry: { x: 0.86, y: 0.5 },
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll'], gapMs: [1800, 2200] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll'], gapMs: [1550, 1900] },
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'roll'], gapMs: [1350, 1650] },
+    ],
+    speed: 340,
+    chest: 300,
+  },
+  {
+    id: 'owl',
+    name: 'Hoot the Night Owl',
+    short: 'Hoot',
+    icon: '\u{1F989}',
+    after: 0,
+    world: '',
+    blurb: 'Hoot the owl flew off with the ball into the dark! Watch for his glowing eyes, dodge what he drops, then jump to tag him 3 times when he lands',
+    art: { ride: 'owl-ride', throw: 'owl-throw', dizzy: 'owl-dizzy', run: 'owl-run' },
+    things: { roll: 'boss-pinecone', drop: 'boss-acorns', fly: 'boss-twig' },
+    intro: 'Hoot flew off with the ball! Watch for his glowing eyes',
+    dizzy: 'Hoot flew into a branch and landed! Jump to tag him!',
+    flyName: 'the twig',
+    he: 'he',
+    view: 'dark',
+    carry: { x: 0.46, y: 0.9 },
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1600, 2000] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1400, 1700] },
+      { throws: ['roll', 'fly', 'roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1200, 1450] },
+    ],
+    speed: 380,
+    chest: 450,
+  },
+  {
+    id: 'saucer',
+    name: 'Zorp\u2019s Space Saucer',
+    short: 'Zorp',
+    icon: '\u{1F6F8}',
+    after: 0,
+    world: '',
+    blurb: 'Zorp beamed the ball up into his saucer! Fly your rocket pack over and under what he zaps out, then fly into him 3 times',
+    art: { ride: 'saucer-ride', throw: 'saucer-throw', dizzy: 'saucer-dizzy', run: 'saucer-run' },
+    things: { roll: 'boss-meteor', drop: 'boss-junk', fly: 'boss-zap' },
+    intro: 'Zorp beamed up the ball! Rocket pack on: hold to fly',
+    dizzy: 'Zorp\u2019s saucer is sputtering! Fly into it to tag it!',
+    flyName: 'the zap',
+    he: 'he',
+    view: 'rocket',
+    carry: { x: 0.5, y: 0.92 },
+    phases: [
+      { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1500, 1900] },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1300, 1600] },
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'drop', 'fly'], gapMs: [1100, 1400] },
+    ],
+    speed: 400,
+    chest: 600,
+  },
 ];
 
 export function bossById(id: string | undefined): BossDef | undefined {
@@ -165,7 +245,7 @@ export function bossById(id: string | undefined): BossDef | undefined {
 
 /** The boss right after a level, if there is one. */
 export function bossAfter(level: number): BossDef | undefined {
-  return BOSSES.find((b) => b.after === level);
+  return level > 0 ? BOSSES.find((b) => b.after === level) : undefined;
 }
 
 export function bossBeaten(p: Progress, b: BossDef): boolean {
@@ -201,12 +281,14 @@ export function disarmBoss(p: Progress, b: BossDef): void {
  * after it isn't open yet (so it stands in the way).
  */
 export function bossDue(p: Progress): BossDef | undefined {
-  return BOSSES.find((b) => bossReady(p, b) && p.unlocked <= b.after);
+  return BOSSES.find((b) => b.after > 0 && bossReady(p, b) && p.unlocked <= b.after);
 }
 
 /** The painted pictures a boss chase needs. */
 export function bossArt(b: BossDef): string[] {
   // a chase into the screen also uses the boss seen from behind (<picture>-back), once those are painted and listed in artFiles.ts
   const back = b.view === 'horizon' ? Object.values(b.art).map((k) => `${k}-back`).filter((k) => artFromFile(k)) : [];
-  return [...Object.values(b.art), ...Object.values(b.things), ...back];
+  // (Hoot's glowing eyes, shown over the dark before he swoops)
+  const extra = b.id === 'owl' ? ['owl-eyes'] : [];
+  return [...Object.values(b.art), ...Object.values(b.things), ...back, ...extra];
 }

@@ -5,7 +5,7 @@ import { paintCritters } from '../art/critters';
 import { paintCritters2 } from '../art/critters2';
 import { denFiles, paintDen, paintProps2 } from '../art/props2';
 import { artScale, outlined, resized, resOf } from '../art/paint';
-import { artBox, markArt, queueArt } from '../art/artFiles';
+import { ALWAYS_ART, artBox, artFromFile, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
 import { LEDGE_H, ledgeTexture, pillarTexture } from '../art/ledges';
@@ -31,9 +31,13 @@ import { CHALLENGE_TREATS, challengeDone, challengesFor, counts, markChallenge, 
 import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
+import { paintBossArt2 } from '../art/bossArt2';
+import { paintWorldProps, paintWorldScenery } from '../art/worldArt';
+import { paintWorldProps2, paintWorldScenery2 } from '../art/worldArt2';
 import { paintNearArt } from '../art/nearArt';
-import { paintZoneArt } from '../art/horizon3d';
+import { paintStreetArt, paintZoneArt } from '../art/horizon3d';
 import { RIDE, RIDES, type RideDef } from '../rides';
+import { SKY_ART } from './SkyScene';
 import { rewardedReady, showRewarded } from '../ads';
 import { recordRun } from '../awards';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
@@ -126,6 +130,17 @@ const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.8
  */
 const RING = { share: 0.45, reach: 52, fuelM: 20, maxFuelM: 60, zoomMs: 1500, bonus: 10 };
 /**
+ * Whole-level flights (LevelDef.rocket.whole: Asteroid Belt, Coral Reef):
+ *   landPx   the flight ends this far before the ball, so the pet lands and runs to it
+ *   cellEvery  every this many treat trails ends in a fuel cell (not underwater)
+ *   cellM    meters of fuel a fuel cell adds (never past a full tank)
+ *   drift    how far the rocks bob up and down (px), more than a rocket pack stretch's
+ * Under the sea (LevelDef.underwater) the flying is swimming: a gentler push
+ * up, a slow sink, and bubbles instead of flames.
+ */
+const FLIGHT = { landPx: 2400, cellEvery: 3, cellM: 45, drift: 46 };
+const SWIM_FLIGHT = { lift: 900, maxUp: -300, maxFall: 210, bubbleMs: 140 };
+/**
  * The space helmet (low-gravity levels): a padded pet helmet with ear
  * pockets, seen from the side (art/props/helmet.webp). Like the sloth, it sits
  * on the top of the pet's head, found from each frame's outline.
@@ -156,6 +171,10 @@ interface BossFight {
   until: number;
   /** a hop over the pothole, in px above the ground */
   hop: number;
+  /** how high it flies (px above the ground): the owl and the saucer (see bossLiftGoal) */
+  lift: number;
+  /** the owl's glowing eyes, drawn over the dark */
+  eyes?: Img;
   move?: Phaser.Tweens.Tween;
   label: Phaser.GameObjects.Text;
   /** the trail px where the dropped ball waits (Infinity until it's dropped) */
@@ -180,6 +199,16 @@ const BOSS_REACH = 70;
 const BOSS_DIZZY_MS = 1700;
 /** Points for each tag. */
 const BOSS_TAG_BONUS = 100;
+/**
+ * The chases with their own moves (BossDef.view):
+ * swimSink: how far below the water's surface the otter's picture goes (its bottom, px)
+ * owlLift: how high the owl flies while it throws (its feet, px above the ground); it lands when dizzy
+ * owlEyes: where its eyes are in its flying picture (share of width, height), for the glow over the dark
+ * ufoLow / ufoHigh: the saucer bobs between these heights (its bottom, px above the ground) while it throws
+ * ufoDizzy: and sinks to this height when it's dizzy, for the pet to fly into
+ * ufoBobMs: how long one bob up and down takes
+ */
+const BOSS_MOVES = { swimSink: 26, owlLift: 150, owlEyes: { x: 0.48, y: 0.3 }, ufoLow: 0, ufoHigh: 230, ufoDizzy: 70, ufoBobMs: 4200 };
 
 /** The first-run tutorial on Level 1: what the player has to do at each stop. */
 type TutorialMove = 'tap' | 'down' | 'up';
@@ -395,7 +424,37 @@ const OBSTACLES: Record<ObstacleKind, ObstacleDef> = {
   'mars-crater': { lift: -8, slide: false, flat: true },
   'ice-rock': { lift: 18, slide: false },
   'ice-crater': { lift: -8, slide: false, flat: true },
+  // the worlds' new levels (3 December)
+  'agility-bar': { lift: 23, slide: false, hit: { width: 0.8, height: 0.5 } },
+  tyre: { lift: 38, slide: false, hit: { width: 0.5, height: 0.62 } },
+  weave: { lift: 21, slide: false, hit: { width: 0.85, height: 0.75 } },
+  'agility-tunnel': { lift: 64, slide: true, decor: { poles: [-58, 58], tint: 0xffffff, width: 8, height: 88, pole: 'tunnel-hoop' } },
+  'ice-hole': { lift: -8, slide: false, flat: true },
+  chimney: { lift: 36, slide: false, hit: { width: 0.7, height: 0.6 } },
+  'ac-unit': { lift: 21, slide: false },
+  'roof-gap': { lift: -10, slide: false, flat: true },
+  'jack-o': { lift: 20, slide: false },
+  scarecrow: { lift: 41, slide: false, hit: { width: 0.45, height: 0.62 } },
+  press: { lift: 72, slide: true, decor: { poles: [-56, 56], tint: 0xffffff, width: 12, height: 110, pole: 'press-leg' } },
+  'paper-roll': { lift: 23, slide: false },
+  'shirt-cart': { lift: 26, slide: false },
+  popcorn: { lift: 33, slide: false, hit: { width: 0.65, height: 0.62 } },
+  // floating in the reef and the asteroid belt (flown round, never jumped from the ground)
+  jelly: { lift: 0, slide: false, hit: { width: 0.7, height: 0.6 } },
+  puffer: { lift: 0, slide: false, hit: { width: 0.7, height: 0.7 } },
+  asteroid: { lift: 0, slide: false, hit: { width: 0.75, height: 0.75 } },
 };
+/** Course pieces the judges score at a dog show (LevelDef.judges). */
+const AGILITY = new Set(['agility-bar', 'tyre', 'weave', 'agility-tunnel']);
+/**
+ * Ice (LevelDef.ice): after a landing the pet skids on, `skid` times faster
+ * for a moment, easing back over `ms`. fishMs: now and then a fish swims by under the ice.
+ */
+const ICE = { skid: 1.4, ms: 900, fishMs: [2500, 5000] as [number, number] };
+/** The Print Shop's press: points for each fresh shirt printed with the pet on it. */
+const PRESS_BONUS = 15;
+/** The ski slope: how much faster the run is by the bottom (share of the usual speed). */
+const SLOPE_SPEEDUP = 0.35;
 
 /**
  * Things in the water on swimming stretches: `lift` is the center's height
@@ -475,6 +534,16 @@ export class GameScene extends Phaser.Scene {
 
   private baseSpeed = 300; // full running speed, rises over time
   private speedFactor = 1; // drops while the pet is distracted
+  /** a skid on the ice after landing (LevelDef.ice) */
+  private iceFactor = 1;
+  private slopeFactor = 1;
+  /** when the next bubble rises (under the sea): from the pet, and from the reef */
+  private bubbleAt = 0;
+  private reefBubbleAt = 0;
+  private iceTween?: Phaser.Tweens.Tween;
+  private iceFishAt = 0;
+  /** the cable a hanging ride runs on (RideDef.hang) */
+  private rideCable?: Phaser.GameObjects.Graphics;
   private distancePx = 0;
   private treatCount = 0;
   private bonus = 0;
@@ -573,8 +642,17 @@ export class GameScene extends Phaser.Scene {
   /** Warning signs over hard obstacles coming up, and the kinds already seen this run */
   private warnSigns: { o: Img; sign: Img }[] = [];
   /** Springboards and speed strips on the trail ahead (see BOOST). */
-  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean; tag?: Phaser.GameObjects.Text }[] = [];
+  private boosts: { img: Img; kind: 'spring' | 'strip'; used: boolean; tag?: Phaser.GameObjects.Text; gold?: boolean }[] = [];
   private nextBoostAt = Infinity;
+  /**
+   * The secret sky run (Don, 3 Dec): one gold springboard per run in each world's
+   * springboard level (LevelDef.boost.gold). A super bounce on it throws the pet
+   * off the top of the screen into SkyScene, then it drops back in.
+   */
+  private springsMade = 0;
+  private goldMade = false;
+  private skyDue = false;
+  private inSky = false;
   /** In the air off a springboard: a lighter pull, until the pet lands. */
   private springFlight = false;
   private springAt = 0;
@@ -657,16 +735,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   private get speed(): number {
-    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor * this.rideFactor;
+    return this.baseSpeed * this.speedFactor * this.brakeFactor * this.waterFactor * this.powerFactor * this.rideFactor * this.iceFactor * this.slopeFactor;
   }
 
   /** The painted pictures for the level about to start (each fetched only once). */
   preload(): void {
     const data = this.scene.settings.data as { level?: number; boss?: string } | undefined;
     const l = levelById(data?.level ?? loadProgress().current);
-    queueLevel(this, l, loadPet());
     const boss = bossById(data?.boss);
-    if (boss) queueArt(this, bossArt(boss));
+    queueLevel(this, l, loadPet(), boss?.view === 'swim');
+    // (and the rocket pack for the saucer's chase)
+    if (boss) queueArt(this, [...bossArt(boss), ...(boss.view === 'rocket' ? ['rocket-pack'] : [])]);
     // the boss who steals the ball at the end of this level (its whole chase, so the chase starts quickly)
     const thief = !boss && !(data as { daily?: boolean } | undefined)?.daily ? bossAfter(l.id) : undefined;
     if (thief && !bossBeaten(loadProgress(), thief)) queueArt(this, bossArt(thief));
@@ -737,6 +816,10 @@ export class GameScene extends Phaser.Scene {
     this.state = 'ready';
     this.baseSpeed = this.level.speed.start;
     this.speedFactor = 1;
+    this.iceFactor = 1;
+    this.slopeFactor = 1;
+    this.iceFishAt = 0;
+    this.rideCable = undefined;
     this.distancePx = 0;
     this.treatCount = 0;
     this.treatsSpawned = 0;
@@ -746,6 +829,8 @@ export class GameScene extends Phaser.Scene {
     this.ball = undefined;
     this.stolen = false;
     const gate = !data?.boss && !this.daily ? bossAfter(this.level.id) : undefined;
+    // the newer bosses are painted in code until their pictures come (bossArt2.ts)
+    for (const b of [gate, bossById(data?.boss)]) if (b) paintBossArt2(this, b.id);
     this.thief = gate && !bossBeaten(this.progress, gate) && this.textures.exists(gate.art.run) ? { def: gate, phase: 'wait', at: 0 } : undefined;
     this.calmUntil = 0;
     this.lastObstacleEnd = -Infinity;
@@ -828,6 +913,10 @@ export class GameScene extends Phaser.Scene {
     this.boosts = [];
     this.nextBoostAt = this.level.boost ? BOOST.firstM * SCORE.pixelsPerMeter : Infinity;
     this.springFlight = false;
+    this.springsMade = 0;
+    this.goldMade = false;
+    this.skyDue = false;
+    this.inSky = false;
     this.saveOffered = false;
     this.streak = 0;
     this.streakBest = 0;
@@ -851,6 +940,13 @@ export class GameScene extends Phaser.Scene {
     paintWarnArt(this);
     paintBoostArt(this);
     paintRideArt(this);
+    // the worlds' new levels: their things on the trail, rides, and this level's scenery (stand-ins painted in code)
+    paintWorldProps(this);
+    paintWorldProps2(this);
+    paintWorldScenery(this, this.level.art);
+    paintWorldScenery2(this, this.level.art);
+    // (the traffic cone is painted with the street's runs into the screen)
+    if ('cone' in this.level.obstacles && !this.textures.exists('cone')) paintStreetArt(this);
     if (this.level.swim?.extras?.includes('ducks')) paintZoneArt(this);
     this.makeAnimations();
     this.choice = loadPet();
@@ -1010,6 +1106,11 @@ export class GameScene extends Phaser.Scene {
         this.loadLook();
       },
       petFrames: (c) => petFrameUrls(this, c, this.frameCache),
+      bossPic: (key) => {
+        if (artFromFile(key) || !this.textures.exists(key)) return `./art/boss/${key}.webp`;
+        const src = this.textures.get(key).getSourceImage();
+        return src instanceof HTMLCanvasElement ? src.toDataURL('image/png') : `./art/boss/${key}.webp`;
+      },
       progress: () => this.progress,
       play: (lvl) => {
         closeCards();
@@ -1411,6 +1512,8 @@ export class GameScene extends Phaser.Scene {
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
     if (this.level.gravity) this.toast(this.level.arrive ?? 'Touchdown on the Moon! Jumps float up here', '#fff8e8');
+    // a whole-level flight (or swim): the pack goes on as the pet sets off
+    if (this.level.rocket?.whole && !this.tut) this.time.delayedCall(500, () => this.state === 'playing' && !this.rocket && this.startRocket());
     // the Daily Trail's free bonus
     if (this.daily) {
       const kind = this.daily.power;
@@ -1708,6 +1811,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.state !== 'playing' || this.paused) return;
+    if (this.skyDue && this.petBody.bottom < -30) {
+      this.goSky();
+      return;
+    }
     const dt = deltaMs / 1000;
     if (!this.horizon && !this.rocket) this.steerJump(dt);
 
@@ -1740,6 +1847,8 @@ export class GameScene extends Phaser.Scene {
     this.updateWater(dt);
     this.updateHorizon(dt);
     this.updateBoss(deltaMs);
+    this.updateIce(deltaMs);
+    this.updateReef();
     this.updateRocket(dt);
     if (this.tut) this.checkTutorial();
     this.scrollWorld(dx);
@@ -1907,6 +2016,7 @@ export class GameScene extends Phaser.Scene {
       else sp.y += this.sliding ? SWIM.diveSink : Math.sin(this.time.now / 170) * 1.6;
     }
     if (onGround && !this.wasOnGround) {
+      if (this.level.ice && !this.swimming && !this.onLedge && this.state === 'playing') this.skid();
       this.dust(5); // landing puff (drops, in the water)
       if (this.swimming) this.splashBurst();
     }
@@ -2145,7 +2255,10 @@ export class GameScene extends Phaser.Scene {
       const w = artBox(this, kind).w / resOf(this, kind);
       this.addDecor(this.add.image(x, gy, 'shadow').setDisplaySize(w * 1.15, 9).setDepth(0.97));
     }
-    this.addObstacle(x, gy - lift, kind);
+    const placed = this.addObstacle(x, gy - lift, kind);
+    // a jack-o'-lantern glows over the dark; the print press stamps up and down
+    if (kind === 'jack-o' && this.nightLight) this.addDecor(this.art(this.add.image(x, gy - lift, 'lantern-glow')).setDepth(3.55));
+    if (kind === 'press') this.tweens.add({ targets: placed, y: placed.y - 14, duration: 260, yoyo: true, repeat: -1, repeatDelay: 380, ease: 'Quad.easeOut' });
     this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + x + artBox(this, kind).w / resOf(this, kind) / 2);
     if (o.slide) this.hint(`slide-${kind}`, this.say('Swipe down to slide under, or jump over!', 'Press \u2193 to slide under, or jump over!'));
     else this.hint(`jump-${kind}`, kind === 'puddle' ? this.say('Tap to jump the puddle!', 'Press Space to jump the puddle!') : kind === 'creek' ? 'Jump the creek!' : kind === 'pond' ? 'Jump the pond!' : this.say('Tap to jump!', 'Press Space to jump!'));
@@ -2838,8 +2951,9 @@ export class GameScene extends Phaser.Scene {
     }
     this.waters.push({ from, to, strip, ends, back, backEnds, fade, span, spawned: false });
     this.placeWater();
-    const sw = this.level.swim!;
-    this.nextSwimAt = to + Phaser.Math.Between(sw.gapM[0], sw.gapM[1]) * SCORE.pixelsPerMeter - GAME_WIDTH;
+    // (a boss chase in the water is one long stretch, on a level that may have no swimming of its own)
+    const sw = this.level.swim;
+    this.nextSwimAt = sw && !this.boss ? to + Phaser.Math.Between(sw.gapM[0], sw.gapM[1]) * SCORE.pixelsPerMeter - GAME_WIDTH : Infinity;
     this.nextSpawnIn = 300;
   }
 
@@ -3052,7 +3166,18 @@ export class GameScene extends Phaser.Scene {
     this.horizonAt = this.distancePx + GAME_WIDTH * 0.7;
     this.nextSpawnIn = 200;
     const sc = this.level.horizon?.scenery;
-    const line = sc === 'burrow' ? 'The tunnel turns! Follow your light' : sc === 'woods' ? 'Into the dark woods! Follow your light' : 'The trail turns toward the horizon!';
+    const line =
+      sc === 'burrow'
+        ? 'The tunnel turns! Follow your light'
+        : sc === 'woods'
+          ? 'Into the dark woods! Follow your light'
+          : sc === 'mine'
+            ? 'All aboard the mine cart! Switch tracks to dodge'
+            : sc === 'snow'
+              ? 'Down the ski slope! Steer round the flags'
+              : sc === 'comet'
+                ? 'Onto the comet! Jumps float up here'
+                : 'The trail turns toward the horizon!';
     this.toast(line, this.darkSky ? '#fff8e8' : '#1f6f2a');
   }
 
@@ -3060,8 +3185,13 @@ export class GameScene extends Phaser.Scene {
     if (!this.horizon && this.distancePx >= this.horizonAt) this.enterHorizon();
     const h = this.horizon;
     if (!h) return;
+    // (the ski slope: faster and faster the farther down it)
+    this.slopeFactor = this.level.horizon?.scenery === 'snow' ? 1 + SLOPE_SPEEDUP * h.share : 1;
     h.update(dt, this.speed);
-    if (h.done) this.exitHorizon();
+    if (h.done) {
+      this.slopeFactor = 1;
+      this.exitHorizon();
+    }
   }
 
   private enterHorizon(bossChase = false): void {
@@ -3607,6 +3737,20 @@ export class GameScene extends Phaser.Scene {
     const ch = t.getData('letter') as string | undefined;
     if (ch) {
       this.collectLetter(ch, t.x, t.y);
+      t.destroy();
+      return true;
+    }
+    if (t.getData('fuel')) {
+      const r = this.rocket;
+      if (r && !r.out) {
+        const full = this.distancePx + (this.level.rocket?.lengthM ?? 0) * SCORE.pixelsPerMeter;
+        r.endAt = Math.min(full, this.flightCap(), Math.max(r.endAt, this.distancePx) + FLIGHT.cellM * SCORE.pixelsPerMeter);
+      }
+      const ring = this.add.circle(t.x, t.y, 16, 0xffffff, 0).setStrokeStyle(5, 0x6aff8a).setDepth(5);
+      this.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
+      sfx.ding();
+      this.toast('Fuel cell! Tank topped up', '#fff8e8');
+      this.challengeEvent('fuel');
       t.destroy();
       return true;
     }
@@ -4563,6 +4707,7 @@ export class GameScene extends Phaser.Scene {
     const ledge: Ledge = { img: anchor, pillars: [], w: (def.roof[1] - def.roof[0]) * k, top: img.y - (def.h - def.top) * k };
     this.ledges.push(ledge);
     this.ride = { def, img, ledge, k, state: 'waiting', leftPx: RIDE.lengthM * SCORE.pixelsPerMeter, hopped: false };
+    if (def.hang) this.rideCable = this.add.graphics().setDepth(1.89);
     if (this.level.ride!.kind === 'boat') this.addRideWater(left - 40);
     this.nextSpawnIn = 200;
     this.hint(`ride-${this.level.ride!.kind}`, this.say('Hop on for a ride! Tap to jump on', 'Hop on for a ride! Press Space to jump on'));
@@ -4586,8 +4731,15 @@ export class GameScene extends Phaser.Scene {
     const r = this.ride;
     if (!r) return;
     const anchor = r.ledge.img;
-    if (r.state === 'riding') anchor.x += dx; // (the ledge scrolled with the trail: the ride goes along instead)
-    else if (r.state === 'parked') anchor.x -= dx;
+    if (r.state === 'riding') {
+      anchor.x += dx; // (the ledge scrolled with the trail: the ride goes along instead)
+      // the pet lands near the deck's back edge: it walks up onto the deck (the ride eases
+      // back under it), so its back legs stand on the ride instead of hanging off the end
+      const pw = Math.max(this.petW, this.petSprite.displayWidth * 0.85);
+      const want = Math.min(Math.max(pw * 0.5 + 12, r.ledge.w * 0.3), r.ledge.w - pw * 0.4);
+      const gap = this.pet.x - anchor.x - want;
+      if (gap < 0) anchor.x += Math.max(gap, -RIDE.settlePx);
+    } else if (r.state === 'parked') anchor.x -= dx;
     r.img.x = anchor.x - r.def.roof[0] * r.k;
     const mid = r.img.x + r.img.displayWidth / 2;
     const base = this.groundAt(mid) + r.def.sink * r.k;
@@ -4600,15 +4752,17 @@ export class GameScene extends Phaser.Scene {
       // (over the hills: the pet rides up and down with it)
       if (on) this.petBody.y = top - this.petBody.height;
     }
+    this.drawRideCable(r.def, r.img);
     const front = this.pet.x + this.petW / 2;
     if (r.state === 'waiting') {
       const over = this.pet.x > anchor.x + 10 && this.pet.x < anchor.x + r.ledge.w;
       if (on || (over && this.petBody.bottom <= top + 6)) {
         this.startRide();
       } else if (over) {
-        // came in low beside it: up onto it
+        // came in low beside it: up onto it (and held there: the landing check looks at last frame's feet)
         this.petBody.y = top - this.petBody.height;
         this.petBody.setVelocityY(0);
+        this.prevBottom = top;
         this.startRide();
       } else if (!r.hopped && this.grounded && front > r.img.x - RIDE.hopLeadPx && this.pet.x < anchor.x) {
         r.hopped = true;
@@ -4618,9 +4772,13 @@ export class GameScene extends Phaser.Scene {
       r.leftPx -= dx;
       if (r.water) r.water.to = this.distancePx + GAME_WIDTH + 400;
       if (r.leftPx <= 0 && on && this.grounded) this.endRide();
+      // fell off (only a ride up off the ground can be fallen off): it goes on without the pet
+      else if (!on && this.grounded) this.endRide(false);
     } else if (r.img.x + r.img.displayWidth < -60 && (!r.water || r.water.to - this.distancePx < -200)) {
       r.img.destroy();
       anchor.destroy();
+      this.rideCable?.destroy();
+      this.rideCable = undefined;
       if (r.water) {
         r.water.strip.destroy();
         r.water.ends.forEach((e) => e.destroy());
@@ -4657,13 +4815,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** The ride's over: the pet hops off forward, and the ride stays behind. */
-  private endRide(): void {
+  private endRide(hop = true): void {
     const r = this.ride!;
     r.state = 'parked';
     this.ledges = this.ledges.filter((l) => l !== r.ledge);
     if (this.onLedge === r.ledge) this.onLedge = undefined;
-    this.jump();
-    this.toast(r.def.bye, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    if (hop) {
+      this.jump();
+      this.toast(r.def.bye, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
     this.easeRide(1, 900);
     const end = this.distancePx + r.img.x + r.img.displayWidth;
     if (r.water) r.water.to = end - 10 * r.k;
@@ -4720,9 +4880,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** How a springboard jump goes: its starting speed up and its (lighter) pull down. */
-  private springArc(): { vy: number; g: number; t: number; h: number } {
-    const t = BOOST.springAirS;
-    const h = BOOST.springHeight;
+  private springArc(superBounce = false): { vy: number; g: number; t: number; h: number } {
+    const t = superBounce ? BOOST.superAirS : BOOST.springAirS;
+    const h = superBounce ? BOOST.superHeight : BOOST.springHeight;
     return { vy: (4 * h) / t, g: (8 * h) / (t * t), t, h };
   }
 
@@ -4732,17 +4892,36 @@ export class GameScene extends Phaser.Scene {
    */
   private spawnSpring(x: number): void {
     const gy = this.groundAt(x);
-    const img = this.art(this.add.image(x, gy + 1, 'springboard').setOrigin(0.5, 1).setDepth(0.98));
+    // the gold one: the second springboard of the run in a level that has one (not in a boss chase)
+    this.springsMade++;
+    const gold = !!this.level.boost?.gold && !this.goldMade && !this.boss && this.springsMade >= BOOST.goldAfter;
+    const goldArt = gold && artFromFile('springboard-gold');
+    const img = this.art(this.add.image(x, gy + 1, goldArt ? 'springboard-gold' : 'springboard').setOrigin(0.5, 1).setDepth(0.98));
     this.addDecor(img);
+    if (gold) {
+      this.goldMade = true;
+      // (Elon's gold board; until then the plain one tinted)
+      if (!goldArt) img.setTint(0xffe27a, 0xffe27a, 0xffc93a, 0xffc93a);
+      img.preFX?.addGlow(0xffd54a, 4, 0, false, 0.1, 12);
+      // a warm glow on the ground under it, and sparkles over it
+      const halo = this.add.ellipse(x, gy - 4, BOOST.springW * 1.6, 40, 0xffe066, 0.5).setDepth(0.975);
+      this.addDecor(halo as unknown as Img);
+      this.tweens.add({ targets: halo, alpha: { from: 0.2, to: 0.65 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      for (let i = 0; i < 4; i++) {
+        const sp = this.add.star(x - 45 + i * 30, gy - 28 - (i % 2) * 16, 4, 2.5, 8, 0xfff3b0).setDepth(1.1);
+        this.addDecor(sp as unknown as Img);
+        this.tweens.add({ targets: sp, scale: { from: 0.4, to: 1.3 }, alpha: { from: 1, to: 0.25 }, duration: 480, delay: i * 140, yoyo: true, repeat: -1 });
+      }
+    }
     // a bobbing "Run on!" marker above it, so it reads as something to use, not jump
     const tag = this.add
-      .text(x, gy - 58, 'Run on! \u2193', { fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold', color: '#fff8e8', stroke: '#16202a', strokeThickness: 4, resolution: RENDER_SCALE })
+      .text(x, gy - 58, 'Run on! \u2193', { fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold', color: gold ? '#ffe066' : '#fff8e8', stroke: '#16202a', strokeThickness: 4, resolution: RENDER_SCALE })
       .setOrigin(0.5)
       .setDepth(1.12);
     this.decor.add(tag);
     (tag.body as Body).setVelocityX(-this.speed);
     this.tweens.add({ targets: tag, y: gy - 68, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.boosts.push({ img, kind: 'spring', used: false, tag });
+    this.boosts.push({ img, kind: 'spring', used: false, tag, gold });
     this.addDecor(this.add.image(x, gy, 'shadow').setDisplaySize(BOOST.springW * 1.1, 8).setDepth(0.97));
     // where the pet will be when the board throws it (just onto the board's near end)
     const from = x - BOOST.springW / 2 + 8;
@@ -4763,7 +4942,8 @@ export class GameScene extends Phaser.Scene {
     this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + from + reach);
     const scale = this.baseSpeed / this.level.speed.start;
     this.nextSpawnIn = reach + SPAWN.minGap * scale;
-    this.hint('springboard', 'A springboard! Run onto it (or jump onto it) for a big bounce');
+    if (gold) this.hint('gold-spring', 'A gold springboard! Land a jump right on it to find a secret');
+    else this.hint('springboard', 'A springboard! Run onto it for a big bounce');
   }
 
   /** A speed strip: run over it for a short burst of the Zoomies, with a line of treats to zoom through. */
@@ -4792,20 +4972,20 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.boosts) {
       if (b.used || !b.img.active) continue;
       const half = (b.kind === 'spring' ? BOOST.springW : BOOST.stripW) / 2;
-      const past = b.kind === 'spring' ? BOOST.springCatchPast : 0;
-      if (px > b.img.x + half + past) {
+      if (px > b.img.x + half) {
         b.used = true; // went over it in the air
         continue;
       }
       if (px < b.img.x - half + 6) continue;
       if (b.kind === 'spring') {
-        // run onto it, or come down on it (or anywhere over it) from a jump
+        // run onto it for the bounce; a jump that comes down right onto it is a super bounce
         if (this.chasing || this.state !== 'playing' || this.springFlight) continue;
         const above = b.img.y - b.img.displayHeight - this.petBody.bottom;
-        if (above > BOOST.springCatchH) continue;
+        const landing = !this.grounded && this.petBody.velocity.y > 0 && above <= BOOST.superLandH;
+        if (!this.grounded && !landing) continue; // (in the air over it: sails on by)
         b.used = true;
         b.tag?.destroy();
-        this.springLaunch(b.img);
+        this.springLaunch(b.img, landing, b.gold);
       } else if (this.petBody.bottom >= this.groundAt(px) - 24 && this.state === 'playing' && !this.chasing) {
         b.used = true;
         this.startPower('zoomies', BOOST.stripMs, 'Speed strip! Zoom!');
@@ -4817,14 +4997,30 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Thrown up by a springboard: a big jump with a lighter pull, until the pet lands. */
-  private springLaunch(board: Img): void {
+  private springLaunch(board: Img, superBounce = false, gold = false): void {
     this.jump();
     this.jumpFromKey = false; // (holding Space doesn't change this one)
-    const a = this.springArc();
-    // (caught in the air: thrown to the same top, not higher)
+    const a = this.springArc(superBounce);
+    // (from a little above the ground: thrown to the same top, not higher)
     const up = Math.max(0, board.y - this.petBody.bottom);
     const vy = up > 0 ? Math.sqrt(2 * a.g * Math.max(40, a.h - up)) : a.vy;
     this.petBody.setVelocityY(-vy);
+    if (superBounce) {
+      // off the top of the screen and back down a long way on: nothing to bump into on the way down
+      const reach = Math.max(150, this.speed) * a.t;
+      this.safeUntil = Math.max(this.safeUntil, this.time.now + a.t * 1000 + 600);
+      this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + this.pet.x + reach + 120);
+      this.nextSpawnIn = Math.max(this.nextSpawnIn, reach + 120);
+      if (gold) {
+        // up and away to the secret sky run (it goes once the pet is off the top of the screen)
+        this.skyDue = true;
+        this.toast('Super bounce! Up, up and away...', this.darkSky ? '#fff8e8' : '#1d2b1f');
+      } else {
+        this.extraTreats += BOOST.superTreats;
+        this.toast(`Super bounce! +${BOOST.superTreats} treats`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+      }
+      sfx.ding();
+    }
     this.petBody.setGravityY(a.g - this.physics.world.gravity.y);
     this.springFlight = true;
     this.springAt = this.time.now;
@@ -4832,6 +5028,34 @@ export class GameScene extends Phaser.Scene {
     const sy = board.scaleY;
     this.tweens.add({ targets: board, scaleY: { from: sy * 0.55, to: sy }, duration: 420, ease: 'Back.easeOut' });
     this.challengeEvent('spring');
+  }
+
+  /** Off the top of the screen from the gold springboard: the run waits while the pet plays the sky run. */
+  private goSky(): void {
+    this.skyDue = false;
+    this.inSky = true;
+    music.stopMusic(0.2);
+    this.events.once(Phaser.Scenes.Events.RESUME, (_s: unknown, data?: { treats?: number }) => this.backFromSky(data?.treats ?? 0));
+    this.scene.pause();
+    this.scene.launch('sky');
+    this.scene.bringToTop('sky');
+  }
+
+  /** Back from the sky run: the treats it got, and the pet drops back in from the top of the screen. */
+  private backFromSky(treats: number): void {
+    this.inSky = false;
+    this.extraTreats += treats;
+    this.challengeEvent('sky');
+    music.playLevel(this.level.art);
+    this.petBody.setVelocityY(0);
+    const lift = this.petBody.bottom + 10; // (just above the top of the screen)
+    if (lift > 0) this.pet.y -= lift;
+    // (time went on while the run waited: nothing to bump into while the pet drops back down)
+    const fall = Math.max(150, this.speed) * 1.6;
+    this.safeUntil = this.time.now + 2200;
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + this.pet.x + fall + 120);
+    this.nextSpawnIn = Math.max(this.nextSpawnIn, fall + 120);
+    this.toast(treats ? `Secret sky run! +${treats} treats` : 'Back down!', this.darkSky ? '#fff8e8' : '#1d2b1f');
   }
 
   private endSpringFlight(): void {
@@ -4854,6 +5078,7 @@ export class GameScene extends Phaser.Scene {
         if (!o.getData('touched') && !o.getData('knocked')) {
           const how = o.getData('under') ? 'duck' : o.getData('air') ? 'jump' : undefined;
           if (how) this.challengeEvent(`${how}:${o.texture.key}`);
+          if (how) this.onCleared(o);
         }
       } else if (b.left < pb.right) {
         if (this.sliding && (o.getData('over') || o.getData('low'))) o.setData('under', true);
@@ -4951,7 +5176,7 @@ export class GameScene extends Phaser.Scene {
     }
     const x = this.pet.x - this.petW / 3;
     const y = this.pet.y + this.pet.height / 2 - 3;
-    const color = { sand: 0xf3dfae, snow: 0xffffff, street: 0xc8c4bd, boards: 0xc8a882, grass: 0xd9c3a0, moon: 0xe0e0ea }[this.level.theme.tufts];
+    const color = { sand: 0xf3dfae, snow: 0xffffff, street: 0xc8c4bd, boards: 0xc8a882, grass: 0xd9c3a0, moon: 0xe0e0ea, ice: 0xeaf6ff, roof: 0xa8a4a0, floor: 0xd8d0c0 }[this.level.theme.tufts];
     for (let i = 0; i < count; i++) {
       const puff = this.add.circle(x + Phaser.Math.Between(-8, 8), y, Phaser.Math.Between(3, 6), color, 0.8).setDepth(1.5);
       this.tweens.add({
@@ -5163,7 +5388,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pause(auto = false): void {
-    if (this.state !== 'playing' || this.paused || this.tut?.want) return;
+    if (this.state !== 'playing' || this.paused || this.tut?.want || this.inSky) return;
     this.paused = true;
     music.pauseMusic();
     this.physics.pause();
@@ -5294,7 +5519,7 @@ export class GameScene extends Phaser.Scene {
   /** Fetches the chosen pet's painted sprites if they aren't here yet, then switches to them. */
   private loadLook(): void {
     const side = queuePetArt(this, this.choice);
-    const poses = queuePoses(this, this.choice, posesFor(this.level));
+    const poses = queuePoses(this, this.choice, posesFor(this.level, !!this.level.swim || bossById((this.scene.settings.data as { boss?: string } | undefined)?.boss)?.view === 'swim'));
     if (this.choice.species === 'cat') queueArt(this, ['toss-yarn']);
     if (this.wantsSloth()) queueSloth(this);
     if (!side && !poses && this.load.list.size === 0) return;
@@ -5616,9 +5841,9 @@ export class GameScene extends Phaser.Scene {
     this.hint('rocket-pack', 'A rocket pack! Run into the glowing ring to grab it');
   }
 
-  /** The pack goes on: a fuel gauge in the corner, and holding now flies. */
-  private startRocket(): void {
-    const rk = this.level.rocket;
+  /** The pack goes on: a fuel gauge in the corner, and holding now flies. endless: it never runs out (the saucer chase), and there's no gauge. */
+  private startRocket(endless = false): void {
+    const rk = this.level.rocket ?? (endless ? { lengthM: 1 } : undefined);
     if (!rk || this.state !== 'playing') return;
     if (this.distraction) this.clearDistraction();
     this.stopSlide();
@@ -5633,12 +5858,20 @@ export class GameScene extends Phaser.Scene {
     fuel.add(this.add.rectangle(36, 8, 104, 6, 0xffffff, 0.3).setOrigin(0, 0.5));
     const bar = this.add.rectangle(36, 8, 104, 6, 0xff8a3d).setOrigin(0, 0.5);
     fuel.add(bar);
-    this.rocket = { endAt: this.distancePx + rk.lengthM * SCORE.pixelsPerMeter, pack, flames, out: false, fuel, bar };
+    this.rocket = { endAt: endless ? Infinity : Math.min(this.flightCap(), this.distancePx + rk.lengthM * SCORE.pixelsPerMeter), pack, flames, out: false, fuel, bar };
+    const sea = !!this.level.underwater;
+    fuel.setVisible(!endless && !sea);
+    // (under the sea there's no pack: the pet just swims)
+    if (sea) {
+      pack.setVisible(false);
+      flames.forEach((f) => f.setVisible(false));
+    }
     this.skyTrails = 0;
     this.ringFuelM = 0;
     sfx.ding();
     this.petSound(1);
-    this.toast(this.say('Rocket pack! Hold your finger down to fly up', 'Rocket pack! Hold Space to fly up'), '#fff8e8');
+    if (sea) this.toast(this.say('Hold your finger down to swim up, let go to sink', 'Hold Space to swim up, let go to sink'), '#fff8e8');
+    else if (!endless) this.toast(this.say('Rocket pack! Hold your finger down to fly up', 'Rocket pack! Hold Space to fly up'), '#fff8e8');
     this.nextSpawnIn = 520;
     this.followRocket(false);
   }
@@ -5655,20 +5888,28 @@ export class GameScene extends Phaser.Scene {
     if (!r) return;
     const b = this.petBody;
     const hold = !r.out && (this.spaceDown || !!this.upKey?.isDown || !!this.pointerStart);
-    if (hold) b.setVelocityY(Math.max(ROCKET.maxUp, b.velocity.y - (this.physics.world.gravity.y + ROCKET.lift) * dt));
-    else if (b.velocity.y > ROCKET.maxFall) b.setVelocityY(ROCKET.maxFall);
+    const sea = !!this.level.underwater;
+    const k = sea ? SWIM_FLIGHT : ROCKET;
+    if (hold) b.setVelocityY(Math.max(k.maxUp, b.velocity.y - (this.physics.world.gravity.y + k.lift) * dt));
+    else if (b.velocity.y > k.maxFall) b.setVelocityY(k.maxFall);
+    if (sea && hold && this.time.now >= this.bubbleAt) {
+      this.bubbleAt = this.time.now + SWIM_FLIGHT.bubbleMs;
+      const sp = this.petSprite;
+      this.bubble(sp.x + sp.displayWidth * 0.35, sp.y - sp.displayHeight * 0.7, 2 + Math.random() * 3, 1400);
+    }
     if (b.y < ROCKET.topY) {
       b.y = ROCKET.topY;
       if (b.velocity.y < 0) b.setVelocityY(0);
     }
-    const left = Math.max(0, r.endAt - this.distancePx) / (this.level.rocket!.lengthM * SCORE.pixelsPerMeter);
+    const left = r.endAt === Infinity ? 1 : Math.max(0, r.endAt - this.distancePx) / (this.level.rocket!.lengthM * SCORE.pixelsPerMeter);
     r.bar.width = 104 * Math.min(1, left);
     this.followRocket(hold);
     this.updateRings();
     if (!r.out && left <= 0) {
       r.out = true;
       r.fuel.destroy();
-      this.toast('Out of fuel! Coming in to land', '#fff8e8');
+      const landing = r.endAt >= this.flightCap() - 1;
+      this.toast(this.level.underwater ? 'Down to the sand for the ball!' : landing && this.level.rocket?.whole ? 'Coming in to land for the ball!' : 'Out of fuel! Coming in to land', '#fff8e8');
     }
     if (r.out && this.grounded) this.dropPack();
   }
@@ -5684,7 +5925,7 @@ export class GameScene extends Phaser.Scene {
     const by = y + r.pack.displayHeight * 0.42;
     const dx = r.pack.displayWidth * 0.12;
     const k = r.out ? 0 : hold ? Phaser.Math.FloatBetween(0.85, 1.25) : Phaser.Math.FloatBetween(0.2, 0.35);
-    r.flames.forEach((f, i) => f.setPosition(x - dx + (i % 2) * dx * 2 + dx * 0.4, by).setScale(1, k).setVisible(k > 0));
+    r.flames.forEach((f, i) => f.setPosition(x - dx + (i % 2) * dx * 2 + dx * 0.4, by).setScale(1, k).setVisible(k > 0 && !this.level.underwater));
   }
 
   /** Landed with an empty pack: it drops off behind, and the next one comes later. */
@@ -5712,9 +5953,11 @@ export class GameScene extends Phaser.Scene {
     const top = ROCKET.topY + 50;
     const bottom = gy - 64;
     const rock = (rx: number, ry: number) => {
-      const o = this.addObstacle(rx, ry, rk.rock);
-      o.setScale(o.scaleX * 1.35);
-      this.tweens.add({ targets: o, y: ry - 12, duration: Phaser.Math.Between(900, 1300), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const o = this.addObstacle(rx, ry, Phaser.Utils.Array.GetRandom(rk.rocks ?? [rk.rock]));
+      o.setScale(o.scaleX * (o.texture.key === 'jelly' || o.texture.key === 'puffer' ? 1.15 : 1.35));
+      // (in a whole-level flight they drift farther up and down, so the way round keeps changing)
+      const drift = rk.whole ? FLIGHT.drift : 12;
+      this.tweens.add({ targets: o, y: ry - drift, duration: Phaser.Math.Between(900, 1300) * (rk.whole ? 1.8 : 1), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: o, angle: Phaser.Math.Between(-20, 20), duration: 1600, yoyo: true, repeat: -1 });
     };
     const ry = Phaser.Math.Between(top, bottom);
@@ -5724,7 +5967,11 @@ export class GameScene extends Phaser.Scene {
     const ty = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 120)) : Phaser.Math.Between(Math.min(bottom, ry + 120), bottom);
     // (some trails end in a boost ring: a straight line of treats leading into it)
     this.skyTrails++;
-    if (this.skyTrails > 1 && Math.random() < RING.share) {
+    if (rk.whole && !this.level.underwater && this.skyTrails % FLIGHT.cellEvery === 0) {
+      // a fuel cell at the end of the trail
+      for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ty);
+      this.addFuelCell(x + 70 + 4 * 42 + 30, ty);
+    } else if (this.skyTrails > 1 && Math.random() < RING.share) {
       // (not so high it crowds the score, nor so low it brushes the ground)
       const ringY = Phaser.Math.Clamp(ty, top + 90, bottom - 50);
       for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ringY);
@@ -5741,17 +5988,51 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
     }
-    this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+    if (this.level.underwater) this.hint('reef-swim', this.say('Swim over or under them: hold to swim up, let go to sink', 'Swim over or under them: hold Space to swim up'));
+    else this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+  }
+
+  /** The end of a whole-level flight: far enough before the ball to land and run to it. */
+  private flightCap(): number {
+    return this.level.rocket?.whole ? this.goalPx() - FLIGHT.landPx : Infinity;
+  }
+
+  /** A fuel cell floating in the sky (Asteroid Belt): fly into it for more fuel. */
+  private addFuelCell(x: number, y: number): void {
+    const t = this.art(this.add.image(x, y, 'fuel-cell').setDepth(1.1), 1.1);
+    t.setData('fuel', true);
+    this.treats.add(t);
+    const body = t.body as Body;
+    body.setAllowGravity(false);
+    body.setVelocityX(-this.speed);
+    this.tweens.add({ targets: t, angle: { from: -10, to: 10 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.hint('fuel-cell', 'A fuel cell! Fly into it to top up the rocket');
+  }
+
+  /** A bubble rising and wobbling (under the sea), gone after `ms`. */
+  private bubble(x: number, y: number, r: number, ms: number): void {
+    const b = this.add.circle(x, y, r, 0xdff8ff, 0.25).setStrokeStyle(1.2, 0xffffff, 0.7).setDepth(2.4);
+    this.tweens.add({ targets: b, y: y - Phaser.Math.Between(90, 160), x: x + Phaser.Math.Between(-20, 20), alpha: 0, duration: ms, ease: 'Sine.easeOut', onComplete: () => b.destroy() });
+  }
+
+  /** Under the sea: bubbles rising from the reef now and then. */
+  private updateReef(): void {
+    if (!this.level.underwater || this.time.now < this.reefBubbleAt) return;
+    this.reefBubbleAt = this.time.now + Phaser.Math.Between(120, 300);
+    this.bubble(Phaser.Math.Between(0, GAME_WIDTH), GAME_HEIGHT - Phaser.Math.Between(0, 120), 2 + Math.random() * 4, Phaser.Math.Between(2200, 3600));
   }
 
   /** A boost ring in the sky: the back half behind the pet, the front half over it. */
   private addRing(x: number, y: number): void {
     const back = this.art(this.add.image(x, y, 'boost-ring-back').setDepth(1.85));
     const front = this.art(this.add.image(x, y, 'boost-ring-front').setDepth(2.05));
+    // (under the sea it's a ring of bubbles)
+    if (this.level.underwater) for (const o of [back, front]) o.setTint(0x9ae8ff).setAlpha(0.85);
     for (const o of [back, front]) this.decor.add(o);
     this.tweens.add({ targets: [back, front], scaleY: { from: back.scaleY * 0.96, to: back.scaleY * 1.04 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.rings.push({ back, front, used: false });
-    this.hint('boost-ring', 'A boost ring! Fly through it for more fuel and a burst of speed');
+    if (this.level.underwater) this.hint('bubble-ring', 'A bubble ring! Swim through it for a burst of speed');
+    else this.hint('boost-ring', 'A boost ring! Fly through it for more fuel and a burst of speed');
   }
 
   /** Through a ring: more fuel, a burst of speed and treats. Past it outside: it fades. */
@@ -5768,7 +6049,7 @@ export class GameScene extends Phaser.Scene {
         const full = this.distancePx + this.level.rocket!.lengthM * SCORE.pixelsPerMeter;
         const addM = Math.min(RING.fuelM, RING.maxFuelM - this.ringFuelM);
         this.ringFuelM += addM;
-        r.endAt = Math.min(full, r.endAt + addM * SCORE.pixelsPerMeter);
+        r.endAt = Math.min(full, this.flightCap(), r.endAt + addM * SCORE.pixelsPerMeter);
         this.bonus += RING.bonus;
         this.startPower('zoomies', RING.zoomMs, `Boost ring! +${RING.bonus}`);
         this.challengeEvent('ring');
@@ -5818,6 +6099,101 @@ export class GameScene extends Phaser.Scene {
         daily: { goalMeters: this.level.goalMeters, reward, streak: dailyStreak(p) },
       });
     });
+  }
+
+  // ---------- The worlds' new levels (3 December) ----------
+
+  /** Ice (Frozen Pond): a skid on landing, with a spray of ice. */
+  private skid(): void {
+    this.iceTween?.stop();
+    this.iceFactor = ICE.skid;
+    this.iceTween = this.tweens.addCounter({ from: ICE.skid, to: 1, duration: ICE.ms, ease: 'Quad.easeIn', onUpdate: (tw) => (this.iceFactor = tw.getValue() ?? 1) });
+    sfx.slide();
+    const x = this.pet.x + this.petW / 3;
+    const y = this.pet.y + this.pet.height / 2 - 2;
+    for (let i = 0; i < 7; i++) {
+      const bit = this.add.circle(x + Phaser.Math.Between(-6, 10), y, Phaser.Math.FloatBetween(1.2, 2.6), 0xffffff, 0.95).setDepth(1.5);
+      this.tweens.add({ targets: bit, x: bit.x + Phaser.Math.Between(10, 50), y: y - Phaser.Math.Between(4, 18), alpha: 0, duration: Phaser.Math.Between(260, 460), onComplete: () => bit.destroy() });
+    }
+    this.hint('ice-skid', 'Slippery! You skid after landing, so jump a little early');
+  }
+
+  /** Ice: now and then a fish swims by under the ice, in front of the trail. */
+  private updateIce(deltaMs: number): void {
+    if (!this.level.ice || this.state !== 'playing' || !this.textures.exists('ice-fish')) return;
+    this.iceFishAt -= deltaMs;
+    if (this.iceFishAt > 0) return;
+    this.iceFishAt = Phaser.Math.Between(ICE.fishMs[0], ICE.fishMs[1]);
+    const y = Phaser.Math.Between(GROUND_Y + 60, GAME_HEIGHT - 20);
+    const fish = this.art(this.add.image(GAME_WIDTH + 40, y, 'ice-fish'), Phaser.Math.FloatBetween(0.8, 1.3)).setDepth(0.91).setAlpha(0.6);
+    this.addDecor(fish);
+    // (it swims along, a little slower than the trail goes by)
+    (fish.body as Body).setVelocityX(-this.speed * 0.7);
+    this.tweens.add({ targets: fish, y: y + 6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /** Something cleared clean (jumped, slid or dove): the judges at a dog show score it; the print press prints a shirt. */
+  private onCleared(o: Img): void {
+    const key = o.texture.key;
+    if (this.level.judges && AGILITY.has(key)) this.judgeCard();
+    if (key === 'press') this.freshPrint(o);
+  }
+
+  /** A judge holds up a score card over the trail, and the score goes on the run. */
+  private judgeCard(): void {
+    const scores = ['9.0', '9.5', '9.5', '10', '10'];
+    const score = Phaser.Utils.Array.GetRandom(scores);
+    const x = this.pet.x + Phaser.Math.Between(60, 160);
+    const y = GROUND_Y - 150;
+    const card = this.add.container(x, y + 30).setDepth(10).setAlpha(0);
+    card.add(this.art(this.add.image(0, 0, 'judge-card')));
+    card.add(
+      this.add
+        .text(0, -5, score, { fontFamily: 'Arial, sans-serif', fontSize: '20px', fontStyle: 'bold', color: score === '10' ? '#d6402b' : '#1d2b1f', resolution: RENDER_SCALE })
+        .setOrigin(0.5),
+    );
+    this.bonus += score === '10' ? 10 : 5;
+    this.updateHud();
+    this.tweens.add({ targets: card, y, alpha: 1, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: card, alpha: 0, y: y - 20, delay: 900, duration: 380, onComplete: () => card.destroy() });
+    if (score === '10') sfx.ding();
+    this.hint('judges', 'The judges score every course piece you clear without a bump!');
+  }
+
+  /** Under the press: a fresh shirt with the pet's own picture on it pops out (and points). */
+  private freshPrint(o: Img): void {
+    const x = o.x;
+    const y = o.y + 30;
+    const shirt = this.add.container(x, y).setDepth(9.5);
+    shirt.add(this.art(this.add.image(0, 0, 'print-shirt'), 1.2));
+    const sp = this.petSprite;
+    const pic = this.add.image(0, 6, sp.texture.key, sp.frame.name).setFlipX(false);
+    pic.setScale(Math.min(30 / pic.width, 26 / pic.height));
+    shirt.add(pic);
+    this.bonus += PRESS_BONUS;
+    this.updateHud();
+    sfx.ding();
+    this.tweens.add({ targets: shirt, y: y - 120, x: x - 60, angle: -12, duration: 900, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: shirt, alpha: 0, delay: 1100, duration: 400, onComplete: () => shirt.destroy() });
+    this.toast(`Fresh print! +${PRESS_BONUS}`, this.darkSky ? '#fff8e8' : '#1f6f2a');
+    this.challengeEvent('print');
+  }
+
+  /** The cable a hanging ride runs on: across the screen for the zip-line, up to the roof for the lift. */
+  private drawRideCable(def: RideDef, img: Img): void {
+    const g = this.rideCable;
+    if (!g || !def.hang) return;
+    g.clear();
+    const k = img.displayWidth / def.w;
+    const top = img.y - img.displayHeight;
+    if (def.hang === 'zip') {
+      // (the cable runs a little downhill, to the next tree)
+      const y = top + 6 * k;
+      g.lineStyle(2, 0x2a2a2a, 0.9).lineBetween(-20, y - 18, GAME_WIDTH + 20, y + 18);
+    } else {
+      g.lineStyle(1.6, 0x2a2a2a, 0.9);
+      for (const px of [14, 186]) g.lineBetween(img.x + px * k, 0, img.x + px * k, top + 2);
+    }
   }
 
   // ---------- Boss chases (bosses.ts) ----------
@@ -5924,11 +6300,22 @@ export class GameScene extends Phaser.Scene {
     this.ballSpawned = true;
     for (const k of bossArt(def)) if (!this.textures.exists(k)) this.paintBossStandIn(k);
     const homeX = GAME_WIDTH - SAFE_X - 190;
+    // the otter's chase is all in the river: it starts a little way in front of the pet
+    if (def.view === 'swim') this.spawnWater(PET.homeX + 40, 1e7);
     const gy = this.groundAt(homeX);
     const img = this.art(this.add.image(homeX, gy + 4, def.art.ride).setOrigin(0.5, 1).setDepth(1.6), BOSS_SCALE);
     const shadow = this.add.image(homeX, gy + 2, 'shadow').setDisplaySize(img.displayWidth * 0.8, 12).setDepth(1.55);
-    // (a chase into the screen draws the boss itself, down the trail)
+    // (a chase into the screen draws the boss itself, down the trail; the otter swims, with no shadow)
     if (def.view === 'horizon' && this.level.horizon) [img, shadow].forEach((o) => o.setVisible(false));
+    if (def.view === 'swim') shadow.setVisible(false);
+    // the owl's chase is in the dark (on a level that isn't, it brings the dark), and its eyes glow over it
+    let eyes: Img | undefined;
+    if (def.view === 'dark') {
+      if (!this.nightLight) this.nightLight = this.add.image(0, 0, paintNightLight(this)).setDepth(3.5);
+      if (!this.textures.exists('owl-eyes')) paintBossArt2(this, 'owl');
+      eyes = this.art(this.add.image(homeX, gy, 'owl-eyes').setDepth(3.6), BOSS_SCALE);
+      this.tweens.add({ targets: eyes, alpha: { from: 1, to: 0.75 }, duration: 600, yoyo: true, repeat: -1 });
+    }
     const label = this.add
       .text(GAME_WIDTH - SAFE_X - 120, 44, '', { fontFamily: 'Arial, sans-serif', fontSize: '15px', fontStyle: 'bold', color: this.darkSky ? '#fff8e8' : '#1d2b1f', resolution: RENDER_SCALE })
       .setOrigin(0.5, 0)
@@ -5936,7 +6323,8 @@ export class GameScene extends Phaser.Scene {
       .setShadow(0, 1, this.darkSky ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.6)', 0)
       // (shown once the chase starts: the Home button sits there before)
       .setVisible(false);
-    this.boss = { def, img, shadow, homeX, mode: 'wait', tags: 0, plan: [], t: 0, nextAt: Infinity, lastArrive: 0, until: 0, hop: 0, label, goalPx: Infinity };
+    const lift = this.bossLiftGoal(def, 'wait', 0);
+    this.boss = { def, img, shadow, homeX, mode: 'wait', tags: 0, plan: [], t: 0, nextAt: Infinity, lastArrive: 0, until: 0, hop: 0, lift, eyes, label, goalPx: Infinity };
     // rocking on its ride
     this.tweens.add({ targets: img, angle: { from: -2, to: 2 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.updateHud();
@@ -5971,7 +6359,30 @@ export class GameScene extends Phaser.Scene {
     this.toast(b.def.intro, this.darkSky ? '#fff8e8' : '#1d2b1f');
     // a chase into the screen: the run into the screen does the boss (horizon.ts)
     if (b.def.view === 'horizon' && this.level.horizon) this.enterHorizon(true);
-    else this.bossRound(1700);
+    else {
+      // the saucer's chase: the rocket pack goes on at once, and never runs out
+      if (b.def.view === 'rocket') {
+        this.startRocket(true);
+        this.hint('boss-rocket', this.say('Hold your finger down to fly up, let go to come down', 'Hold Space to fly up, let go to come down'));
+      }
+      this.bossRound(b.def.view === 'rocket' ? 2200 : 1700);
+    }
+  }
+
+  /**
+   * How high a flying boss wants to be (px above the ground) in this part of
+   * the chase: the owl flies high and lands when it's dizzy; the saucer bobs
+   * up and down (so its throws come at all heights) and sinks when it's dizzy.
+   */
+  private bossLiftGoal(def: BossDef, mode: BossFight['mode'], t: number): number {
+    const m = BOSS_MOVES;
+    if (def.view === 'dark') return mode === 'dizzy' ? 0 : m.owlLift + Math.sin(t / 420) * 10 + (mode === 'away' ? 120 : 0);
+    if (def.view === 'rocket') {
+      if (mode === 'dizzy') return m.ufoDizzy;
+      if (mode === 'wait') return (m.ufoLow + m.ufoHigh) / 2;
+      return m.ufoLow + (m.ufoHigh - m.ufoLow) * (0.5 - 0.5 * Math.cos((t / m.ufoBobMs) * Math.PI * 2));
+    }
+    return 0;
   }
 
   /** A chase into the screen: what the run into the screen tells the game. */
@@ -6014,8 +6425,17 @@ export class GameScene extends Phaser.Scene {
     if (!b) return;
     b.t += deltaMs;
     const gy = this.groundAt(b.img.x);
-    b.img.y = gy + 4 - b.hop;
-    b.shadow.setPosition(b.img.x, gy + 2).setAlpha(Math.max(0.3, 1 - b.hop / 60));
+    b.lift += (this.bossLiftGoal(b.def, b.mode, b.t) - b.lift) * Math.min(1, (deltaMs / 1000) * 3);
+    // (the otter swims, low in the river and bobbing)
+    if (b.def.view === 'swim') b.img.y = SURFACE_Y + BOSS_MOVES.swimSink - b.hop + Math.sin(b.t / 300) * 2;
+    else b.img.y = gy + 4 - b.hop - b.lift;
+    b.shadow.setPosition(b.img.x, gy + 2).setAlpha(Math.max(0.15, 1 - (b.hop + b.lift) / 60) * (b.lift > 0 ? 0.6 : 1));
+    if (b.eyes) {
+      // the glow is on its eyes while it flies (it's dizzy on the ground in the light)
+      const e = BOSS_MOVES.owlEyes;
+      const fx = b.img.flipX ? 1 - e.x : e.x;
+      b.eyes.setPosition(b.img.x + (fx - 0.5) * b.img.displayWidth, b.img.y - (1 - e.y) * b.img.displayHeight).setVisible(b.img.texture.key !== b.def.art.dizzy && b.img.x < GAME_WIDTH + 100);
+    }
     if (b.mode === 'throwing') {
       if (b.plan.length && b.t >= b.nextAt) this.bossThrow(b.plan.shift()!);
       // the last throw has gone by: time for the dizzy spell
@@ -6034,7 +6454,35 @@ export class GameScene extends Phaser.Scene {
 
   private bossLandX(kind: BossThrow): number {
     const b = this.boss!;
-    return b.img.x - b.img.displayWidth * 0.55 - (kind === 'fly' ? 0 : 20);
+    return b.img.x - b.img.displayWidth * 0.55 - (kind === 'fly' || b.def.view === 'rocket' ? 0 : 20);
+  }
+
+  /**
+   * Where a thrown thing goes (its middle's y) for a picture whose painted bottom
+   * is `bottom` px below its middle: on the trail, or at head height for a fly;
+   * floating in the river (or at head height, to dive under) in the otter's
+   * chase; at the saucer's own height in the rocket chase.
+   */
+  private bossThrowY(kind: BossThrow, landX: number, bottom: number): number {
+    const b = this.boss!;
+    const gy = this.groundAt(landX);
+    const view = b.def.view;
+    if (view === 'swim') return kind === 'fly' ? SURFACE_Y - 14 + this.overheadDrop() - bottom : SURFACE_Y + 8 - bottom;
+    if (view === 'rocket') {
+      const at = b.img.y - b.img.displayHeight * 0.4;
+      return Phaser.Math.Clamp(at, ROCKET.topY + 30, gy - 2 - bottom);
+    }
+    return kind === 'fly' ? gy - BOSS_FLY_BOTTOM + this.overheadDrop() - bottom : gy + 2 - bottom;
+  }
+
+  /** The hint for the first thrown thing of each kind: what to do about it in this chase. */
+  private bossHint(kind: BossThrow): void {
+    const def = this.boss!.def;
+    if (def.view === 'rocket') this.hint('boss-dodge-rocket', this.say('Fly over it, or let go and drop under it!', 'Hold Space to fly over it, or let go to drop under it!'));
+    else if (def.view === 'swim' && kind === 'fly') this.hint('boss-dive', this.say(`Swipe down to dive under ${def.flyName}!`, `Press ↓ to dive under ${def.flyName}!`));
+    else if (def.view === 'swim') this.hint('boss-hop', this.say('Tap to hop over it!', 'Press Space to hop over it!'));
+    else if (kind === 'fly') this.hint('boss-fly', this.say(`Swipe down to slide under ${def.flyName}!`, `Press ↓ to slide under ${def.flyName}!`));
+    else this.hint('boss-jump', this.say('Tap to jump it!', 'Press Space to jump it!'));
   }
 
   /** The boss throws one thing: it arcs out of its paw onto the trail (or straight at the pet's head). */
@@ -6048,14 +6496,17 @@ export class GameScene extends Phaser.Scene {
     sfx.whistle();
     const key = def.things[kind];
     const landX = this.bossLandX(kind);
-    const gy = this.groundAt(landX);
     // (its painted part's bottom on the ground, or BOSS_FLY_BOTTOM above it; lower over a small pet)
     const res = resOf(this, key);
     const box = artBox(this, key);
     const h = this.textures.get(key).getSourceImage().height / res;
     const bottom = (box.y + box.h) / res - h / 2;
-    const y = kind === 'fly' ? gy - BOSS_FLY_BOTTOM + this.overheadDrop() - bottom : gy + 2 - bottom;
-    const from = { x: b.img.x - b.img.displayWidth * 0.3, y: b.img.y - b.img.displayHeight * 0.72 };
+    const y = this.bossThrowY(kind, landX, bottom);
+    const view = def.view;
+    // (the saucer zaps things straight out of its front; the owl drops them from its talons)
+    const from = view === 'rocket' ? { x: b.img.x - b.img.displayWidth * 0.4, y } : view === 'dark' ? { x: b.img.x - b.img.displayWidth * 0.1, y: b.img.y - b.img.displayHeight * 0.15 } : { x: b.img.x - b.img.displayWidth * 0.3, y: b.img.y - b.img.displayHeight * 0.72 };
+    const arc = view === 'rocket' ? 0 : kind === 'fly' ? 20 : 70;
+    const spins = kind !== 'fly' && view !== 'rocket';
     const flying = this.art(this.add.image(from.x, from.y, key).setDepth(1.7));
     const k = { t: 0 };
     this.tweens.add({
@@ -6064,18 +6515,25 @@ export class GameScene extends Phaser.Scene {
       duration: 320,
       onUpdate: () => {
         const t = k.t;
-        flying.setPosition(from.x + (landX - from.x) * t, from.y + (y - from.y) * t - (kind === 'fly' ? 20 : 70) * 4 * t * (1 - t));
-        if (kind !== 'fly') flying.setAngle(-300 * t);
+        flying.setPosition(from.x + (landX - from.x) * t, from.y + (y - from.y) * t - arc * 4 * t * (1 - t));
+        if (spins) flying.setAngle(-300 * t);
       },
       onComplete: () => {
         flying.destroy();
         if (this.state !== 'playing' || !this.boss) return;
         const o = this.addObstacle(landX, y, key, kind === 'fly');
         o.setData('vx', BOSS_VX[kind]);
-        if (kind === 'roll') this.tweens.add({ targets: o, angle: { from: -8, to: 8 }, duration: 160, yoyo: true, repeat: -1 });
-        if (kind === 'fly') this.tweens.add({ targets: o, scaleY: o.scaleY * 0.8, duration: 120, yoyo: true, repeat: -1 });
-        if (kind === 'fly') this.hint('boss-fly', this.say(`Swipe down to slide under ${def.flyName}!`, `Press ↓ to slide under ${def.flyName}!`));
-        else this.hint('boss-jump', this.say('Tap to jump it!', 'Press Space to jump it!'));
+        if (view === 'swim' && kind !== 'fly') {
+          // floating, low in the water behind its surface (landing on top is fine, as on a log)
+          o.setDepth(1.95).setData('float', true);
+          this.tweens.add({ targets: o, angle: { from: -4, to: 4 }, duration: kind === 'roll' ? 420 : 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        } else if (view === 'rocket') {
+          this.tweens.add({ targets: o, angle: kind === 'drop' ? 360 : { from: -6, to: 6 }, duration: kind === 'drop' ? 5000 : 200, yoyo: kind !== 'drop', repeat: -1 });
+        } else {
+          if (kind === 'roll') this.tweens.add({ targets: o, angle: { from: -8, to: 8 }, duration: 160, yoyo: true, repeat: -1 });
+          if (kind === 'fly') this.tweens.add({ targets: o, scaleY: o.scaleY * 0.8, duration: 120, yoyo: true, repeat: -1 });
+        }
+        this.bossHint(kind);
       },
     });
     // when it gets to the pet, and when the next throw goes so the one after comes a fair while later
@@ -6272,40 +6730,67 @@ export class GameScene extends Phaser.Scene {
 }
 
 /** The pet's extra poses a level uses: from behind on the runs into the screen, swimming and diving in the water. */
-function posesFor(l: LevelDef): Pose[] {
-  return [...(l.horizon ? BACK_POSES : []), 'ready', 'catch', ...(l.swim ? (['swim', 'dive'] as Pose[]) : [])];
+function posesFor(l: LevelDef, swim = !!l.swim): Pose[] {
+  return [...(l.horizon ? BACK_POSES : []), 'ready', 'catch', ...(swim ? (['swim', 'dive'] as Pose[]) : [])];
 }
 
 /** The painted pictures a level needs (each fetched only once): sky, scenery, the pet, props and critters. */
-function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice): void {
+/** swimChase: a boss chase in the water on this level (the otter), so the water and the swim poses come too. */
+function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase = false): void {
   const t = l.theme;
   if (t.skyImage && !scene.textures.exists(`sky-${l.art}`)) scene.load.image(`sky-${l.art}`, t.skyImage);
   for (const layer of t.layers) if (layer.src && !scene.textures.exists(layer.key)) scene.load.image(layer.key, layer.src);
   // the pet's painted sprites, if it has them (and from behind, for the runs into the screen)
   queuePetArt(scene, pet);
   if (slothWanted() && !paintedWithSloth(pet)) queueSloth(scene);
-  queuePoses(scene, pet, posesFor(l));
+  queuePoses(scene, pet, posesFor(l, !!l.swim || swimChase));
   // the painted props and critters this level uses (anything without a file is painted in code)
   // (the tunnels have stones in them; the runs into the screen and the water have their own things)
   const kinds = [...(Object.keys(l.obstacles) as ObstacleKind[]), ...(l.dig ? (['rock'] as ObstacleKind[]) : []), ...(l.horizon?.obstacles ?? [])];
   const swimKeys = (l.swim?.obstacles ?? []).flatMap((k) => [SWIMMERS[k].key, SWIMMERS[k].fallback?.key ?? SWIMMERS[k].key]).concat(
-    l.swim ? ['water', 'water-cap', 'water-cap-blend', 'water-far', 'water-far-cap', 'splash-burst', 'bubbles'] : [],
+    l.swim || swimChase ? ['water', 'water-cap', 'water-cap-blend', 'water-far', 'water-far-cap', 'splash-burst', 'bubbles'] : [],
     l.swim?.obstacles.includes('footbridge') ? ['wood-post', 'footbridge-post', 'footbridge-gap', 'post-ripple'] : [],
   );
   const extras = [
     ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', 'hz-lamp', 'hz-shop', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
+    // (the worlds' runs into the screen line the trail with the level's own props)
+    ...(l.horizon?.scenery === 'snow' ? ['tree-snow'] : l.horizon?.scenery === 'mine' ? ['rock'] : l.horizon?.scenery === 'comet' ? ['ice-rock'] : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
-    ...(l.rocket ? ['rocket-pack', l.rocket.rock, 'boost-ring-back', 'boost-ring-front'] : []),
+    ...(l.rocket ? ['rocket-pack', l.rocket.rock, ...(l.rocket.rocks ?? []), 'boost-ring-back', 'boost-ring-front'] : []),
     // a ride (and a boat's water), springboards and speed strips
     ...(l.ride ? [RIDES[l.ride.kind].key] : []),
     ...(l.ride?.kind === 'boat' ? ['water', 'water-cap', 'water-cap-blend'] : []),
     ...(l.boost ? ['springboard', 'speed-strip'] : []),
+    // (the gold springboard and the secret sky run it goes up to)
+    ...(l.boost?.gold ? ['springboard-gold', ...SKY_ART] : []),
     ...(l.ball ? [l.ball] : []),
+    // (Elon's worlds art: power-ups and signs on every level, and each new level's own extras)
+    ...ALWAYS_ART,
+    ...(l.judges ? ['judge-card'] : []),
+    ...('jack-o' in l.obstacles ? ['lantern-glow'] : []),
+    ...(l.ice ? ['ice-fish'] : []),
+    ...('press' in l.obstacles || 'shirt-cart' in l.obstacles ? ['print-shirt'] : []),
+    ...(l.rocket ? ['fuel-cell'] : []),
+    ...(l.swim?.extras?.includes('ducks') ? ['hz-duck', 'hz-duckling'] : []),
+    ...(l.horizon ? horizonExtras(l.horizon) : []),
     // (a cat chases a ball of yarn)
     ...(pet.species === 'cat' ? ['toss-yarn'] : []),
   ];
   queueArt(scene, [...propKeys(kinds), ...swimKeys, ...extras, ...critterKeys(l)]);
+}
+
+/** A run into the screen's own painted things: its look's props, its extras and its zones' tiles. */
+function horizonExtras(h: NonNullable<LevelDef['horizon']>): string[] {
+  const keys = ['hz-arch', 'hz-gap'];
+  if (h.extras?.includes('ducks')) keys.push('hz-pond', 'hz-duck', 'hz-duckling');
+  if (h.extras?.includes('weave')) keys.push('weave');
+  if (h.scenery === 'snow') keys.push('hz-flag');
+  if (h.scenery === 'mine') keys.push('mine-beam', 'mine-post', 'crystal', 'hz-cart');
+  if (h.scenery === 'comet') keys.push('crystal');
+  if (h.scenery === 'woods' || h.zones?.some((z) => z.kind === 'forest')) keys.push('hz-ground-forest', 'hz-ground-marsh', 'hz-road-boards', 'hz-near-woods');
+  if (h.zones?.some((z) => z.kind === 'boardwalk')) keys.push('hz-ground-marsh', 'hz-road-boards');
+  return keys;
 }
 
 /** How light a color is (0 to 255). */

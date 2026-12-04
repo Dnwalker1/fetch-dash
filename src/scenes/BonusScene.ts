@@ -6,13 +6,16 @@ import { artScale } from '../art/paint';
 import { petFrameUrls, petLookFor, queuePetArt, type PetLook } from '../art/petLook';
 import { SIZE_SCALE, loadPet, savePet, type PetChoice } from '../art/pets';
 import { paintTreats } from '../art/props';
+import { paintTossVariants } from '../art/bonusArt2';
+import { paintMoonArt } from '../art/round2';
+import { paintCritters } from '../art/critters';
 import * as sfx from '../audio/sfx';
 import * as music from '../audio/music';
 import { BONUS, DESIGN_WIDTH, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_X } from '../config';
 import { cap, displayName, loadHero } from '../hero/store';
 import { bossById } from '../bosses';
 import { todaysRun } from '../daily';
-import { loadProgress, saveProgress, type Progress } from '../levels';
+import { BONUS_NAMES, bonusGame, loadProgress, saveProgress, type BonusKind, type Progress } from '../levels';
 import { recordBonus } from '../awards';
 import { cardsOpen, closeCards, openBonusEnd, type CardHost } from '../ui/cards';
 
@@ -51,9 +54,8 @@ export const BONUS_TEXTURES = [
   'toss-sky', 'toss-lawn', 'toss-hedge', 'toss-ring', 'toss-pile', 'toss-pile-cat', 'toss-yarn', 'toss-sprinkler', 'toss-drop', 'toss-shadow',
 ];
 
-// TODO(cats): a second mode with a toy on a string (a feather wand). The
-// player drags the wand around the lawn and the cat chases it and pounces.
-// Not part of this draft.
+/** Beach Frisbee's and Space Fetch's pictures (src/art/bonusArt2.ts paints stand-ins; the crab and moon ball are the runner's). */
+export const TOSS_VARIANT_TEXTURES = ['beach-sky', 'beach-lawn', 'beach-hedge', 'frisbee', 'crab', 'moon-sky', 'moon-lawn', 'moon-hedge', 'moon-ball'];
 
 type Img = Phaser.GameObjects.Image;
 type Phase = 'ready' | 'fetch' | 'over';
@@ -75,7 +77,12 @@ interface Flight {
 }
 
 interface Ball extends Flight {
-  state: 'tee' | 'free' | 'mouth' | 'home';
+  /** crab: a crab has it (Beach Frisbee); gone: the crab got away with it */
+  state: 'tee' | 'free' | 'mouth' | 'home' | 'crab' | 'gone';
+  /** sideways push while it's up (Space Fetch's wobbly low gravity), ground px/s per s */
+  wind: number;
+  /** when it last came to a stop on the ground (for the crab) */
+  stillSince: number;
   img: Img;
   shadow: Img;
   airCaught: boolean;
@@ -220,7 +227,7 @@ function noseOf(scene: Phaser.Scene, key: string, frame: string | number): Point
 function stepBall(b: Flight, dt: number, k: Bounce): { landed?: boolean; bounced?: boolean; wall?: boolean } {
   const ev: { landed?: boolean; bounced?: boolean; wall?: boolean } = {};
   if (!b.rolling) {
-    b.vz -= BONUS.gravity * dt;
+    b.vz -= BONUS.gravity * feel.gravity * dt;
     b.z += b.vz * dt;
     if (b.z <= 0) {
       b.z = 0;
@@ -276,8 +283,8 @@ function stepBall(b: Flight, dt: number, k: Bounce): { landed?: boolean; bounced
 
 /** A throw's ground speed and lift for an aim (radians off straight up the lawn) and power (0 to 1). */
 function launchSpeeds(angle: number, power: number): { vx: number; vy: number; vz: number } {
-  const s = Phaser.Math.Linear(BONUS.throwSpeed[0], BONUS.throwSpeed[1], power);
-  return { vx: Math.sin(angle) * s, vy: -Math.cos(angle) * s, vz: Phaser.Math.Linear(BONUS.throwLift[0], BONUS.throwLift[1], power) };
+  const s = Phaser.Math.Linear(BONUS.throwSpeed[0], BONUS.throwSpeed[1], power) * feel.speed;
+  return { vx: Math.sin(angle) * s, vy: -Math.cos(angle) * s, vz: Phaser.Math.Linear(BONUS.throwLift[0], BONUS.throwLift[1], power) * feel.lift };
 }
 
 /** Each ball's turn and power next to the aimed throw, for 1, 2 or 3 balls at once. */
@@ -287,6 +294,50 @@ const SPREAD: [number, number][][] = [
   [[-0.3, 0.85], [0, 1], [0.3, 0.68]],
 ];
 
+/**
+ * The same game on a beach and on the Moon (3 December). Beach Frisbee: the
+ * frisbee floats a little and hardly bounces in the sand, waves wash up the
+ * beach and push it toward you, and a crab sneaks off with one left lying
+ * too long. Space Fetch: low gravity, so the ball hangs in the air, bounces
+ * a long way and wobbles sideways.
+ */
+type Variant = 'toss' | 'frisbee' | 'spacefetch';
+interface Feel {
+  /** gravity, ground speed and lift next to Backyard Toss's */
+  gravity: number;
+  speed: number;
+  lift: number;
+  /** most sideways wobble while up, ground px/s per s (Space Fetch) */
+  wind: number;
+  /** the ball's bounce (both species) */
+  bounce?: Bounce;
+  sky: string;
+  lawn: string;
+  hedge: string;
+  ball?: string;
+  /** the ball's size next to the picture, at full depth */
+  ballSize?: number;
+}
+const FEELS: Record<Variant, Feel> = {
+  toss: { gravity: 1, speed: 1, lift: 1, wind: 0, sky: 'toss-sky', lawn: 'toss-lawn', hedge: 'toss-hedge' },
+  frisbee: {
+    gravity: 0.6, speed: 0.88, lift: 0.76, wind: 0,
+    bounce: { bounce: 0.18, grip: 0.55, friction: 380, bounces: 1 },
+    sky: 'beach-sky', lawn: 'beach-lawn', hedge: 'beach-hedge', ball: 'frisbee', ballSize: 1,
+  },
+  spacefetch: {
+    gravity: 0.35, speed: 0.52, lift: 0.7, wind: 70,
+    bounce: { bounce: 0.75, grip: 0.9, friction: 160, bounces: 6 },
+    sky: 'moon-sky', lawn: 'moon-lawn', hedge: 'moon-hedge', ball: 'moon-ball', ballSize: 0.85,
+  },
+};
+/** The round being played (stepBall and launchSpeeds read it). */
+let feel: Feel = FEELS.toss;
+/** Beach Frisbee: a wave every so often (ms), how far down the beach it reaches, and its push. */
+const WAVE = { every: [6000, 9000] as [number, number], upMs: 1300, downMs: 1700, reach: 210, push: 300, maxZ: 40 };
+/** Beach Frisbee: a frisbee lying still this long gets taken by a crab, which scuttles at this ground speed. */
+const CRAB = { afterMs: 3500, speed: 150, carry: 95, reach: 30 };
+
 export class BonusScene extends Phaser.Scene {
   private progress!: Progress;
   private choice!: PetChoice;
@@ -294,6 +345,14 @@ export class BonusScene extends Phaser.Scene {
   private kind!: Bounce;
   private ballKey!: string;
   private after?: number;
+  private variant: Variant = 'toss';
+  /** handed over to MiniScene (this scene is on its way out) */
+  private away = false;
+  private ink = '#1d2b1f';
+  private wave = { next: 0, at: -1e9, y: 0 };
+  private waveG?: Phaser.GameObjects.Graphics;
+  private crab?: { img: Img; x: number; y: number; ball?: Ball; target: Ball; leaving: boolean; side: number };
+  private crabbed = 0;
   private phase: Phase = 'ready';
   private paused = false;
   /** ms of play so far (stops while paused) */
@@ -372,11 +431,11 @@ export class BonusScene extends Phaser.Scene {
    */
   private widenYard(): void {
     const s = (key: string) => artScale(this, key);
-    for (const [key, y, depth] of [['toss-sky', 0, -30], ['toss-lawn', LAWN_TOP, -25]] as const) {
+    for (const [key, y, depth] of [[feel.sky, 0, -30], [feel.lawn, LAWN_TOP, -25]] as const) {
       this.add.image(0, y, key).setOrigin(1, 0).setScale(s(key)).setFlipX(true).setDepth(depth);
       this.add.image(DESIGN_WIDTH, y, key).setOrigin(0, 0).setScale(s(key)).setFlipX(true).setDepth(depth);
     }
-    const hs = s('toss-hedge');
+    const hs = s(feel.hedge);
     const r = 1 / hs; // picture px per game px
     // The border's grass-side edge (game px in its picture): from (215, 12) at the fence to (0, 240)
     const EDGE = { top: 14, atSide: 240, slope: 228 / 215 };
@@ -400,7 +459,7 @@ export class BonusScene extends Phaser.Scene {
         const sx = (side + 1) / cut.w;
         const sy = h / cut.h;
         this.add
-          .image(x0 - cut.x * sx, y - cut.y * sy, 'toss-hedge')
+          .image(x0 - cut.x * sx, y - cut.y * sy, feel.hedge)
           .setOrigin(0, 0)
           .setCrop(cut.x, cut.y, cut.w, cut.h)
           .setScale(sx, sy)
@@ -415,7 +474,7 @@ export class BonusScene extends Phaser.Scene {
       // the border runs 245 px across for 305 px down, from the fence to the screen's side
       for (const k of [0.5, 1]) {
         this.add
-          .image((right ? DESIGN_WIDTH : 0) + 245 * k * (right ? 1 : -1), LAWN_TOP + 305 * k, 'toss-hedge')
+          .image((right ? DESIGN_WIDTH : 0) + 245 * k * (right ? 1 : -1), LAWN_TOP + 305 * k, feel.hedge)
           .setOrigin(right ? 1 : 0, 0)
           .setScale(hs)
           .setFlipX(right)
@@ -426,17 +485,32 @@ export class BonusScene extends Phaser.Scene {
 
   preload(): void {
     queuePetArt(this, loadPet());
-    queueArt(this, ['ball', ...BONUS_TEXTURES]);
+    queueArt(this, ['ball', ...BONUS_TEXTURES, ...TOSS_VARIANT_TEXTURES]);
   }
 
-  create(data?: { after?: number }): void {
+  create(data?: { after?: number; game?: BonusKind }): void {
+    // The side-on bonus games are their own scene (MiniScene)
+    const asked = new URLSearchParams(location.search).get('bonus') as BonusKind | null;
+    const game = data?.game ?? (data?.after !== undefined ? bonusGame(data.after) : asked && asked in BONUS_NAMES ? asked : 'toss');
+    if (game !== 'toss' && game !== 'frisbee' && game !== 'spacefetch') {
+      this.away = true;
+      this.scene.start('mini', { after: data?.after, game });
+      return;
+    }
+    this.away = false;
+    this.variant = game;
+    feel = FEELS[game];
+    this.ink = game === 'spacefetch' ? '#f4f6ff' : '#1d2b1f';
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(CX, GAME_HEIGHT / 2);
     this.after = data?.after;
     this.progress = loadProgress();
     this.choice = loadPet();
     const cat = this.choice.species === 'cat';
-    this.kind = BONUS[this.choice.species];
-    this.ballKey = cat ? 'toss-yarn' : 'ball';
+    this.kind = feel.bounce ?? BONUS[this.choice.species];
+    this.ballKey = feel.ball ?? (cat ? 'toss-yarn' : 'ball');
+    this.wave = { next: Phaser.Math.Between(WAVE.every[0], WAVE.every[1]), at: -1e9, y: 0 };
+    this.crab = undefined;
+    this.crabbed = 0;
     this.phase = 'ready';
     this.paused = false;
     this.clock = 0;
@@ -460,12 +534,16 @@ export class BonusScene extends Phaser.Scene {
     markArt(this);
     paintTreats(this); // the shadow (and the ball, if its picture didn't load)
     paintBonusArt(this);
+    paintTossVariants(this);
+    paintMoonArt(this);
+    paintCritters(this);
 
     // The yard: sky and back fence, the lawn, the garden borders, the circle
-    this.add.image(0, 0, 'toss-sky').setOrigin(0, 0).setScale(artScale(this, 'toss-sky')).setDepth(-30);
-    this.add.image(0, LAWN_TOP, 'toss-lawn').setOrigin(0, 0).setScale(artScale(this, 'toss-lawn')).setDepth(-25);
-    this.add.image(0, LAWN_TOP, 'toss-hedge').setOrigin(0, 0).setScale(artScale(this, 'toss-hedge')).setDepth(-20);
-    this.add.image(DESIGN_WIDTH, LAWN_TOP, 'toss-hedge').setOrigin(1, 0).setScale(artScale(this, 'toss-hedge')).setFlipX(true).setDepth(-20);
+    this.add.image(0, 0, feel.sky).setOrigin(0, 0).setScale(artScale(this, feel.sky)).setDepth(-30);
+    this.add.image(0, LAWN_TOP, feel.lawn).setOrigin(0, 0).setScale(artScale(this, feel.lawn)).setDepth(-25);
+    this.add.image(0, LAWN_TOP, feel.hedge).setOrigin(0, 0).setScale(artScale(this, feel.hedge)).setDepth(-20);
+    this.add.image(DESIGN_WIDTH, LAWN_TOP, feel.hedge).setOrigin(1, 0).setScale(artScale(this, feel.hedge)).setFlipX(true).setDepth(-20);
+    this.waveG = this.variant === 'frisbee' ? this.add.graphics().setDepth(-6) : undefined;
     if (VIEW_L < 0) this.widenYard();
     const rs = artScale(this, 'toss-ring');
     this.ring = this.add.image(RING.x, RING.y, 'toss-ring').setScale(rs).setDepth(-5).setAlpha(0.8);
@@ -500,6 +578,8 @@ export class BonusScene extends Phaser.Scene {
     this.spray.setDepth(sp.y + 1);
     this.sprinklerOn = false;
     this.sprinklerNext = 6000;
+    // (only the backyard has a sprinkler)
+    this.sprinkler.setVisible(this.variant === 'toss');
 
     // The pet
     this.pet = { x: SIT.x, y: SIT.y, vx: 0, vy: 0, face: -1 };
@@ -724,7 +804,7 @@ export class BonusScene extends Phaser.Scene {
     const sp = this.petSprite;
     const n = noseOf(this, sp.texture.key, sp.frame.name);
     const f = this.pet.face;
-    const r = BALL_R * BALL_SIZE[this.choice.species] * depthScale(this.pet.y);
+    const r = BALL_R * (feel.ballSize ?? BALL_SIZE[this.choice.species]) * depthScale(this.pet.y);
     return {
       x: sp.x + f * ((n.x - this.look.originX) * sp.displayWidth - r * 0.6),
       y: sp.y - (1 - n.y) * sp.displayHeight + r * 0.8,
@@ -760,6 +840,8 @@ export class BonusScene extends Phaser.Scene {
       img: this.add.image(x, y, this.ballKey),
       shadow: this.add.image(x, y, 'toss-shadow').setDepth(-3),
       airCaught: false,
+      wind: 0,
+      stillSince: 0,
       thrownAt: 0,
       from: { x, y },
       trail: [],
@@ -808,8 +890,9 @@ export class BonusScene extends Phaser.Scene {
     tees.forEach((b, i) => {
       const [turn, f] = spread[i];
       const v = launchSpeeds(Phaser.Math.Clamp(angle + turn, -MAX_AIM - 0.25, MAX_AIM + 0.25), Phaser.Math.Clamp(power * f, 0.06, 1));
-      Object.assign(b, { ...v, z: LAUNCH_Z, bounces: 0, rolling: false, landed: false, state: 'free', thrownAt: this.clock, airCaught: false });
-      b.peak = LAUNCH_Z + Math.max(v.vz, 1) ** 2 / (2 * BONUS.gravity);
+      Object.assign(b, { ...v, z: LAUNCH_Z, bounces: 0, rolling: false, landed: false, state: 'free', thrownAt: this.clock, airCaught: false, stillSince: 0 });
+      b.peak = LAUNCH_Z + Math.max(v.vz, 1) ** 2 / (2 * BONUS.gravity * feel.gravity);
+      b.wind = Phaser.Math.FloatBetween(-feel.wind, feel.wind);
       b.from = { x: b.x, y: b.y };
       b.trail = [];
     });
@@ -838,12 +921,14 @@ export class BonusScene extends Phaser.Scene {
   }
 
   private updateBalls(dt: number): void {
-    const cat = this.choice.species === 'cat';
+    const yarn = this.ballKey === 'toss-yarn';
     for (const b of this.balls) {
       if (b.state === 'tee') {
         b.z = Math.abs(Math.sin(this.clock / 230 + b.x * 0.1)) * 5; // little hops while it waits
       } else if (b.state === 'free') {
         this.sprinklerPush(b, dt);
+        this.wavePush(b, dt);
+        if (!b.rolling && b.wind) b.vx += b.wind * dt;
         const sx = b.x;
         const sy = b.y - b.z * depthScale(b.y);
         stepBall(b, dt, this.kind);
@@ -851,12 +936,16 @@ export class BonusScene extends Phaser.Scene {
         const ds = depthScale(b.y);
         const moved = Math.hypot(b.x - sx, b.y - b.z * ds - sy);
         const r = BALL_R * BALL_SIZE.dog * ds;
-        if (moved > 0.05) b.img.rotation += (moved / r) * (b.vx >= 0 ? 1 : -1) * (b.rolling ? 1 : 0.4);
+        // a frisbee spins flat as it flies, and doesn't roll
+        if (this.variant === 'frisbee') b.img.rotation = b.rolling ? 0 : b.img.rotation + dt * 9;
+        else if (moved > 0.05) b.img.rotation += (moved / r) * (b.vx >= 0 ? 1 : -1) * (b.rolling ? 1 : 0.4);
+        const still = b.rolling && Math.hypot(b.vx, b.vy) < 1;
+        b.stillSince = still ? b.stillSince || this.clock : 0;
       } else if (b.state === 'mouth') {
         this.holdInMouth(b);
       }
       // yarn leaves a thin trail that fades
-      if (cat && (b.state === 'free' || b.state === 'mouth')) {
+      if (yarn && (b.state === 'free' || b.state === 'mouth')) {
         const ds = depthScale(b.y);
         const at = { x: b.x, y: b.y - b.z * ds };
         const last = b.trail[b.trail.length - 1];
@@ -867,8 +956,13 @@ export class BonusScene extends Phaser.Scene {
   }
 
   private drawBalls(): void {
-    const base = BALL_SIZE[this.choice.species];
+    const base = feel.ballSize ?? BALL_SIZE[this.choice.species];
     for (const b of this.balls) {
+      if (b.state === 'gone') {
+        b.img.setVisible(false);
+        b.shadow.setVisible(false);
+        continue;
+      }
       const inMouth = b.state === 'mouth';
       // The pet was just drawn this frame: put a carried ball at its mouth now, so it
       // never trails a frame behind (and sits right from the first frame of a catch)
@@ -970,7 +1064,7 @@ export class BonusScene extends Phaser.Scene {
     }
     this.ringPulse.timeScale = 1;
     this.ring.clearTint();
-    if (this.balls.every((x) => x.state === 'home')) this.readyAt = this.clock + 450;
+    if (this.balls.every((x) => x.state === 'home' || x.state === 'gone')) this.readyAt = this.clock + 450;
   }
 
   // ---------- Golden treats ----------
@@ -1024,6 +1118,7 @@ export class BonusScene extends Phaser.Scene {
   // ---------- The sprinkler ----------
 
   private updateSprinkler(): void {
+    if (this.variant !== 'toss') return;
     if (this.phase === 'over' || !this.started) {
       if (this.sprinklerOn) this.setSprinkler(false);
       return;
@@ -1054,6 +1149,156 @@ export class BonusScene extends Phaser.Scene {
     const f = (s.push * (1 - d / s.reach) * dt) / Math.max(d, 1);
     b.vx += dx * f;
     b.vy += dy * f;
+  }
+
+  // ---------- Beach Frisbee: waves and the crab ----------
+
+  /** How far down the beach the wave reaches now (0 to 1), and whether it's still coming in. */
+  private waveNow(): { f: number; rising: boolean } {
+    const t = this.clock - this.wave.at;
+    if (t < 0 || t > WAVE.upMs + WAVE.downMs) return { f: 0, rising: false };
+    if (t < WAVE.upMs) return { f: Math.sin((t / WAVE.upMs) * (Math.PI / 2)), rising: true };
+    return { f: Math.cos(((t - WAVE.upMs) / WAVE.downMs) * (Math.PI / 2)), rising: false };
+  }
+
+  private updateWave(): void {
+    const g = this.waveG;
+    if (!g) return;
+    if (this.started && this.phase !== 'over' && this.clock >= this.wave.next) {
+      this.wave.at = this.clock;
+      this.wave.next = this.clock + WAVE.upMs + WAVE.downMs + Phaser.Math.Between(WAVE.every[0], WAVE.every[1]);
+      if (!this.shown.has('wave')) {
+        this.shown.add('wave');
+        this.toast('Here comes a wave!', '#bfeaff', 1400);
+      }
+    }
+    const { f } = this.waveNow();
+    g.clear();
+    if (f <= 0.01) return;
+    const top = BONUS.fenceY;
+    const edge = top + WAVE.reach * f;
+    this.wave.y = edge;
+    const pts: Point[] = [];
+    const steps = 24;
+    for (let i = 0; i <= steps; i++) {
+      const y = top + (edge - top) * (i / steps);
+      pts.push({ x: CX - halfWidthAt(y), y });
+    }
+    // the wet foamy edge wobbles as it comes in
+    const hw = halfWidthAt(edge);
+    for (let i = 0; i <= steps; i++) {
+      const x = CX - hw + (2 * hw * i) / steps;
+      pts.push({ x, y: edge + Math.sin(i * 1.7 + this.clock / 160) * 4 * depthScale(edge) });
+    }
+    for (let i = steps; i >= 0; i--) {
+      const y = top + (edge - top) * (i / steps);
+      pts.push({ x: CX + halfWidthAt(y), y });
+    }
+    g.fillStyle(0x6ec8ee, 0.45 * Math.min(1, f * 2)).fillPoints(pts, true);
+    g.lineStyle(5 * depthScale(edge), 0xffffff, 0.85 * Math.min(1, f * 2));
+    g.beginPath();
+    pts.slice(steps + 1, steps * 2 + 2).forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+    g.strokePath();
+  }
+
+  /** A coming-in wave washes a low frisbee down the beach, toward the near edge. */
+  private wavePush(b: Ball, dt: number): void {
+    if (!this.waveG) return;
+    const w = this.waveNow();
+    if (!w.rising || b.z > WAVE.maxZ || b.y > this.wave.y) return;
+    b.vy += WAVE.push * dt * 2;
+    b.rolling = b.z <= 0 ? true : b.rolling;
+    b.stillSince = 0;
+  }
+
+  private updateCrab(dt: number): void {
+    if (this.variant !== 'frisbee') return;
+    if (!this.crab) {
+      if (this.phase !== 'fetch') return;
+      const b = this.balls.find(
+        (x) => x.state === 'free' && x.stillSince && this.clock - x.stillSince > CRAB.afterMs && groundDist(x.x, x.y, this.pet.x, this.pet.y) > 90,
+      );
+      if (!b) return;
+      const side = b.x < CX ? -1 : 1;
+      const y = b.y;
+      const x = CX + side * (halfWidthAt(y) + 30);
+      const img = this.add.image(x, y, 'crab').setOrigin(0.5, artFromFile('crab') ? 1 : 0.85);
+      this.crab = { img, x, y, target: b, leaving: false, side };
+      this.toast('A crab wants the frisbee! Get it first!', '#ffb08a', 2000);
+      return;
+    }
+    const c = this.crab;
+    const goal = c.leaving ? { x: CX + c.side * (halfWidthAt(c.y) + 60), y: c.y } : c.target;
+    if (!c.leaving && c.target.state !== 'free') c.leaving = true; // the pet got there first
+    const ds = depthScale(c.y);
+    const dx = (goal.x - c.x) / ds;
+    const dy = (goal.y - c.y) / (ds * BONUS.ySquash);
+    const d = Math.hypot(dx, dy);
+    const speed = c.ball ? CRAB.carry : CRAB.speed;
+    if (d > 1) {
+      const o = { x: c.x, y: c.y };
+      const k = Math.min(1, (d / (speed * dt)) || 1);
+      slide(o, (dx / d) * speed * k, (dy / d) * speed * k, dt);
+      c.x = o.x;
+      c.y = o.y;
+    }
+    if (!c.leaving && d < 10) {
+      // it grabs the frisbee and heads for the dunes
+      c.ball = c.target;
+      c.ball.state = 'crab';
+      c.leaving = true;
+      c.side = c.x < CX ? -1 : 1;
+      sfx.crunch();
+    }
+    const n = this.nose();
+    if (c.ball && groundDist(n.x, n.y, c.x, c.y) < CRAB.reach * this.sizeF) {
+      // caught up with it: it lets go
+      const b = c.ball;
+      Object.assign(b, { state: 'free', z: 0, vx: 0, vy: 0, vz: 0, rolling: true, landed: true, stillSince: 0 });
+      c.ball = undefined;
+      this.toast('Got it back!', '#c6f28a', 1200);
+      sfx.ding();
+    }
+    if (c.ball) {
+      c.ball.x = c.x;
+      c.ball.y = c.y + 1;
+      c.ball.z = 10;
+      c.ball.img.rotation = 0;
+    }
+    c.img
+      .setPosition(c.x, c.y)
+      .setScale(artScale(this, 'crab', depthScale(c.y) * 1.1))
+      .setAngle(Math.sin(this.clock / 45) * 6)
+      .setFlipX(c.side > 0)
+      .setDepth(c.y + 0.2);
+    if (c.leaving && Math.abs(c.x - CX) >= halfWidthAt(c.y) + 55) {
+      if (c.ball) {
+        c.ball.state = 'gone';
+        this.crabbed++;
+        this.toast('The crab got away with it!', '#ffb08a', 1600);
+        if (this.balls.every((x) => x.state === 'home' || x.state === 'gone')) this.readyAt = this.clock + 450;
+      }
+      c.img.destroy();
+      this.crab = undefined;
+    }
+  }
+
+  /** Beach Frisbee's and Space Fetch's own end card wording. */
+  private variantResult(): { game?: string; title?: string; rows?: [string, number][]; tip?: string } {
+    if (this.variant === 'toss') return {};
+    const n = this.returned;
+    const thing = this.variant === 'frisbee' ? (n === 1 ? 'frisbee' : 'frisbees') : n === 1 ? 'moon ball' : 'moon balls';
+    return {
+      game: BONUS_NAMES[this.variant],
+      title: n ? `${cap(this.name)} brought back ${n} ${thing}!` : "Time's up!",
+      rows: [
+        [`Brought back (${n} × ${BONUS.perReturn})`, n * BONUS.perReturn],
+        [`Air catches (${this.airCatches} × ${BONUS.airCatch})`, this.airCatches * BONUS.airCatch],
+        ['Golden treats', this.golden],
+        [`Streak bonus (${this.streaks} × ${BONUS.streak.bonus})`, this.streaks * BONUS.streak.bonus],
+      ],
+      tip: this.variant === 'frisbee' ? 'Throw, then run it back to the circle before a crab gets it' : 'The ball floats up here: chase its shadow and bring it to the circle',
+    };
   }
 
   // ---------- Input ----------
@@ -1315,8 +1560,8 @@ export class BonusScene extends Phaser.Scene {
   // ---------- HUD ----------
 
   private makeHud(): void {
-    const big = { ...FONT, fontStyle: 'bold', color: '#1d2b1f' };
-    const glow = 'rgba(255,255,255,0.65)';
+    const big = { ...FONT, fontStyle: 'bold', color: this.ink };
+    const glow = this.variant === 'spacefetch' ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.65)';
     this.timerText = this.add.text(CX, 8, '1:00', { ...big, fontSize: '32px' }).setOrigin(0.5, 0).setDepth(HUD).setShadow(0, 2, glow, 0);
     this.treatText = this.add.text(VIEW_L + SAFE_X + 64, 14, '', { ...big, fontSize: '24px' }).setDepth(HUD).setShadow(0, 2, glow, 0);
     this.ballText = this.add.text(VIEW_R - SAFE_X - 64, 14, '', { ...big, fontSize: '24px' }).setOrigin(1, 0).setDepth(HUD).setShadow(0, 2, glow, 0);
@@ -1365,10 +1610,11 @@ export class BonusScene extends Phaser.Scene {
   private updateHud(): void {
     const secs = Math.ceil(this.timeLeft / 1000);
     this.timerText.setText(`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
-    this.timerText.setColor(this.started && secs <= 10 ? '#c0392b' : '#1d2b1f');
+    this.timerText.setColor(this.started && secs <= 10 ? '#ff5a4a' : this.ink);
     const cat = this.choice.species === 'cat';
     this.treatText.setText(`${cat ? '\u{1F41F}' : '\u{1F9B4}'} ${this.total}`);
-    this.ballText.setText(`${cat ? '\u{1F9F6}' : '\u{1F3BE}'} ${this.returned}`);
+    const icon = this.variant === 'frisbee' ? '\u{1F94F}' : this.variant === 'spacefetch' ? '\u{1F311}' : cat ? '\u{1F9F6}' : '\u{1F3BE}';
+    this.ballText.setText(`${icon} ${this.returned}`);
   }
 
   private addTreats(n: number): void {
@@ -1432,7 +1678,7 @@ export class BonusScene extends Phaser.Scene {
   // ---------- The round ----------
 
   update(_t: number, delta: number): void {
-    if (this.paused || cardsOpen()) return;
+    if (this.away || this.paused || cardsOpen()) return;
     const dt = Math.min(delta, 50) / 1000;
     this.clock += dt * 1000;
     if (this.started && this.phase !== 'over') {
@@ -1453,6 +1699,8 @@ export class BonusScene extends Phaser.Scene {
     this.checkReturn();
     this.checkPiles();
     this.updateSprinkler();
+    this.updateWave();
+    this.updateCrab(dt);
     this.drawPet(dt);
     this.drawBalls();
     if (this.stick) this.drawStick();
@@ -1479,6 +1727,7 @@ export class BonusScene extends Phaser.Scene {
     this.time.delayedCall(1300, () => {
       if (!this.sys.isActive()) return;
       openBonusEnd(this.host(), {
+        ...this.variantResult(),
         after: this.after,
         name: cap(this.name),
         species: this.choice.species,

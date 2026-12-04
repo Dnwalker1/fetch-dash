@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { BonusScene } from './scenes/BonusScene';
 import { GameScene } from './scenes/GameScene';
+import { MiniScene } from './scenes/MiniScene';
+import { SkyScene } from './scenes/SkyScene';
 import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_SIDE_PX } from './config';
 import { startGames } from './awards';
 import { loadProgress } from './levels';
@@ -31,8 +33,9 @@ const game = new Phaser.Game({
     // the scrolling scenery, instead of every other frame.
     arcade: { gravity: { x: 0, y: 2000 }, fixedStep: false, debug: false },
   },
-  // The first scene listed starts. ?bonus=1 opens the Backyard Toss bonus round straight away (for testing).
-  scene: new URLSearchParams(location.search).has('bonus') ? [BonusScene, GameScene] : [GameScene, BonusScene],
+  // The first scene listed starts. ?bonus=1 opens the Backyard Toss bonus round straight away (for testing),
+  // and ?bonus=frisbee (rain, firefly, snowdig, flirt, spacefetch) one of the others.
+  scene: new URLSearchParams(location.search).has('bonus') ? [BonusScene, GameScene, MiniScene, SkyScene] : [GameScene, BonusScene, MiniScene, SkyScene],
 });
 
 // Achievements and leaderboards: say hello to the phone app's Play Games / Game Center (awards.ts)

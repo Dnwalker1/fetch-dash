@@ -655,6 +655,19 @@ const LEVEL_MUSIC: Record<number, Play> = {
   21: { song: 'desert', transpose: 2, bpm: 168, lead: 'p50', drums: 'rock', bass: 'gallop', harm: 'arp' }, // Canyon Highway
   22: { song: 'space', scale: 'minor', bpm: 132, lead: 'p25', bass: 'root8', drums: 'rock' }, // Mars Dash
   23: { song: 'rings' }, // Ring Planet
+  // the worlds' new levels (3 December)
+  24: { song: 'park', transpose: 2, bpm: 140, lead: 'p25', drums: 'march' }, // Dog Show Agility
+  26: { song: 'snow', transpose: 3, bpm: 122, lead: 'tri', drums: 'sleigh', harm: 'arp' }, // Frozen Pond
+  28: { song: 'town', transpose: -2, bpm: 150, lead: 'p50', drums: 'rock', bass: 'walk' }, // City Rooftops
+  29: { song: 'pier', transpose: 5, bpm: 156, lead: 'p12', drums: 'calypso', harm: 'skank' }, // Carnival Midway
+  31: { song: 'jungle', transpose: 2, bpm: 146, lead: 'tri', drums: 'tribal', harm: 'arp' }, // Rainforest Zip-line
+  32: { song: 'night', scale: 'harmonic', bpm: 128, lead: 'p25', drums: 'shuffle' }, // Pumpkin Patch Night
+  35: { song: 'town', scale: 'mixo', transpose: 4, bpm: 144, lead: 'p12', drums: 'four', bass: 'boogie' }, // Print Shop
+  25: { song: 'snow', transpose: 5, bpm: 164, lead: 'p25', drums: 'rock', harm: 'arp' }, // Ski Slope
+  27: { song: 'beach', scale: 'dorian', transpose: -5, bpm: 104, lead: 'tri', drums: 'soft', harm: 'arp' }, // Coral Reef
+  30: { song: 'burrow', transpose: 3, bpm: 150, lead: 'p50', drums: 'gallop', bass: 'gallop' }, // Mine Cart Caverns
+  33: { song: 'rings', scale: 'minor', transpose: -2, bpm: 140, lead: 'p25', drums: 'rock' }, // Asteroid Belt
+  34: { song: 'space', transpose: 4, bpm: 150, lead: 'p12', harm: 'arp' }, // Comet Run
 };
 
 /** Each boss chase gets its own take on the chase tune (by BossDef.id). */
@@ -663,6 +676,9 @@ const BOSS_MUSIC: Record<string, Play> = {
   honk: { song: 'boss', transpose: 3, bpm: 172, lead: 'p50', drums: 'rock' },
   billy: { song: 'boss', transpose: 5, bpm: 176, bass: 'pump', drums: 'gallop' },
   vroom: { song: 'boss', scale: 'dorian', bpm: 180, lead: 'saw', drums: 'four', bass: 'root8' },
+  otter: { song: 'boss', transpose: -2, bpm: 164, lead: 'tri', drums: 'shuffle', harm: 'arp' },
+  owl: { song: 'boss', scale: 'harmonic', transpose: -3, bpm: 158, lead: 'p25', drums: 'half', bass: 'walk' },
+  saucer: { song: 'boss', scale: 'lydian', transpose: 2, bpm: 184, lead: 'saw', drums: 'four', bass: 'gallop', harm: 'arp' },
 };
 
 // ---------- Turning a song into notes ----------

@@ -17,6 +17,9 @@ import type { Progress } from './levels';
  *   dig              dug down into a tunnel
  *   deep             dug down into a glow-worm cave (Burrow Run)
  *   focus            called the pet back quickly when something caught its eye
+ *   ride             got on a ride (bus, wagon, sled, boat, lift, roller coaster, zip-line)
+ *   print            printed a shirt under the Print Shop's press
+ *   fuel             flew into a fuel cell (Asteroid Belt)
  *
  * A challenge counts the events it lists. `jump:*` counts any jump.
  * The table is by level name, so it stays put if the levels are reordered.
@@ -57,6 +60,19 @@ export const CHALLENGES: Record<string, Challenge[]> = {
   'Moon Run': [{ text: 'Float over 5 craters', count: 5, on: ['jump:crater'] }, duck(4, 'space arches', 'space-arch')],
   'Burrow Run': [{ text: 'Dig down into 2 glow-worm caves', count: 2, on: ['deep'] }, jump(4, 'stones', 'rock', 'log')],
   'Canyon Highway': [{ text: 'Ride 2 springboards', count: 2, on: ['spring'] }, jump(5, 'tumbleweeds', 'tumbleweed')],
+  // the worlds' new levels (3 December)
+  'Dog Show Agility': [jump(4, 'bar jumps and tyres', 'agility-bar', 'tyre'), duck(2, 'agility tunnels', 'agility-tunnel')],
+  'Frozen Pond': [jump(4, 'holes in the ice', 'ice-hole'), jump(4, 'snowmen and sleds', 'snowman', 'sled')],
+  'City Rooftops': [jump(4, 'gaps between roofs', 'roof-gap'), jump(5, 'chimneys and air conditioners', 'chimney', 'ac-unit')],
+  'Carnival Midway': [{ text: 'Ride the roller coaster', count: 1, on: ['ride'] }, jump(5, 'popcorn carts', 'popcorn')],
+  'Rainforest Zip-line': [{ text: 'Ride 2 zip-lines', count: 2, on: ['ride'] }, duck(4, 'vines', 'vines')],
+  'Pumpkin Patch Night': [jump(5, 'jack-o\u2019-lanterns', 'jack-o'), jump(3, 'scarecrows', 'scarecrow')],
+  'Print Shop': [{ text: 'Print 3 shirts under the press', count: 3, on: ['print'] }, jump(5, 'paper rolls', 'paper-roll')],
+  'Ski Slope': [jump(5, 'snowmen and sleds', 'snowman', 'sled'), { text: 'Catch 30 treats', count: 30, on: ['treat'] }],
+  'Coral Reef': [{ text: 'Swim through 3 bubble rings', count: 3, on: ['ring'] }, { text: 'Grab 25 treats while swimming', count: 25, on: ['fly-treat'] }],
+  'Mine Cart Caverns': [duck(3, 'low beams', 'mine-beam'), jump(5, 'crates and barrels', 'crate', 'barrel')],
+  'Asteroid Belt': [{ text: 'Fly into 3 fuel cells', count: 3, on: ['fuel'] }, { text: 'Grab 30 treats while flying', count: 30, on: ['fly-treat'] }],
+  'Comet Run': [jump(6, 'ice rocks', 'ice-rock'), { text: 'Catch 30 treats', count: 30, on: ['treat'] }],
   'Mars Dash': [jump(10, 'red rocks', 'mars-rock'), { text: 'Grab 15 treats while flying', count: 15, on: ['fly-treat'] }],
   'Ring Planet': [jump(12, 'ice rocks', 'ice-rock'), { text: 'Fly through 4 boost rings', count: 4, on: ['ring'] }],
 };

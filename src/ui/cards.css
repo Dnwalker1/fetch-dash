@@ -379,6 +379,23 @@
   color: var(--bronze);
   letter-spacing: 0.03em;
 }
+#ui .wnav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  width: 40px;
+  height: 56px;
+  border-radius: 12px;
+  border: 2px solid var(--bronze);
+  background: rgba(255, 250, 235, 0.92);
+  color: var(--bronze);
+  font: 900 1.6em/1 Georgia, serif;
+  cursor: pointer;
+}
+#ui .wnav.prev { left: 6px; }
+#ui .wnav.next { right: 6px; }
+#ui .wnav:hover { background: #fff; }
 #ui .compass { position: absolute; right: 8px; bottom: 4px; font-size: 1.3em; opacity: 0.7; }
 #ui .mark, #ui .ball {
   position: absolute;

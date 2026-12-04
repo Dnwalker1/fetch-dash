@@ -72,7 +72,7 @@ function flower(c: Ctx, x: number, y: number, s: number, color: number): void {
 }
 
 export function paintForeground(scene: Phaser.Scene, levelId: number, t: Theme): string | null {
-  if (t.tufts === 'street' || t.tufts === 'moon') return null;
+  if (t.tufts === 'street' || t.tufts === 'moon' || t.tufts === 'roof' || t.tufts === 'floor') return null;
   const key = `fg-${levelId}`;
   paint(scene, key, FG_W, FG_H, (c) => {
     const r = seeded(500 + levelId);
@@ -135,7 +135,7 @@ export function paintForeground(scene: Phaser.Scene, levelId: number, t: Theme):
           fillOut(c, rad(c, x - 1, y - 1, 0.3, x, y, 4, [[0, 0xd8d0c4], [1, 0x8a8278]]), 0x5a544a, 0.7);
         }
       }
-    } else if (t.tufts === 'snow') {
+    } else if (t.tufts === 'snow' || t.tufts === 'ice') {
       // soft snow drifts with a few twigs and berries poking out
       const driftTop = (x: number) => FG_H - 20 - 10 * Math.sin((x / FG_W) * TAU * 3 + 1) - 5 * Math.sin((x / FG_W) * TAU * 8);
       ridge(c, driftTop);

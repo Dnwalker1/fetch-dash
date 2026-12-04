@@ -11,10 +11,12 @@ import type { HorizonZone } from './art/horizon3d';
  *
  * A level has two numbers: `art`, which never changes and names its pictures
  * (public/art/l<art>) and anything painted for it, and `id`, its place on the
- * trail map (Level 1, Level 2...). The play order is ORDER below, picked so
- * the same way of playing never comes twice in a row; a level's length and
- * speed come from its place in that order, so the game still gets steadily
- * harder. To add a level, add a spec to SPECS and put its art number in ORDER.
+ * trail map (Level 1, Level 2...). The play order comes from WORLDS below,
+ * picked so the same way of playing never comes twice in a row; a level's
+ * length and speed come from its place in that order, so the game still gets
+ * steadily harder. To add a level, add a spec to SPECS and put its art number
+ * in its world in WORLDS. Saved progress remembers the order it was saved in
+ * and is moved over when the order changes (see loadProgress).
  */
 
 export type ObstacleKind =
@@ -23,7 +25,11 @@ export type ObstacleKind =
   | 'haybale' | 'pumpkin' | 'autumnbranch' | 'cactus' | 'tumbleweed' | 'arch' | 'trough' | 'clothesline'
   | 'lantern' | 'pond' | 'blossombranch' | 'vines' | 'crate' | 'barrel' | 'banner' | 'cone' | 'mailbox'
   | 'moon-rock' | 'crater' | 'moon-flag' | 'space-arch'
-  | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater';
+  | 'mars-rock' | 'mars-crater' | 'ice-rock' | 'ice-crater'
+  // the worlds' new levels (3 December)
+  | 'agility-bar' | 'tyre' | 'weave' | 'agility-tunnel' | 'ice-hole' | 'chimney' | 'ac-unit' | 'roof-gap'
+  | 'jack-o' | 'scarecrow' | 'press' | 'paper-roll' | 'shirt-cart' | 'popcorn'
+  | 'jelly' | 'puffer' | 'asteroid';
 
 export type ChaserKind =
   | 'squirrel' | 'rabbit' | 'crab' | 'bird' | 'cat' | 'dog' | 'frog' | 'fox' | 'cardinal'
@@ -82,7 +88,7 @@ export interface Theme {
   /** Tint used for the pale "sky haze" over the farthest layer. */
   haze: number;
   /** Little marks drawn along the ground. 'street' draws a sidewalk and road instead of a dirt path. */
-  tufts: 'grass' | 'sand' | 'street' | 'snow' | 'boards' | 'moon';
+  tufts: 'grass' | 'sand' | 'street' | 'snow' | 'boards' | 'moon' | 'ice' | 'roof' | 'floor';
 }
 
 /** The ways a level can play, shown on the trail map. */
@@ -91,6 +97,8 @@ export type PlayStyle = 'run' | 'climb' | 'dig' | 'swim' | 'horizon' | 'dark' | 
 export interface LevelDef {
   /** Its place on the trail map (1 = first). Worked out from ORDER. */
   id: number;
+  /** The world it's in (WorldDef.id). Worked out from WORLDS. */
+  world: string;
   /** Names its pictures and painted bits; never changes when levels are reordered. */
   art: number;
   name: string;
@@ -138,7 +146,7 @@ export interface LevelDef {
     lengthM: number;
     gapM: [number, number];
     obstacles: ObstacleKind[];
-    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow';
+    scenery: 'meadow' | 'sunflowers' | 'canyon' | 'street' | 'woods' | 'burrow' | 'snow' | 'mine' | 'comet';
     /** In the dark (Night Woods, Burrow Run): only the pet's cone of light shows the trail ahead. */
     dark?: boolean;
     /**
@@ -168,14 +176,44 @@ export interface LevelDef {
    * down, for `lengthM` meters, past floating `rock`s and treat trails. The next
    * pack comes `everyM` after landing.
    */
-  rocket?: { firstM: number; everyM: [number, number]; lengthM: number; rock: ObstacleKind };
+  rocket?: {
+    firstM: number;
+    everyM: [number, number];
+    lengthM: number;
+    rock: ObstacleKind;
+    /** Other things floating in the way, picked at random with `rock` (the reef's jellyfish and pufferfish). */
+    rocks?: ObstacleKind[];
+    /**
+     * The whole level is a flight (Asteroid Belt, Coral Reef): the pack goes on
+     * as the run starts, fuel cells along the way top it up, and it lands
+     * itself before the ball. Run out and the pet lands, and another pack
+     * waits on the trail `everyM` later.
+     */
+    whole?: boolean;
+  };
+  /**
+   * Under the sea the whole way (Coral Reef): the rocket pack's flying, as
+   * swimming. Hold to swim up, let go to sink slowly; no pack, a trail of
+   * bubbles, and the boost rings are bubble rings.
+   */
+  underwater?: boolean;
   /**
    * Springboards and speed strips on the side-on trail (see BOOST in config.ts):
    * which ones this level has, and one every `everyM` meters.
    */
-  boost?: { springs?: boolean; strips?: boolean; everyM: [number, number] };
+  boost?: {
+    springs?: boolean;
+    strips?: boolean;
+    everyM: [number, number];
+    /** one gold springboard per run: a super bounce on it opens the secret sky run (SkyScene). One level per world (Don, 3 Dec). */
+    gold?: boolean;
+  };
   /** A ride (see src/rides.ts): which one, and one every `everyM` meters after the first. */
   ride?: { kind: RideKind; everyM: [number, number] };
+  /** Ice (Frozen Pond): the pet skids on after every landing, so it comes up on things faster. */
+  ice?: boolean;
+  /** A dog show (Dog Show Agility): judges hold up score cards for each course piece cleared clean. */
+  judges?: boolean;
   theme: Theme;
 }
 
@@ -194,7 +232,7 @@ export type SwimExtra = 'chain' | 'ducks';
 export type SwimObstacle = 'float-log' | 'float-crate' | 'lily' | 'footbridge';
 
 /** A level as written in SPECS: its place, length and speed are filled in from ORDER. */
-type LevelSpec = Omit<LevelDef, 'id' | 'goalMeters' | 'speed'>;
+type LevelSpec = Omit<LevelDef, 'id' | 'world' | 'goalMeters' | 'speed'>;
 
 const SPECS: LevelSpec[] = [
   {
@@ -270,7 +308,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'crab',
     catChaser: 'crab',
     gawk: ['gull', 'butterfly'],
-    boost: { springs: true, everyM: [150, 210] },
+    boost: { springs: true, everyM: [150, 210], gold: true },
     theme: {
       skyTop: 0x5a4a9c,
       skyBottom: 0xffb36b,
@@ -373,7 +411,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'fox',
     catChaser: 'cardinal',
     gawk: ['owl', 'den'],
-    boost: { springs: true, everyM: [160, 220] },
+    boost: { springs: true, everyM: [160, 220], gold: true },
     ride: { kind: 'sled', everyM: [230, 300] },
     theme: {
       skyTop: 0x0f1a3a,
@@ -474,7 +512,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'mouse',
     gawk: ['bird', 'person', 'butterfly'],
     dig: { firstM: 200, everyM: [420, 520] },
-    boost: { springs: true, everyM: [150, 210] },
+    boost: { springs: true, everyM: [150, 210], gold: true },
     ride: { kind: 'wagon', everyM: [230, 300] },
     theme: {
       skyTop: 0x6ec4ff,
@@ -505,7 +543,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'den', 'bird'],
-    boost: { springs: true, strips: true, everyM: [130, 180] },
+    boost: { springs: true, strips: true, everyM: [130, 180], gold: true },
     theme: {
       skyTop: 0x9fd0f5,
       skyBottom: 0xffe6ef,
@@ -606,7 +644,7 @@ const SPECS: LevelSpec[] = [
     catChaser: 'bird',
     gawk: ['butterfly', 'bird', 'den'],
     horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow', extras: ['ducks'], zones: [{ from: 0.5, kind: 'forest' }] },
-    boost: { springs: true, everyM: [120, 160] },
+    boost: { springs: true, everyM: [120, 160], gold: true },
     theme: {
       skyTop: 0x8fd3ff,
       skyBottom: 0xe8f6ff,
@@ -793,7 +831,7 @@ const SPECS: LevelSpec[] = [
     gawk: ['ufo'],
     gravity: 0.45,
     ball: 'moon-ball',
-    boost: { springs: true, everyM: [140, 190] },
+    boost: { springs: true, everyM: [140, 190], gold: true },
     theme: {
       skyTop: 0x05060f,
       skyBottom: 0x141a33,
@@ -949,13 +987,441 @@ const SPECS: LevelSpec[] = [
       tufts: 'moon',
     },
   },
+
+  // ---------- The worlds' new levels (3 December): scenery painted in code (art/worldArt.ts) until OpenAI paints it ----------
+  {
+    art: 24,
+    name: 'Dog Show Agility',
+    tagline: 'Clear the course, the judges are watching',
+    icon: '\u{1F3C5}',
+    obstacles: { 'agility-bar': 3, tyre: 2, weave: 2, 'agility-tunnel': 2, cone: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'squirrel',
+    catChaser: 'mouse',
+    gawk: ['balloon', 'bird'],
+    judges: true,
+    theme: {
+      skyTop: 0x7fbde8,
+      skyBottom: 0xe6f4ff,
+      sun: { x: 210, y: 90, r: 40, color: 0xfff3c4, glow: 0xffe27a },
+      layers: [
+        { key: 'l24-far', src: 'art/l24/far.webp', scale: 0.5, factor: 0.3 },
+        { key: 'l24-mid', src: 'art/l24/mid.webp', scale: 0.5, factor: 0.9 },
+      ],
+      raysAlpha: 0.5,
+      cloudsAlpha: 0.8,
+      grass: 0x79b84a,
+      grassDark: 0x5a9636,
+      dirt: 0xcfae74,
+      dirtDark: 0xa98c56,
+      haze: 0xe6f4ff,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 26,
+    name: 'Frozen Pond',
+    tagline: 'Slippery ice: you skid after every landing',
+    icon: '\u{26F8}\u{FE0F}',
+    obstacles: { snowman: 2, sled: 2, 'ice-hole': 3, rock: 2, snowbranch: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'rabbit',
+    catChaser: 'mouse',
+    gawk: ['duck', 'owl'],
+    ice: true,
+    arrive: 'Frozen Pond! It\u2019s slippery: you skid after every landing',
+    theme: {
+      skyTop: 0x22346e,
+      skyBottom: 0xaabce6,
+      sun: { x: 820, y: 110, r: 30, color: 0xf4f1dc, glow: 0xc9d6ff },
+      layers: [
+        { key: 'l26-far', src: 'art/l26/far.webp', scale: 0.5, factor: 0.3 },
+        { key: 'l26-mid', src: 'art/l26/mid.webp', scale: 0.5, factor: 0.9 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.3,
+      cloudTint: 0x8a9ac8,
+      night: true,
+      weather: 'snow',
+      grass: 0xbfe0f2,
+      grassDark: 0x86b6d6,
+      dirt: 0xdaf0fa,
+      dirtDark: 0x9ccbe2,
+      haze: 0x9fb4e0,
+      tufts: 'ice',
+    },
+  },
+  {
+    art: 28,
+    name: 'City Rooftops',
+    tagline: 'Roof to roof at sunset',
+    icon: '\u{1F3E2}',
+    obstacles: { chimney: 3, 'ac-unit': 3, 'roof-gap': 3, clothesline: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'cat',
+    catChaser: 'bird',
+    gawk: ['pigeon', 'crow'],
+    climb: { style: 'brick', firstM: 160, everyM: [270, 340] },
+    ride: { kind: 'lift', everyM: [260, 330] },
+    theme: {
+      skyTop: 0x463c86,
+      skyBottom: 0xffb27a,
+      sun: { x: 760, y: 300, r: 46, color: 0xffcf7a, glow: 0xff8a5c },
+      layers: [
+        { key: 'l28-far', src: 'art/l28/far.webp', scale: 0.5, factor: 0.24 },
+        { key: 'l28-mid', src: 'art/l28/mid.webp', scale: 0.5, factor: 0.8 },
+      ],
+      raysAlpha: 0.3,
+      cloudsAlpha: 0.45,
+      cloudTint: 0xf3c6c0,
+      grass: 0x77727c,
+      grassDark: 0x55505c,
+      dirt: 0xa2604a,
+      dirtDark: 0x70402e,
+      haze: 0xffc8a0,
+      tufts: 'roof',
+    },
+  },
+  {
+    art: 29,
+    name: 'Carnival Midway',
+    tagline: 'Lights, music and a roller coaster ride',
+    icon: '\u{1F3A1}',
+    obstacles: { cone: 2, barrel: 2, popcorn: 3, banner: 3, crate: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'cat',
+    catChaser: 'mouse',
+    gawk: ['balloon', 'person'],
+    ride: { kind: 'coaster', everyM: [240, 320] },
+    boost: { springs: true, everyM: [170, 230], gold: true },
+    theme: {
+      skyTop: 0x170f3c,
+      skyBottom: 0x4c2c6c,
+      sun: { x: 180, y: 90, r: 26, color: 0xf4f1dc, glow: 0xc9d6ff },
+      layers: [
+        { key: 'l29-far', src: 'art/l29/far.webp', scale: 0.5, factor: 0.24 },
+        { key: 'l29-mid', src: 'art/l29/mid.webp', scale: 0.5, factor: 0.84 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.15,
+      cloudTint: 0x6a5a9a,
+      night: true,
+      weather: 'fireworks',
+      grass: 0xb48e5e,
+      grassDark: 0x8a6a42,
+      dirt: 0xd2aa78,
+      dirtDark: 0x9a7a50,
+      haze: 0x4c2c6c,
+      tufts: 'floor',
+    },
+  },
+  {
+    art: 31,
+    name: 'Rainforest Zip-line',
+    tagline: 'Grab the zip-line and fly over the canopy',
+    icon: '\u{1F333}',
+    obstacles: { vines: 3, log: 2, rock: 2, stump: 2 },
+    hills: { height: 36, length: 1200 },
+    dogChaser: 'monkey',
+    catChaser: 'parrot',
+    gawk: ['parrot', 'hawk'],
+    ride: { kind: 'zip', everyM: [210, 280] },
+    theme: {
+      skyTop: 0x6aa89e,
+      skyBottom: 0xd6eed2,
+      layers: [
+        { key: 'l31-far', src: 'art/l31/far.webp', scale: 0.5, factor: 0.28 },
+        { key: 'l31-mid', src: 'art/l31/mid.webp', scale: 0.5, factor: 0.84 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.55,
+      cloudTint: 0xe8f4ea,
+      grass: 0x4e8a3a,
+      grassDark: 0x386a2a,
+      dirt: 0x7a5a3a,
+      dirtDark: 0x5a4028,
+      haze: 0xc8e8d0,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 32,
+    name: 'Pumpkin Patch Night',
+    tagline: 'Jack-o\u2019-lanterns light the way',
+    icon: '\u{1F383}',
+    obstacles: { pumpkin: 3, 'jack-o': 3, haybale: 2, scarecrow: 2, 'fence-rail': 1 },
+    hills: { height: 30, length: 1300 },
+    dogChaser: 'fox',
+    catChaser: 'mouse',
+    gawk: ['owl', 'crow'],
+    dark: true,
+    ride: { kind: 'wagon', everyM: [250, 320] },
+    theme: {
+      skyTop: 0x161634,
+      skyBottom: 0x5a3858,
+      sun: { x: 800, y: 120, r: 40, color: 0xffd9a0, glow: 0xff9a4a },
+      layers: [
+        { key: 'l32-far', src: 'art/l32/far.webp', scale: 0.5, factor: 0.28 },
+        { key: 'l32-mid', src: 'art/l32/mid.webp', scale: 0.5, factor: 0.88 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0.25,
+      cloudTint: 0x6a5a7a,
+      night: true,
+      weather: 'leaves',
+      speckle: 0xd9692a,
+      grass: 0x58683a,
+      grassDark: 0x404e2a,
+      dirt: 0x6a4a30,
+      dirtDark: 0x4a3220,
+      haze: 0x5a3858,
+      tufts: 'grass',
+    },
+  },
+  {
+    art: 35,
+    name: 'Print Shop',
+    tagline: 'Goodwookie HQ: watch out for the big press',
+    icon: '\u{1F455}',
+    obstacles: { press: 3, 'paper-roll': 3, 'shirt-cart': 2, crate: 2, banner: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'cat',
+    catChaser: 'mouse',
+    gawk: ['person', 'balloon'],
+    boost: { strips: true, everyM: [150, 210] },
+    arrive: 'Welcome to the Print Shop! Run under the big press for a fresh shirt',
+    theme: {
+      skyTop: 0x58687a,
+      skyBottom: 0x98a6b2,
+      layers: [
+        { key: 'l35-far', src: 'art/l35/far.webp', scale: 0.5, factor: 0.24 },
+        { key: 'l35-mid', src: 'art/l35/mid.webp', scale: 0.5, factor: 0.8 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      grass: 0x8c8e90,
+      grassDark: 0x6a6c70,
+      dirt: 0xe8c547,
+      dirtDark: 0x5a5c60,
+      haze: 0xb8c4cc,
+      tufts: 'floor',
+    },
+  },
+  // ---------- The last five new levels (3 December): runs into the screen, and whole-level swims and flights ----------
+  {
+    art: 25,
+    name: 'Ski Slope',
+    tagline: 'Down the mountain, faster and faster',
+    icon: '\u{26F7}\u{FE0F}',
+    obstacles: { snowman: 2, rock: 2, sled: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'rabbit',
+    catChaser: 'mouse',
+    gawk: ['bird'],
+    horizon: { firstM: 40, lengthM: 620, gapM: [40, 60], obstacles: ['snowman', 'rock', 'sled'], scenery: 'snow', extras: ['weave'] },
+    theme: {
+      skyTop: 0x4a8ad8,
+      skyBottom: 0xdcecfa,
+      sun: { x: 820, y: 100, r: 40, color: 0xfff6d0, glow: 0xffefb0 },
+      layers: [
+        { key: 'l25-far', src: 'art/l25/far.webp', scale: 0.5, factor: 0.24 },
+        { key: 'l25-mid', src: 'art/l25/mid.webp', scale: 0.5, factor: 0.84 },
+      ],
+      raysAlpha: 0.4,
+      cloudsAlpha: 0.7,
+      weather: 'snow',
+      grass: 0xeef5fc,
+      grassDark: 0xc6d8ec,
+      dirt: 0xf6faff,
+      dirtDark: 0xb4c8e0,
+      haze: 0xdcecfa,
+      tufts: 'snow',
+    },
+  },
+  {
+    art: 27,
+    name: 'Coral Reef',
+    tagline: 'Under the sea the whole way: swim up, sink down',
+    icon: '\u{1F420}',
+    obstacles: { rock: 1 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'crab',
+    catChaser: 'crab',
+    gawk: ['gull'],
+    gravity: 0.45,
+    underwater: true,
+    arrive: 'Dive in! Hold to swim up, let go to sink',
+    rocket: { firstM: 0, everyM: [30, 50], lengthM: 4000, rock: 'jelly', rocks: ['jelly', 'puffer'], whole: true },
+    theme: {
+      skyTop: 0x0a3a6a,
+      skyBottom: 0x2a9ac0,
+      layers: [
+        { key: 'l27-far', src: 'art/l27/far.webp', scale: 0.5, factor: 0.24 },
+        { key: 'l27-mid', src: 'art/l27/mid.webp', scale: 0.5, factor: 0.8 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      grass: 0xe8d4a0,
+      grassDark: 0xc8b078,
+      dirt: 0xf0dcb0,
+      dirtDark: 0xc0a470,
+      haze: 0x3a9ac0,
+      tufts: 'sand',
+    },
+  },
+  {
+    art: 30,
+    name: 'Mine Cart Caverns',
+    tagline: 'Ride the mine cart through the dark',
+    icon: '\u{26CF}\u{FE0F}',
+    obstacles: { rock: 3, crate: 2, barrel: 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'mouse',
+    catChaser: 'mouse',
+    gawk: ['bird'],
+    horizon: { firstM: 40, lengthM: 600, gapM: [40, 60], obstacles: ['rock', 'crate', 'barrel'], scenery: 'mine', dark: true, extras: ['arch'] },
+    theme: {
+      skyTop: 0x6a8ac0,
+      skyBottom: 0xe8c8a0,
+      sun: { x: 140, y: 110, r: 34, color: 0xffd88a, glow: 0xffc860 },
+      layers: [
+        { key: 'l30-far', src: 'art/l30/far.webp', scale: 0.5, factor: 0.24 },
+        { key: 'l30-mid', src: 'art/l30/mid.webp', scale: 0.5, factor: 0.84 },
+      ],
+      raysAlpha: 0.3,
+      cloudsAlpha: 0.5,
+      grass: 0x8a7a6a,
+      grassDark: 0x6a5a4c,
+      dirt: 0x9a8670,
+      dirtDark: 0x6a5a4a,
+      haze: 0xe0c8a8,
+      tufts: 'sand',
+    },
+  },
+  {
+    art: 33,
+    name: 'Asteroid Belt',
+    tagline: 'Fly the whole way: dodge the rocks, grab the fuel',
+    icon: '☄\u{FE0F}',
+    obstacles: { 'ice-rock': 3, 'mars-crater': 2 },
+    hills: { height: 24, length: 1400 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.5,
+    ball: 'moon-ball',
+    arrive: 'Asteroid Belt! Hold to fly, and grab fuel cells to keep going',
+    rocket: { firstM: 0, everyM: [30, 50], lengthM: 200, rock: 'asteroid', rocks: ['asteroid', 'asteroid', 'ice-rock'], whole: true },
+    theme: {
+      skyTop: 0x080a1e,
+      skyBottom: 0x2a1e4a,
+      layers: [
+        { key: 'l33-far', src: 'art/l33/far.webp', scale: 0.5, factor: 0.2 },
+        { key: 'l33-mid', src: 'art/l33/mid.webp', scale: 0.5, factor: 0.7 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      night: true,
+      grass: 0x8a7e72,
+      grassDark: 0x5e544a,
+      dirt: 0x9a8e82,
+      dirtDark: 0x6a5e54,
+      haze: 0x2a1e4a,
+      tufts: 'moon',
+    },
+  },
+  {
+    art: 34,
+    name: 'Comet Run',
+    tagline: 'Three lanes across a comet’s icy back',
+    icon: '\u{1F320}',
+    obstacles: { 'ice-rock': 3, 'ice-crater': 2 },
+    hills: { height: 0, length: 1 },
+    dogChaser: 'moonbug',
+    catChaser: 'moonbug',
+    gawk: ['ufo'],
+    gravity: 0.6,
+    ball: 'moon-ball',
+    arrive: 'Comet Run! Jumps float up here',
+    horizon: { firstM: 40, lengthM: 620, gapM: [40, 60], obstacles: ['ice-rock', 'ice-crater'], scenery: 'comet', extras: ['roll'] },
+    theme: {
+      skyTop: 0x060818,
+      skyBottom: 0x1a2a5a,
+      layers: [
+        { key: 'l34-far', src: 'art/l34/far.webp', scale: 0.5, factor: 0.2 },
+        { key: 'l34-mid', src: 'art/l34/mid.webp', scale: 0.5, factor: 0.76 },
+      ],
+      raysAlpha: 0,
+      cloudsAlpha: 0,
+      night: true,
+      grass: 0xc8dcf4,
+      grassDark: 0x8aa4d6,
+      dirt: 0xdcecfc,
+      dirtDark: 0x8aa0d0,
+      haze: 0x1a2a5a,
+      tufts: 'moon',
+    },
+  },
 ];
 
 /**
- * The play order, by art number: the same way of playing never comes twice
- * in a row (run, climb, dig, swim, horizon, dark, space).
+ * The worlds (3 December, Don): the trail is split into worlds of 5 levels.
+ * Each world ends with its boss, who steals the ball at the end of the
+ * world's last level, and beating the boss opens the world's bonus game as a
+ * reward. `levels` are art numbers in play order; a level not built yet is
+ * simply left out of the trail until its spec is added to SPECS (so a world
+ * can be short for a while). Inside a world, and across the joins, the same
+ * way of playing never comes twice in a row.
  */
-const ORDER = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21, 22, 23];
+export interface WorldDef {
+  id: string;
+  name: string;
+  icon: string;
+  /** Art numbers, in play order */
+  levels: number[];
+  /** The boss at the end (BossDef.id). Left out: no boss yet, and the bonus game follows the last level. */
+  boss?: string;
+  /** The bonus game that rewards beating the boss */
+  bonus: BonusKind;
+}
+
+/**
+ * The bonus games. Backyard Toss, Beach Frisbee and Space Fetch are
+ * BonusScene (the same yard game on a lawn, a beach and the Moon); Treat
+ * Rain, Firefly Catch, Snow Dig and Flirt Pole (Feather Wand for cats) are
+ * side-on, in MiniScene. A world whose game isn't in BONUS_BUILT plays
+ * Backyard Toss in its place (see bonusGame).
+ */
+export type BonusKind = 'toss' | 'frisbee' | 'rain' | 'firefly' | 'snowdig' | 'flirt' | 'spacefetch';
+export const BONUS_BUILT: BonusKind[] = ['toss', 'frisbee', 'rain', 'firefly', 'snowdig', 'flirt', 'spacefetch'];
+export const BONUS_NAMES: Record<BonusKind, string> = {
+  toss: 'Backyard Toss',
+  frisbee: 'Beach Frisbee',
+  rain: 'Treat Rain',
+  firefly: 'Firefly Catch',
+  snowdig: 'Snow Dig',
+  flirt: 'Flirt Pole',
+  spacefetch: 'Space Fetch',
+};
+
+export const WORLDS: WorldDef[] = [
+  { id: 'hometown', name: 'Hometown', icon: '\u{1F3E1}', levels: [1, 24, 13, 2, 4], boss: 'bandit', bonus: 'toss' },
+  { id: 'seaside', name: 'Seaside', icon: '\u{1F30A}', levels: [3, 15, 12, 27, 5], boss: 'otter', bonus: 'frisbee' },
+  { id: 'wild', name: 'Wild Trails', icon: '\u{1F33F}', levels: [8, 11, 31, 16, 10], boss: 'honk', bonus: 'rain' },
+  { id: 'farm', name: 'Farm and Mountains', icon: '\u{1F33B}', levels: [14, 9, 7, 32, 17], boss: 'billy', bonus: 'firefly' },
+  { id: 'winter', name: 'Winter Nights', icon: '\u{2744}\u{FE0F}', levels: [20, 6, 25, 26, 18], boss: 'owl', bonus: 'snowdig' },
+  { id: 'city', name: 'Big City', icon: '\u{1F3D9}\u{FE0F}', levels: [35, 30, 28, 29, 21], boss: 'vroom', bonus: 'flirt' },
+  { id: 'space', name: 'Outer Space', icon: '\u{1F680}', levels: [22, 19, 23, 34, 33], boss: 'saucer', bonus: 'spacefetch' },
+];
+
+/** The play order, by art number: the worlds' levels that are built, one after another. */
+const ORDER = WORLDS.flatMap((w) => w.levels).filter((art) => SPECS.some((s) => s.art === art));
+
+/**
+ * The order before the worlds (round 2 and 3, up to 1.1.0). Saves from then
+ * have no order of their own; their level numbers are read with this one.
+ */
+const ORDER_V2 = [1, 2, 3, 13, 4, 15, 5, 8, 6, 11, 14, 9, 7, 17, 16, 10, 18, 12, 19, 20, 21, 22, 23];
 
 /** How long a level is, and how fast it runs, from its place (1 = first) in the order. */
 function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
@@ -973,8 +1439,48 @@ function pace(n: number): Pick<LevelDef, 'goalMeters' | 'speed'> {
 export const LEVELS: LevelDef[] = ORDER.map((art, i) => {
   const spec = SPECS.find((s) => s.art === art);
   if (!spec) throw new Error(`No level with art ${art}`);
-  return { ...spec, id: i + 1, ...pace(i + 1) };
+  const world = WORLDS.find((w) => w.levels.includes(art))!.id;
+  return { ...spec, id: i + 1, world, ...pace(i + 1) };
 });
+
+/** The worlds with at least one level built, with their levels' ids. */
+export const WORLD_LIST = WORLDS.map((w) => ({ ...w, ids: LEVELS.filter((l) => l.world === w.id).map((l) => l.id) })).filter((w) => w.ids.length);
+
+export function worldOf(levelId: number): (typeof WORLD_LIST)[number] | undefined {
+  return WORLD_LIST.find((w) => w.ids.includes(levelId));
+}
+
+/** The world that ends with this level (its boss and bonus game come next), if it's a world's last level. */
+export function worldEndingAt(levelId: number): (typeof WORLD_LIST)[number] | undefined {
+  return WORLD_LIST.find((w) => w.ids[w.ids.length - 1] === levelId);
+}
+
+/** The level each world ends with: its bonus game sits there on the trail map (after the boss). */
+export const BONUS_AFTER = WORLD_LIST.map((w) => w.ids[w.ids.length - 1]);
+
+/** The bonus game played after the world that ends with this level (Backyard Toss until the world's own game is built). */
+export function bonusGame(after: number): BonusKind {
+  const k = worldEndingAt(after)?.bonus ?? 'toss';
+  return BONUS_BUILT.includes(k) ? k : 'toss';
+}
+
+// A boss follows the last level of its world (bosses.ts leaves `after` for this to fill in).
+// A boss whose world isn't on the trail yet gets 0 and stays off the map.
+for (const b of BOSSES) {
+  const w = WORLD_LIST.find((x) => x.boss === b.id);
+  b.after = w ? w.ids[w.ids.length - 1] : 0;
+  if (w) b.world = w.name;
+}
+
+/**
+ * Whether the bonus game after a world is open: once its boss is beaten (it's
+ * the reward), or once the world's last level is won when the world has no boss yet.
+ */
+export function bonusOpen(p: Progress, after: number): boolean {
+  const w = worldEndingAt(after);
+  const boss = w?.boss ? BOSSES.find((b) => b.id === w.boss && b.after === after) : undefined;
+  return boss ? p.bosses.includes(boss.id) : p.done.includes(after);
+}
 
 /** How a level plays, for the map's labels. */
 export function playStyle(l: LevelDef): PlayStyle {
@@ -1028,10 +1534,12 @@ function smooth(t: number): number {
 const PROGRESS_KEY = 'fetch-dash-progress';
 const OLD_BEST_KEY = 'fetch-dash-best';
 /**
- * Saved progress before round 2 counted levels in the old order (1 to 12).
- * Version 2 counts them in ORDER; older saves are moved over once.
+ * Saved progress counts levels by their place on the trail. Version 1 used the
+ * first order (1 to 12, the same as the art numbers), version 2 ORDER_V2, and
+ * version 3 saves the order it was counted in (`order`, art numbers), so a
+ * save is moved over whenever levels are added or reordered.
  */
-const PROGRESS_V = 2;
+const PROGRESS_V = 3;
 
 export interface Progress {
   v?: number;
@@ -1051,6 +1559,8 @@ export interface Progress {
   daily?: { last: string; streak: number; best: number };
   /** Mini-challenges done on each level, a bit for each (see challenges.ts) */
   challenges?: Record<number, number>;
+  /** The order the level numbers above count in (art numbers); see PROGRESS_V */
+  order?: number[];
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1064,16 +1574,17 @@ export function allLetters(p: Progress, id: number): boolean {
   return [...LETTERS].every((c) => got.includes(c));
 }
 
-/** A Backyard Toss bonus round opens after each of these levels. */
-export const BONUS_AFTER = [3, 6, 9, 12, 15];
-
-/** Where a level from the old order (its art number) sits now. */
-function moved(oldId: number): number {
-  return LEVELS.find((l) => l.art === oldId)?.id ?? oldId;
+/** The order a save's level numbers count in. */
+function savedOrder(raw: { v?: number; order?: unknown }): number[] {
+  if (Array.isArray(raw.order) && raw.order.every((a) => typeof a === 'number')) return raw.order as number[];
+  if (raw.v === 2) return ORDER_V2;
+  return Array.from({ length: 12 }, (_, i) => i + 1);
 }
 
+const sameOrder = (a: number[]) => a.length === ORDER.length && a.every((x, i) => x === ORDER[i]);
+
 export function loadProgress(): Progress {
-  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {}, bosses: [] };
+  const fresh: Progress = { v: PROGRESS_V, unlocked: 1, current: 1, best: {}, done: [], stars: {}, bonusTreats: 0, letters: {}, bosses: [], order: [...ORDER] };
   try {
     const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null');
     if (raw && typeof raw.unlocked === 'number') {
@@ -1091,18 +1602,29 @@ export function loadProgress(): Progress {
         daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
         challenges: raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : undefined,
       };
-      if (raw.v !== PROGRESS_V) {
-        // From the old order: move each level's results to its new place, and
-        // open every level up to the farthest one finished (plus the next)
-        const remap = (r: Record<number, number>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [moved(Number(k)), v]));
+      p.order = [...ORDER];
+      const was = savedOrder(raw);
+      if (!sameOrder(was)) {
+        // Saved in another order: move each level's results to its new place
+        // (by its art number), and open every level up to the farthest one
+        // finished or opened (plus the next). Levels added since then that come
+        // earlier are open too, to play any time.
+        const moved = (oldId: number): number | undefined => LEVELS.find((l) => l.art === was[oldId - 1])?.id;
+        const remap = <T>(r: Record<number, T>): Record<number, T> =>
+          Object.fromEntries(Object.entries(r).flatMap(([k, v]) => { const id = moved(Number(k)); return id ? [[id, v]] : []; }));
         p.best = remap(p.best);
         p.stars = remap(p.stars);
-        p.done = p.done.map(moved);
-        p.current = moved(p.current);
-        p.unlocked = Math.min(LEVELS.length, Math.max(p.unlocked, ...p.done.map((d) => d + 1), p.current));
+        p.letters = remap(p.letters);
+        if (p.challenges) p.challenges = remap(p.challenges);
+        p.done = p.done.map(moved).filter((d): d is number => !!d);
+        p.current = moved(p.current) ?? 1;
+        const opened = moved(p.unlocked) ?? 1;
+        p.unlocked = Math.min(LEVELS.length, Math.max(1, opened, p.current, ...p.done.map((d) => d + 1)));
+        // the bosses moved with their worlds: one is ready to chase when its world's last level is done
+        p.bossTry = BOSSES.filter((b) => b.after && p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
       }
       // From before a lost chase sent players back a level: every boss whose level is done is ready to chase
-      p.bossTry ??= BOSSES.filter((b) => p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
+      p.bossTry ??= BOSSES.filter((b) => b.after && p.done.includes(b.after) && !p.bosses.includes(b.id)).map((b) => b.id);
       return p;
     }
     // Carry over the best score from before there were levels
