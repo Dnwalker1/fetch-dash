@@ -49,9 +49,10 @@ export interface NeckItem {
   /** color when none is picked */
   defaultColor?: string;
   /**
-   * 'under-ears': drawn right after the body, so ear and tail options cover
-   * it the way they would in life. 'bandana': drawn where the plain bandana
-   * is (after the ears), since it reuses the bandana's layer.
+   * Which layer it is drawn with. Since Dec 4 2026 both go in the same place
+   * (breeds.ts layersFor): over the coat and its white markings, under the
+   * ear and tail options, so a drop ear hangs over every neck item.
+   * 'bandana' marks the item that reuses the plain bandana's layer.
    */
   slot: 'under-ears' | 'bandana';
 }

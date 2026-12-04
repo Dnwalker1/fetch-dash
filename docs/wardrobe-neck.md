@@ -19,9 +19,17 @@ Menu icons: `public/art/wardrobe/<id>-icon.webp`, 256 x 256, from `neckIconUrl(i
 
 ## Drawing order
 
-- `collar`, `bowtie` and `scarf` use the `under-ears` slot. They are drawn right after the body layers, so ear and tail options cover them.
-- `goodwookie` uses the `bandana` slot, where the colored bandana is drawn.
+- Every neck item, the colored bandana and the GoodWookie bandana included, is drawn over the coat and its white markings and under the ear and tail options (`layersFor` in `breeds.ts`), so a drop ear hangs over it the way it does in life. (Before Dec 4 2026 the bandana was drawn over the ears, which is why it seemed to sit on the Lab's ear.)
 - A pet wears one neck item at a time. While one is on, the colored bandana is not drawn.
+
+## The bandana, repainted with OpenAI (Dec 4 2026)
+
+`tools/mypet/wardrobe_paint.py` paints the plain bandana (`acc-bandana`) and the hero cape (`acc-cape`) on each body: the pet is drawn big and the image model adds the item in chroma green, worn the way a real pet wears it (the band round the base of the neck, under the jaw and behind the ears, the knot at the nape, the point over the chest). Only the green is kept and turned into the light gray layer the game tints. Key frames are painted (run 0, 2, 4 and 6, ready, catch, swim 0 and 3, jump, slide, dive, back-run 0 and 4); the other frames get the nearest painting moved and turned to fit, lined up on the pet around each end of the item.
+
+- Slide: the bandana is scrunched into a soft roll round the neck, with no hanging point and no logo.
+- The GoodWookie paw (`acc-goodwookie-detail`) is stamped on the hanging point where it has room (standing, running, jumping, swimming, catching); never in the slide, the dive or from behind. The paw is cut from `art/wardrobe/goodwookie-icon.webp` (`tools/mypet/goodwookie-paw.png`).
+- Bodies done so far: chewy, lab, smallsmooth, dane, cat (the pilot). The rest still use the earlier art until they are painted.
+- `tools/mypet/wardrobe_preview.py` draws a before/after sheet.
 
 ## Per-pet hide list
 
