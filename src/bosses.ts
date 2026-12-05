@@ -34,8 +34,13 @@ export interface BossDef {
   world: string;
   /** what the map and the start screen say about the chase */
   blurb: string;
-  /** pictures (files in public/art/boss/): riding with the ball, throwing, dizzy, and running off */
-  art: { ride: string; throw: string; dizzy: string; run: string };
+  /**
+   * pictures (files in public/art/boss/): riding with the ball, throwing, dizzy, and running off;
+   * and the extra frames painted Dec 5 (each falls back to ride, or dizzy for beaten, if it doesn't load):
+   * a second ride frame (swapped with ride as it goes), the wind-up before a throw, ouch (just tagged)
+   * and beaten (sad, without the ball: spinning off, and on the end card when it's beaten)
+   */
+  art: { ride: string; throw: string; dizzy: string; run: string; ride2?: string; windup?: string; ouch?: string; beaten?: string };
   /** the picture for each kind of throw */
   things: Record<BossThrow, string>;
   /** said as the chase starts */
@@ -83,7 +88,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'Bandit stole the ball! Dodge his junk, then jump to tag him 3 times',
-    art: { ride: 'bandit-ride', throw: 'bandit-throw', dizzy: 'bandit-dizzy', run: 'bandit-run' },
+    art: { ride: 'bandit-ride', throw: 'bandit-throw', dizzy: 'bandit-dizzy', run: 'bandit-run', ride2: 'bandit-ride2', windup: 'bandit-windup', ouch: 'bandit-ouch', beaten: 'bandit-beaten' },
     things: { roll: 'boss-lid', drop: 'boss-peel', fly: 'boss-lid-fly' },
     intro: 'Bandit stole the ball! Dodge his junk',
     dizzy: 'Bandit hit a pothole! Jump to tag him!',
@@ -107,7 +112,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'Big Honk grabbed the ball! Dodge what he throws, then jump to tag him 3 times',
-    art: { ride: 'honk-ride', throw: 'honk-throw', dizzy: 'honk-dizzy', run: 'honk-run' },
+    art: { ride: 'honk-ride', throw: 'honk-throw', dizzy: 'honk-dizzy', run: 'honk-run', ride2: 'honk-ride2', windup: 'honk-windup', ouch: 'honk-ouch', beaten: 'honk-beaten' },
     things: { roll: 'boss-melon', drop: 'boss-duckie', fly: 'boss-bread' },
     intro: 'Big Honk grabbed the ball! Dodge his snacks',
     dizzy: 'Big Honk wobbled off balance! Jump to tag him!',
@@ -131,7 +136,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'Billy took the ball for a ride! Dodge his junk, then jump to tag him 3 times',
-    art: { ride: 'billy-ride', throw: 'billy-throw', dizzy: 'billy-dizzy', run: 'billy-run' },
+    art: { ride: 'billy-ride', throw: 'billy-throw', dizzy: 'billy-dizzy', run: 'billy-run', ride2: 'billy-ride2', windup: 'billy-windup', ouch: 'billy-ouch', beaten: 'billy-beaten' },
     things: { roll: 'boss-can', drop: 'boss-hay', fly: 'boss-boot' },
     intro: 'Billy took the ball for a ride! Dodge his junk',
     dizzy: 'Billy\u2019s kart hit a bump! Jump to tag him!',
@@ -155,7 +160,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'A runaway robot vacuum gobbled up the ball! Dodge what it spits out, then jump to tag it 3 times',
-    art: { ride: 'vroom-ride', throw: 'vroom-throw', dizzy: 'vroom-dizzy', run: 'vroom-run' },
+    art: { ride: 'vroom-ride', throw: 'vroom-throw', dizzy: 'vroom-dizzy', run: 'vroom-run', ride2: 'vroom-ride2', windup: 'vroom-windup', ouch: 'vroom-ouch', beaten: 'vroom-beaten' },
     things: { roll: 'boss-fluff', drop: 'boss-sock', fly: 'boss-slipper' },
     intro: 'Vroom-9000 gobbled up the ball! Dodge what it spits out',
     dizzy: 'Vroom-9000\u2019s battery is low! Jump to tag it!',
@@ -180,7 +185,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'Ollie the otter swam off with the ball! Hop over what he floats your way, dive under his fish, then hop into him 3 times',
-    art: { ride: 'otter-ride', throw: 'otter-throw', dizzy: 'otter-dizzy', run: 'otter-run' },
+    art: { ride: 'otter-ride', throw: 'otter-throw', dizzy: 'otter-dizzy', run: 'otter-run', ride2: 'otter-ride2', windup: 'otter-windup', ouch: 'otter-ouch', beaten: 'otter-beaten' },
     things: { roll: 'boss-driftwood', drop: 'boss-pail', fly: 'boss-fish' },
     intro: 'Ollie swam off with the ball! Into the river after him',
     dizzy: 'Ollie got water up his nose! Hop to tag him!',
@@ -205,7 +210,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'Hoot the owl flew off with the ball into the dark! Watch for his glowing eyes, dodge what he drops, then jump to tag him 3 times when he lands',
-    art: { ride: 'owl-ride', throw: 'owl-throw', dizzy: 'owl-dizzy', run: 'owl-run' },
+    art: { ride: 'owl-ride', throw: 'owl-throw', dizzy: 'owl-dizzy', run: 'owl-run', ride2: 'owl-ride2', windup: 'owl-windup', ouch: 'owl-ouch', beaten: 'owl-beaten' },
     things: { roll: 'boss-pinecone', drop: 'boss-acorns', fly: 'boss-twig' },
     intro: 'Hoot flew off with the ball! Watch for his glowing eyes',
     dizzy: 'Hoot flew into a branch and landed! Jump to tag him!',
@@ -230,7 +235,7 @@ export const BOSSES: BossDef[] = [
     after: 0,
     world: '',
     blurb: 'Zorp beamed the ball up into his saucer! Fly your rocket pack over and under what he zaps out, then fly into him 3 times',
-    art: { ride: 'saucer-ride', throw: 'saucer-throw', dizzy: 'saucer-dizzy', run: 'saucer-run' },
+    art: { ride: 'saucer-ride', throw: 'saucer-throw', dizzy: 'saucer-dizzy', run: 'saucer-run', ride2: 'saucer-ride2', windup: 'saucer-windup', ouch: 'saucer-ouch', beaten: 'saucer-beaten' },
     things: { roll: 'boss-meteor', drop: 'boss-junk', fly: 'boss-zap' },
     intro: 'Zorp beamed up the ball! Rocket pack on: hold to fly',
     dizzy: 'Zorp\u2019s saucer is sputtering! Fly into it to tag it!',
@@ -292,6 +297,11 @@ export function disarmBoss(p: Progress, b: BossDef): void {
  */
 export function bossDue(p: Progress): BossDef | undefined {
   return BOSSES.find((b) => b.after > 0 && bossReady(p, b) && p.unlocked <= b.after);
+}
+
+/** The extra frames (BossDef.art), which fall back to a main pose when missing: never painted as stand-ins. */
+export function bossExtras(b: BossDef): Set<string> {
+  return new Set([b.art.ride2, b.art.windup, b.art.ouch, b.art.beaten].filter((k): k is string => !!k));
 }
 
 /** The painted pictures a boss chase needs. */

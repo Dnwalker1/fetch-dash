@@ -1980,13 +1980,15 @@ function openBossEnd(host: CardHost, res: RunResult): void {
       : 'Chase again ▶';
   const toNext = () => (next ? host.play(next.id) : openHome(host));
   const go = () => adBreak(() => (!res.won ? (retry ? host.play(before.id) : host.playBoss!(b.id)) : bonus ? host.playBonus!(b.after) : toNext()));
+  // (beaten: the boss looking sad without the ball; lost: riding off with it)
+  const endPic = res.won ? (b.art.beaten ?? b.art.run) : b.art.ride;
   const r = show(
     `<div class="card end bossend${res.won ? ' won' : ''}">
       <div class="cols">
         <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
         <div class="col right">
           <div class="bosshead">
-            <img src="${host.bossPic?.(b.art[res.won ? 'run' : 'ride']) ?? `./art/boss/${b.art[res.won ? 'run' : 'ride']}.webp`}" alt="${esc(b.name)}" />
+            <img src="${host.bossPic?.(endPic) ?? `./art/boss/${endPic}.webp`}" alt="${esc(b.name)}" />
             <div>
               <h1>${title}</h1>
               <p class="lead">${lead}</p>

@@ -41,8 +41,8 @@ import { RIDE, RIDES, type RideDef } from '../rides';
 import { SKY_ART } from './SkyScene';
 import { rewardedReady, showRewarded } from '../ads';
 import { recordRun } from '../awards';
-import { DizzyStars, MOTION, TRAIL_EVERY, applyPose, bossPose, ensureBossBits, speechBubble, starBurst, trailPuff, type BossTrail } from '../bossMotion';
-import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
+import { DizzyStars, MOTION, TRAIL_EVERY, applyPose, bossPose, ensureBossBits, speechBubble, starBurst, trailPuff, type BossRide, type BossTrail } from '../bossMotion';
+import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossExtras, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
 type State = 'ready' | 'playing' | 'finish' | 'over';
@@ -216,16 +216,21 @@ const BOSS_REACH = 70;
 const BOSS_DIZZY_MS = 1700;
 /** Points for each tag. */
 const BOSS_TAG_BONUS = 100;
+/** How long the throw pose shows as it lets go, and the ouch pose after a tag (ms). */
+const BOSS_THROW_MS = 360;
+const BOSS_OUCH_MS = 650;
+/** How long each of the two ride frames shows, by ride (the owl: one whole wingbeat is two of these). */
+const BOSS_RIDE_FRAME_MS: Record<BossRide, number> = { cart: 220, board: 320, kart: 190, robot: 170, swim: 420, fly: 210, ufo: 380 };
 /**
  * The chases with their own moves (BossDef.view):
  * swimSink: how far below the water's surface the otter's picture goes (its bottom, px)
  * owlLift: how high the owl flies while it throws (its feet, px above the ground); it lands when dizzy
- * owlEyes: where its eyes are in its flying picture (share of width, height), for the glow over the dark
+ * owlEyes: where its eyes are in each of its flying pictures (share of width, height), for the glow over the dark (none: eyes shut or on the ground)
  * ufoLow / ufoHigh: the saucer bobs between these heights (its bottom, px above the ground) while it throws
  * ufoDizzy: and sinks to this height when it's dizzy, for the pet to fly into
  * ufoBobMs: how long one bob up and down takes
  */
-const BOSS_MOVES = { swimSink: 26, owlLift: 150, owlEyes: { x: 0.48, y: 0.3 }, ufoLow: 0, ufoHigh: 230, ufoDizzy: 70, ufoBobMs: 4200 };
+const BOSS_MOVES = { swimSink: 26, owlLift: 150, owlEyes: { ride: { x: 0.48, y: 0.3 }, throw: { x: 0.46, y: 0.29 }, ride2: { x: 0.52, y: 0.27 }, windup: { x: 0.525, y: 0.5 } } as Record<string, { x: number; y: number }>, ufoLow: 0, ufoHigh: 230, ufoDizzy: 70, ufoBobMs: 4200 };
 
 /** The first-run tutorial on Level 1: what the player has to do at each stop. */
 type TutorialMove = 'tap' | 'down' | 'up';
@@ -6454,7 +6459,8 @@ export class GameScene extends Phaser.Scene {
     this.letterIcons.forEach((l) => l.setVisible(false));
     // the boss has the ball
     this.ballSpawned = true;
-    for (const k of bossArt(def)) if (!this.textures.exists(k)) this.paintBossStandIn(k);
+    const extras = bossExtras(def);
+    for (const k of bossArt(def)) if (!this.textures.exists(k) && !extras.has(k)) this.paintBossStandIn(k);
     const homeX = GAME_WIDTH - SAFE_X - 190;
     // the otter's chase is all in the river: it starts a little way in front of the pet
     if (def.view === 'swim') this.spawnWater(PET.homeX + 40, 1e7);
@@ -6601,6 +6607,7 @@ export class GameScene extends Phaser.Scene {
     b.lift += (this.bossLiftGoal(b.def, b.mode, b.t) - b.lift) * Math.min(1, (deltaMs / 1000) * 3);
     // (the otter swims, low in the river and bobbing)
     const baseY = b.def.view === 'swim' ? SURFACE_Y + BOSS_MOVES.swimSink - b.hop : gy + 4 - b.hop - b.lift;
+    this.bossFrame();
     const pose = bossPose(b.def.moves, {
       t: b.t,
       mode: b.mode,
@@ -6616,9 +6623,12 @@ export class GameScene extends Phaser.Scene {
     b.shadow.setPosition(b.img.x, gy + 2).setAlpha(Math.max(0.15, 1 - (b.hop + b.lift) / 60) * (b.lift > 0 ? 0.6 : 1));
     if (b.eyes) {
       // the glow is on its eyes while it flies (it's dizzy on the ground in the light)
-      const e = BOSS_MOVES.owlEyes;
-      const fx = b.img.flipX ? 1 - e.x : e.x;
-      b.eyes.setPosition(b.img.x + (fx - 0.5) * b.img.displayWidth, b.img.y - (1 - e.y) * b.img.displayHeight).setVisible(b.img.texture.key !== b.def.art.dizzy && b.img.x < GAME_WIDTH + 100);
+      const e = BOSS_MOVES.owlEyes[b.img.texture.key.replace(`${b.def.id}-`, '')];
+      if (e) {
+        const fx = b.img.flipX ? 1 - e.x : e.x;
+        b.eyes.setPosition(b.img.x + (fx - 0.5) * b.img.displayWidth, b.img.y - (1 - e.y) * b.img.displayHeight);
+      }
+      b.eyes.setVisible(!!e && b.img.x < GAME_WIDTH + 100);
     }
     if (b.mode === 'throwing') {
       if (b.plan.length && b.t >= b.nextAt) this.bossThrow(b.plan.shift()!);
@@ -6628,6 +6638,31 @@ export class GameScene extends Phaser.Scene {
       if (!this.grounded && this.bossTouch()) this.bossTagged();
       else if (b.t >= b.until) this.bossRecover();
     }
+  }
+
+  /**
+   * Which painted pose the boss shows this frame: ouch just after a tag,
+   * beaten once it has dropped the ball, dizzy, the throw as it lets go, the
+   * wind-up just before, and otherwise its two ride frames in turn. (A frame
+   * that didn't load falls back to ride, or dizzy for beaten.)
+   */
+  private bossFrame(): void {
+    const b = this.boss!;
+    const a = b.def.art;
+    const has = (k?: string) => (k && this.textures.exists(k) ? k : undefined);
+    let key: string;
+    if (b.t - b.hitAt < BOSS_OUCH_MS) key = has(a.ouch) ?? (b.mode === 'away' ? a.dizzy : a.ride);
+    else if (b.mode === 'away') key = has(a.beaten) ?? a.dizzy;
+    else if (b.mode === 'dizzy') key = a.dizzy;
+    else if (b.t - b.threwAt < BOSS_THROW_MS) key = a.throw;
+    else if (b.mode === 'throwing' && b.plan.length && b.nextAt - b.t < MOTION.windupMs) key = has(a.windup) ?? a.ride;
+    else {
+      const ms = BOSS_RIDE_FRAME_MS[b.def.moves.ride];
+      // (the owl's wings are down, its second frame, on the up-swing of its flap: bossMotion.ts)
+      const second = b.def.moves.ride === 'fly' ? Math.sin((b.t / ms) * Math.PI) > 0 : Math.floor(b.t / ms) % 2 === 1;
+      key = (second && has(a.ride2)) || a.ride;
+    }
+    if (b.img.texture.key !== key) b.img.setTexture(key);
   }
 
   /** The stars round a dizzy boss's head, and what it kicks up as it goes. */
@@ -6695,9 +6730,6 @@ export class GameScene extends Phaser.Scene {
     const def = b.def;
     b.img.setTexture(def.art.throw);
     b.threwAt = b.t;
-    this.time.delayedCall(360, () => {
-      if (b.mode === 'throwing' && b.img.active) b.img.setTexture(def.art.ride);
-    });
     sfx.whistle();
     const key = def.things[kind];
     const landX = this.bossLandX(kind);

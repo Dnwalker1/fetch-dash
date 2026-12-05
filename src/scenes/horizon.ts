@@ -6,7 +6,7 @@ import { GAME_HEIGHT, GAME_WIDTH, HORIZON, WARN, skyPlacement } from '../config'
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 import type { BossDef, BossThrow } from '../bosses';
-import { DizzyStars, applyPose, bossPose, speechBubble, starBurst } from '../bossMotion';
+import { DizzyStars, MOTION, applyPose, bossPose, speechBubble, starBurst } from '../bossMotion';
 import { groundTile, paintDark, paintHorizonWorldArt, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
 
 /**
@@ -858,8 +858,9 @@ export class HorizonRun {
     const s = depthAt(c.z);
     const x = this.xAt(c.lane, c.z);
     const y = this.yAt(c.z);
-    const base = (HORIZON.laneGap * BOSS_HZ.size) / (c.img.width * NEAR_SCALE);
     const t = this.clock;
+    this.chaseFrame();
+    const base = (HORIZON.laneGap * BOSS_HZ.size) / (c.img.width * NEAR_SCALE);
     const mode = c.mode === 'dizzy' || c.mode === 'away' ? c.mode : c.mode === 'throwing' ? 'throwing' : 'wait';
     const pose = bossPose(c.def.moves, {
       t,
@@ -885,6 +886,28 @@ export class HorizonRun {
       .setDepth(this.depthOf(c.z) + 0.001)
       .setAlpha(c.img.alpha * Math.max(0.3, 0.8 - c.hop / 120));
     c.stars.update(t, c.img.visible && c.img.alpha > 0.5 && (c.mode === 'dizzy' || c.mode === 'away'), { x, y: c.img.y - c.img.displayHeight * 0.95 }, c.img.displayWidth, c.img.depth);
+  }
+
+  /**
+   * Which painted pose the boss shows (seen from behind where that's painted):
+   * ouch just after a tag, beaten once the ball is dropped, dizzy, the throw
+   * as it lets go, the wind-up just before, else its two ride frames in turn.
+   * The extra frames are only used from behind (a side-on one would look wrong here).
+   */
+  private chaseFrame(): void {
+    const c = this.chase!;
+    const a = c.def.art;
+    const t = this.clock;
+    const tex = this.host.scene.textures;
+    const back = (k?: string) => (k && tex.exists(`${k}-back`) ? `${k}-back` : undefined);
+    let key: string | undefined;
+    if (t - c.hitAt < 650) key = back(a.ouch) ?? (c.mode === 'away' ? this.bossPic(a.dizzy) : this.bossPic(a.ride));
+    else if (c.mode === 'away') key = back(a.beaten) ?? this.bossPic(a.dizzy);
+    else if (c.mode === 'dizzy') key = this.bossPic(a.dizzy);
+    else if (t - c.threwAt < 360) key = this.bossPic(a.throw);
+    else if (c.mode === 'throwing' && c.plan.length && c.nextAt - t < MOTION.windupMs) key = back(a.windup) ?? this.bossPic(a.ride);
+    else key = (Math.floor(t / 170) % 2 === 1 && back(a.ride2)) || this.bossPic(a.ride);
+    if (c.img.texture.key !== key) c.img.setTexture(key);
   }
 
   /** The boss hops and says something over its head. */
@@ -946,7 +969,6 @@ export class HorizonRun {
     const def = c.def;
     c.img.setTexture(this.bossPic(def.art.throw));
     c.threwAt = this.clock;
-    this.host.scene.time.delayedCall(360, () => c.img.active && c.mode === 'throwing' && c.img.setTexture(this.bossPic(def.art.ride)));
     sfx.whistle();
     // aim at the pet's lane most of the time (so it has to move), sometimes next to it
     const lane = Math.random() < 0.7 ? this.lane : Phaser.Math.Clamp(this.lane + Phaser.Utils.Array.GetRandom([-1, 1]), -1, 1);
