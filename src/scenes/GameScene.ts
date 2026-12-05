@@ -41,6 +41,7 @@ import { RIDE, RIDES, type RideDef } from '../rides';
 import { SKY_ART } from './SkyScene';
 import { rewardedReady, showRewarded } from '../ads';
 import { recordRun } from '../awards';
+import { DizzyStars, MOTION, TRAIL_EVERY, applyPose, bossPose, ensureBossBits, speechBubble, starBurst, trailPuff, type BossTrail } from '../bossMotion';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, disarmBoss, type BossDef, type BossThrow } from '../bosses';
 
 /** 'finish': the ball is caught and the pet trots to a stop before the end card. */
@@ -180,6 +181,21 @@ interface BossFight {
   label: Phaser.GameObjects.Text;
   /** the trail px where the dropped ball waits (Infinity until it's dropped) */
   goalPx: number;
+  /** where the chase puts it (screen x, and y of its bottom; its motion goes on top) and its size before the motion */
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  /** the chase clock when it last threw, was tagged, taunted, and went off with the ball dropped; and the next taunt line */
+  threwAt: number;
+  hitAt: number;
+  tauntAt: number;
+  awayAt: number;
+  taunt: number;
+  /** when it last kicked up dust (or a ripple, a feather, a spark) */
+  puffAt: number;
+  stars: DizzyStars;
+  bubble?: Phaser.GameObjects.Container;
 }
 /** The boss is drawn at this share of its painted size. */
 const BOSS_SCALE = 0.85;
@@ -557,7 +573,7 @@ export class GameScene extends Phaser.Scene {
   private nextSpawnIn = 0;
   private ballSpawned = false;
   /** the boss after this level, when it isn't beaten yet: it steals the ball at the end (see updateThief) */
-  private thief?: { def: BossDef; img?: Img; phase: 'wait' | 'in' | 'grab' | 'out' | 'gone'; at: number };
+  private thief?: { def: BossDef; img?: Img; phase: 'wait' | 'in' | 'grab' | 'out' | 'gone'; at: number; x: number; sx: number; sy: number; t0: number; puffAt: number; turned: boolean };
   /** the ball was stolen: the level still ends where the ball was, but nothing is caught */
   private stolen = false;
   private ball?: Img;
@@ -837,7 +853,7 @@ export class GameScene extends Phaser.Scene {
     const gate = !data?.boss && !this.daily ? bossAfter(this.level.id) : undefined;
     // the newer bosses are painted in code until their pictures come (bossArt2.ts)
     for (const b of [gate, bossById(data?.boss)]) if (b) paintBossArt2(this, b.id);
-    this.thief = gate && !bossBeaten(this.progress, gate) && this.textures.exists(gate.art.run) ? { def: gate, phase: 'wait', at: 0 } : undefined;
+    this.thief = gate && !bossBeaten(this.progress, gate) && this.textures.exists(gate.art.run) ? { def: gate, phase: 'wait', at: 0, x: 0, sx: 1, sy: 1, t0: 0, puffAt: 0, turned: false } : undefined;
     this.calmUntil = 0;
     this.lastObstacleEnd = -Infinity;
     this.backLook = undefined;
@@ -6327,7 +6343,8 @@ export class GameScene extends Phaser.Scene {
       if (this.state !== 'playing' || this.horizon || !ball?.active || ball.x - (this.pet.x + this.petW / 2) > THIEF.startAhead) return;
       const x = GAME_WIDTH + 140;
       th.img = this.art(this.add.image(x, this.groundAt(x) + 4, def.art.run).setOrigin(0.5, 1).setDepth(1.6).setFlipX(true), THIEF.scale);
-      this.tweens.add({ targets: th.img, angle: { from: -3, to: 3 }, duration: 140, yoyo: true, repeat: -1 });
+      // (its run cycle is done in code: bossMotion.ts)
+      Object.assign(th, { x, sx: th.img.scaleX, sy: th.img.scaleY, t0: this.time.now, puffAt: 0, turned: false });
       th.phase = 'in';
       this.toast(`Hey! It\u2019s ${def.name}!`, this.darkSky ? '#fff8e8' : '#d6402b');
       sfx.whistle();
@@ -6339,27 +6356,55 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const v = this.speed;
-    img.y = this.groundAt(img.x) + 4;
     if (th.phase === 'in') {
-      img.x -= (v + THIEF.inVx) * dt;
-      if (!ball?.active || img.x - img.displayWidth * 0.3 <= ball.x) this.thiefGrabs();
+      th.x -= (v + THIEF.inVx) * dt;
+      if (!ball?.active || th.x - img.displayWidth * 0.3 <= ball.x) this.thiefGrabs();
     } else if (th.phase === 'grab') {
-      // it stops with the ball (moving back with the trail), turns round, and is off
-      img.x -= v * dt;
-      if (this.time.now - th.at > THIEF.grabMs) {
-        th.phase = 'out';
+      // it skids to a stop with the ball (moving back with the trail), turns round, and is off
+      th.x -= v * dt;
+      if (!th.turned && this.time.now - th.at > THIEF.grabMs - MOTION.turnMs / 2) {
+        th.turned = true;
         img.setFlipX(false);
       }
+      if (this.time.now - th.at > THIEF.grabMs) th.phase = 'out';
     } else if (th.phase === 'out') {
-      img.x += THIEF.outVx * dt;
-      if (img.x - img.displayWidth / 2 > GAME_WIDTH + 40) {
+      th.x += THIEF.outVx * dt;
+      if (th.x - img.displayWidth / 2 > GAME_WIDTH + 40) {
         img.destroy();
         this.ball?.destroy();
         th.phase = 'gone';
         return;
       }
     }
+    this.poseThief();
     this.carryBall();
+  }
+
+  /** The thief's run cycle on top of where it is, its skid and its turn round with the ball. */
+  private poseThief(): void {
+    const th = this.thief!;
+    const img = th.img!;
+    const now = this.time.now;
+    const gy = this.groundAt(th.x) + 4;
+    const grab = th.phase === 'grab' ? now - th.at : Infinity;
+    const pose = bossPose(th.def.moves, { t: now - th.t0, mode: grab < Infinity ? 'wait' : 'run', toThrow: Infinity, sinceThrow: Infinity, sinceHit: Infinity, sinceTaunt: grab < Infinity ? grab : Infinity, sinceAway: Infinity });
+    if (grab < Infinity) {
+      // the skid: leaning back on its heels at first
+      const k = Math.max(0, 1 - grab / 260);
+      pose.angle += 10 * k;
+      // the turn: squeezed thin through the middle of it
+      const turn = (grab - (THIEF.grabMs - MOTION.turnMs)) / MOTION.turnMs;
+      if (turn > 0 && turn < 1) pose.sx *= Math.max(0.08, Math.abs(Math.cos(turn * Math.PI)));
+    }
+    applyPose(img, th.x, gy, th.sx, th.sy, pose, !img.flipX);
+    // dust from its feet (a flying thief drops a feather, the saucer sparkles)
+    const kind: BossTrail = th.def.moves.trail === 'splash' ? 'dust' : th.def.moves.trail;
+    if (now - th.puffAt > TRAIL_EVERY[kind] * (grab < 300 ? 0.4 : 1) && th.x < GAME_WIDTH + 20) {
+      th.puffAt = now;
+      const back = img.flipX ? 0.3 : -0.3;
+      const at = kind === 'dust' ? gy - 2 : img.y - img.displayHeight * 0.4;
+      trailPuff(this, kind, th.x + back * img.displayWidth, at, this.speed, img.depth - 0.01);
+    }
   }
 
   /** The boss has the ball: it goes where the boss holds it. */
@@ -6378,6 +6423,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.toast(`${th.def.short} stole the ball!`, this.darkSky ? '#fff8e8' : '#d6402b');
     sfx.bonk();
+    const img = th.img;
+    if (img?.active) speechBubble(this, th.def.moves.grab, () => (img.active ? { x: img.x, y: img.y - img.displayHeight - 4 } : undefined), 9);
     this.carryBall();
   }
 
@@ -6433,9 +6480,13 @@ export class GameScene extends Phaser.Scene {
       // (shown once the chase starts: the Home button sits there before)
       .setVisible(false);
     const lift = this.bossLiftGoal(def, 'wait', 0);
-    this.boss = { def, img, shadow, homeX, mode: 'wait', tags: 0, plan: [], t: 0, nextAt: Infinity, lastArrive: 0, until: 0, hop: 0, lift, eyes, label, goalPx: Infinity };
-    // rocking on its ride
-    this.tweens.add({ targets: img, angle: { from: -2, to: 2 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    ensureBossBits(this);
+    const never = -Infinity;
+    this.boss = {
+      def, img, shadow, homeX, mode: 'wait', tags: 0, plan: [], t: 0, nextAt: Infinity, lastArrive: 0, until: 0, hop: 0, lift, eyes, label, goalPx: Infinity,
+      x: homeX, y: gy + 4, sx: img.scaleX, sy: img.scaleY, threwAt: never, hitAt: never, tauntAt: never, awayAt: never, taunt: 0, puffAt: 0, stars: new DizzyStars(this),
+    };
+    // (its ride's motion, wind-ups, wobbles and spins are done each frame: bossMotion.ts)
     this.updateHud();
     this.bossLabel();
   }
@@ -6475,7 +6526,20 @@ export class GameScene extends Phaser.Scene {
         this.hint('boss-rocket', this.say('Hold your finger down to fly up, let go to come down', 'Hold Space to fly up, let go to come down'));
       }
       this.bossRound(b.def.view === 'rocket' ? 2200 : 1700);
+      this.time.delayedCall(350, () => this.bossTaunt());
     }
+  }
+
+  /** Two hops and a line in a speech bubble (or `line` instead of the next taunt). */
+  private bossTaunt(line?: string, hop = true): void {
+    const b = this.boss;
+    if (!b || !b.img.active || this.state !== 'playing') return;
+    if (hop) b.tauntAt = b.t;
+    const m = b.def.moves;
+    const text = line ?? m.taunts[b.taunt++ % m.taunts.length];
+    b.bubble?.destroy();
+    const img = b.img;
+    b.bubble = speechBubble(this, text, () => (img.active && img.visible ? { x: b.x - img.displayWidth * 0.15, y: b.y - img.displayHeight - 2 } : undefined), 9);
   }
 
   /**
@@ -6536,8 +6600,19 @@ export class GameScene extends Phaser.Scene {
     const gy = this.groundAt(b.img.x);
     b.lift += (this.bossLiftGoal(b.def, b.mode, b.t) - b.lift) * Math.min(1, (deltaMs / 1000) * 3);
     // (the otter swims, low in the river and bobbing)
-    if (b.def.view === 'swim') b.img.y = SURFACE_Y + BOSS_MOVES.swimSink - b.hop + Math.sin(b.t / 300) * 2;
-    else b.img.y = gy + 4 - b.hop - b.lift;
+    const baseY = b.def.view === 'swim' ? SURFACE_Y + BOSS_MOVES.swimSink - b.hop : gy + 4 - b.hop - b.lift;
+    const pose = bossPose(b.def.moves, {
+      t: b.t,
+      mode: b.mode,
+      toThrow: b.mode === 'throwing' && b.plan.length ? b.nextAt - b.t : Infinity,
+      sinceThrow: b.t - b.threwAt,
+      sinceHit: b.t - b.hitAt,
+      sinceTaunt: b.t - b.tauntAt,
+      sinceAway: b.t - b.awayAt,
+    });
+    b.y = baseY;
+    applyPose(b.img, b.x, baseY, b.sx, b.sy, pose, b.img.flipX);
+    this.bossExtras(gy);
     b.shadow.setPosition(b.img.x, gy + 2).setAlpha(Math.max(0.15, 1 - (b.hop + b.lift) / 60) * (b.lift > 0 ? 0.6 : 1));
     if (b.eyes) {
       // the glow is on its eyes while it flies (it's dizzy on the ground in the light)
@@ -6553,6 +6628,26 @@ export class GameScene extends Phaser.Scene {
       if (!this.grounded && this.bossTouch()) this.bossTagged();
       else if (b.t >= b.until) this.bossRecover();
     }
+  }
+
+  /** The stars round a dizzy boss's head, and what it kicks up as it goes. */
+  private bossExtras(gy: number): void {
+    const b = this.boss!;
+    const img = b.img;
+    const on = img.visible && (b.mode === 'dizzy' || b.mode === 'away');
+    b.stars.update(b.t, on, { x: b.x, y: img.y - img.displayHeight * 0.92 }, img.displayWidth, img.depth);
+    const kind = b.def.moves.trail;
+    if (!img.visible || this.state !== 'playing' || b.t - b.puffAt < TRAIL_EVERY[kind] || b.x > GAME_WIDTH + 60) return;
+    // (the owl drops a feather only while it flies; the otter's ripples are at the water's surface)
+    if (kind === 'feather' && b.mode === 'dizzy') return;
+    b.puffAt = b.t;
+    const w = img.displayWidth;
+    const h = img.displayHeight;
+    const side = Phaser.Math.FloatBetween(-0.3, 0.35);
+    if (kind === 'dust') trailPuff(this, kind, b.x + side * w, gy, this.speed, img.depth - 0.01);
+    else if (kind === 'splash') trailPuff(this, kind, b.x + side * w, SURFACE_Y + 2, this.speed, img.depth + 0.01);
+    else if (kind === 'feather') trailPuff(this, kind, b.x + side * w, img.y - h * 0.5, this.speed, img.depth - 0.01);
+    else trailPuff(this, kind, b.x + w * 0.42, img.y - h * 0.3, this.speed, img.depth - 0.01);
   }
 
   /** How long (ms) a throw of this kind takes to reach the pet from where it lands. */
@@ -6599,6 +6694,7 @@ export class GameScene extends Phaser.Scene {
     const b = this.boss!;
     const def = b.def;
     b.img.setTexture(def.art.throw);
+    b.threwAt = b.t;
     this.time.delayedCall(360, () => {
       if (b.mode === 'throwing' && b.img.active) b.img.setTexture(def.art.ride);
     });
@@ -6664,7 +6760,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: b, hop: 26, duration: 170, yoyo: true, ease: 'Quad.easeOut' });
     const drift = 1500;
     b.move?.stop();
-    b.move = this.tweens.add({ targets: b.img, x: this.pet.x + BOSS_REACH, duration: drift, delay: 250, ease: 'Sine.easeInOut' });
+    b.move = this.tweens.add({ targets: b, x: this.pet.x + BOSS_REACH, duration: drift, delay: 250, ease: 'Sine.easeInOut' });
     b.until = b.t + 250 + drift + BOSS_DIZZY_MS;
   }
 
@@ -6690,6 +6786,11 @@ export class GameScene extends Phaser.Scene {
     this.petSound(2);
     this.petBody.setVelocityY(-560);
     this.treatPop(b.img.x, b.img.y - b.img.displayHeight * 0.6);
+    // squashed flat with a white flash and a burst of stars, then a jelly wobble
+    b.hitAt = b.t;
+    b.img.setTintFill(0xffffff);
+    this.time.delayedCall(70, () => b.img.active && b.img.clearTint());
+    starBurst(this, b.img.x, b.img.y - b.img.displayHeight * 0.55, b.img.depth + 0.05);
     this.shake(160, 4);
     for (let i = 0; i < 5; i++) {
       const x = this.pet.x + 190 + i * 44;
@@ -6703,9 +6804,10 @@ export class GameScene extends Phaser.Scene {
     }
     this.toast(`Tag! ${b.tags} of ${BOSS_TAGS}`, this.darkSky ? '#fff8e8' : '#1f6f2a');
     b.img.setTexture(b.def.art.ride);
-    // knocked spinning, then back to its spot
+    this.bossTaunt(b.def.moves.ouch, false);
+    // knocked spinning, then back to its spot, and a taunt
     this.tweens.add({ targets: b, hop: 34, duration: 220, yoyo: true, ease: 'Quad.easeOut' });
-    b.move = this.tweens.add({ targets: b.img, x: b.homeX, duration: 1200, ease: 'Sine.easeInOut' });
+    b.move = this.tweens.add({ targets: b, x: b.homeX, duration: 1200, ease: 'Sine.easeInOut', onComplete: () => this.bossTaunt() });
     this.bossRound(2000);
   }
 
@@ -6715,7 +6817,8 @@ export class GameScene extends Phaser.Scene {
     b.img.setTexture(b.def.art.ride);
     this.toast(`${b.def.short} shook it off! Next time, jump into ${b.def.he === 'it' ? 'it' : 'him'}`, this.darkSky ? '#fff8e8' : '#1d2b1f');
     b.move?.stop();
-    b.move = this.tweens.add({ targets: b.img, x: b.homeX, duration: 900, ease: 'Sine.easeInOut' });
+    this.bossTaunt(b.def.moves.missed);
+    b.move = this.tweens.add({ targets: b, x: b.homeX, duration: 900, ease: 'Sine.easeInOut' });
     this.bossRound(1400, true);
   }
 
@@ -6723,8 +6826,12 @@ export class GameScene extends Phaser.Scene {
   private bossDropsBall(): void {
     const b = this.boss!;
     b.mode = 'away';
+    b.awayAt = b.t;
     b.img.setTexture(b.def.art.dizzy);
     this.toast(`${b.def.short} dropped the ball!`, this.darkSky ? '#fff8e8' : '#1f6f2a');
+    // spun out: round and round with stars, then off
+    starBurst(this, b.img.x, b.img.y - b.img.displayHeight * 0.6, b.img.depth + 0.05, 10);
+    this.time.delayedCall(250, () => this.bossTaunt(b.def.moves.bye, false));
     const ball = (this.ball = this.art(this.add.image(b.img.x, b.img.y - b.img.displayHeight * 0.6, this.ballKey()).setDepth(1.7)));
     const from = { x: ball.x, y: ball.y };
     const toX = this.pet.x + 430;
@@ -6746,7 +6853,7 @@ export class GameScene extends Phaser.Scene {
       },
     });
     b.move?.stop();
-    b.move = this.tweens.add({ targets: b.img, x: GAME_WIDTH + 280, duration: 2400, delay: 400, ease: 'Quad.easeIn' });
+    b.move = this.tweens.add({ targets: b, x: GAME_WIDTH + 280, duration: 2400, delay: 400, ease: 'Quad.easeIn' });
   }
 
   /** The end of a chase: a win opens the next level (and the first one fills the treat jar); no level scores are touched. */

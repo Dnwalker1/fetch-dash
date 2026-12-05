@@ -6,6 +6,7 @@ import { GAME_HEIGHT, GAME_WIDTH, HORIZON, WARN, skyPlacement } from '../config'
 import type { LevelDef, ObstacleKind } from '../levels';
 import type { BackLook } from '../art/petLook';
 import type { BossDef, BossThrow } from '../bosses';
+import { DizzyStars, applyPose, bossPose, speechBubble, starBurst } from '../bossMotion';
 import { groundTile, paintDark, paintHorizonWorldArt, paintRamp, paintStreetArt, paintZoneArt, roadTile, zoneTiles, ROAD_HALF, TILE, type HorizonLook, type HorizonZone } from '../art/horizon3d';
 
 /**
@@ -178,6 +179,13 @@ export class HorizonRun {
     until: number;
     /** a hop (px at full size) when it hits a pothole or is tagged */
     hop: number;
+    /** its motion (bossMotion.ts): the clock when it last threw, was tagged, taunted and went off; the next taunt line */
+    threwAt: number;
+    hitAt: number;
+    tauntAt: number;
+    awayAt: number;
+    taunt: number;
+    stars: DizzyStars;
   };
   private back: Phaser.GameObjects.GameObject[] = [];
   /** the land and the trail, in strips from the horizon down (see drawGround) */
@@ -835,8 +843,8 @@ export class HorizonRun {
     const def = b.def;
     const img = sc.add.image(0, 0, this.bossPic(def.art.ride)).setOrigin(0.5, 1);
     const shadow = sc.add.image(0, 0, 'shadow');
-    this.chase = { def, img, shadow, z: HORIZON.spawnZ, lane: 0, laneTo: 0, mode: 'enter', tags: 0, plan: [], nextAt: 0, until: 0, hop: 0 };
-    sc.tweens.add({ targets: img, angle: { from: -2, to: 2 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const never = -Infinity;
+    this.chase = { def, img, shadow, z: HORIZON.spawnZ, lane: 0, laneTo: 0, mode: 'enter', tags: 0, plan: [], nextAt: 0, until: 0, hop: 0, threwAt: never, hitAt: never, tauntAt: never, awayAt: never, taunt: 0, stars: new DizzyStars(sc) };
   }
 
   /** The boss seen from behind (<picture>-back), if that's painted; else its side-on picture. */
@@ -851,9 +859,23 @@ export class HorizonRun {
     const x = this.xAt(c.lane, c.z);
     const y = this.yAt(c.z);
     const base = (HORIZON.laneGap * BOSS_HZ.size) / (c.img.width * NEAR_SCALE);
+    const t = this.clock;
+    const mode = c.mode === 'dizzy' || c.mode === 'away' ? c.mode : c.mode === 'throwing' ? 'throwing' : 'wait';
+    const pose = bossPose(c.def.moves, {
+      t,
+      mode,
+      toThrow: c.mode === 'throwing' && c.plan.length ? c.nextAt - t : Infinity,
+      sinceThrow: t - c.threwAt,
+      sinceHit: t - c.hitAt,
+      sinceTaunt: t - c.tauntAt,
+      sinceAway: t - c.awayAt,
+    });
+    // (seen from behind, so it leans and lunges up and down the trail, not across it)
+    const k = s * NEAR_SCALE;
+    pose.dx = 0;
+    pose.dy *= k;
+    applyPose(c.img, x, y - c.hop * RISE * k, base * k, base * k, pose);
     c.img
-      .setPosition(x, y - c.hop * RISE * s * NEAR_SCALE)
-      .setScale(base * s * NEAR_SCALE)
       .setDepth(this.depthOf(c.z) + 0.002)
       .setAlpha(Phaser.Math.Clamp((HORIZON.spawnZ - c.z) / 300, 0, 1));
     const sw = (c.img.width * base) / (64 / artScale(this.host.scene, 'shadow'));
@@ -862,6 +884,16 @@ export class HorizonRun {
       .setScale(sw * s * NEAR_SCALE * 0.9, artScale(this.host.scene, 'shadow') * s * NEAR_SCALE * 1.4)
       .setDepth(this.depthOf(c.z) + 0.001)
       .setAlpha(c.img.alpha * Math.max(0.3, 0.8 - c.hop / 120));
+    c.stars.update(t, c.img.visible && c.img.alpha > 0.5 && (c.mode === 'dizzy' || c.mode === 'away'), { x, y: c.img.y - c.img.displayHeight * 0.95 }, c.img.displayWidth, c.img.depth);
+  }
+
+  /** The boss hops and says something over its head. */
+  private bossSay(text: string, hop: boolean): void {
+    const c = this.chase;
+    if (!c) return;
+    if (hop) c.tauntAt = this.clock;
+    const img = c.img;
+    speechBubble(this.host.scene, text, () => (img.active && img.visible && img.alpha > 0.3 ? { x: img.x, y: img.y - img.displayHeight - 2 } : undefined), 9);
   }
 
   private updateChase(dt: number): void {
@@ -871,7 +903,10 @@ export class HorizonRun {
     c.lane += Phaser.Math.Clamp(c.laneTo - c.lane, -dt * 2.2, dt * 2.2);
     if (c.mode === 'enter') {
       ease(BOSS_HZ.z, 1.6);
-      if (c.z < BOSS_HZ.z + 30) this.bossRoundHz(900);
+      if (c.z < BOSS_HZ.z + 30) {
+        this.bossRoundHz(900);
+        this.bossSay(c.def.moves.taunts[c.taunt++ % c.def.moves.taunts.length], true);
+      }
     } else if (c.mode === 'throwing') {
       ease(BOSS_HZ.z, 2);
       if (c.plan.length && this.clock >= c.nextAt) this.bossThrowHz(c.plan.shift()!);
@@ -884,6 +919,7 @@ export class HorizonRun {
         c.mode = 'back';
         c.img.setTexture(this.bossPic(c.def.art.ride));
         this.host.boss!.toast(`${c.def.short} shook it off! Next time, jump into ${c.def.he === 'it' ? 'it' : 'him'}`);
+        this.bossSay(c.def.moves.missed, true);
         c.until = this.clock + 900;
       }
     } else if (c.mode === 'back') {
@@ -909,6 +945,7 @@ export class HorizonRun {
     const c = this.chase!;
     const def = c.def;
     c.img.setTexture(this.bossPic(def.art.throw));
+    c.threwAt = this.clock;
     this.host.scene.time.delayedCall(360, () => c.img.active && c.mode === 'throwing' && c.img.setTexture(this.bossPic(def.art.ride)));
     sfx.whistle();
     // aim at the pet's lane most of the time (so it has to move), sometimes next to it
@@ -950,11 +987,19 @@ export class HorizonRun {
     const c = this.chase!;
     c.tags += 1;
     this.host.boss!.onTag(c.tags, c.img.x, c.img.y - c.img.displayHeight * 0.6);
+    // squashed, a white flash and stars
+    c.hitAt = this.clock;
+    c.img.setTintFill(0xffffff);
+    this.host.scene.time.delayedCall(70, () => c.img.active && c.img.clearTint());
+    starBurst(this.host.scene, c.img.x, c.img.y - c.img.displayHeight * 0.55, c.img.depth + 0.05);
     this.host.scene.tweens.add({ targets: c, hop: 40, duration: 220, yoyo: true, ease: 'Quad.easeOut' });
     for (let i = 0; i < 5; i++) this.addTreat(this.lane, 260 + i * 60, HORIZON.treatHeight);
     if (c.tags >= BOSS_TAGS_HZ) {
-      // the ball pops out and rolls down the pet's lane; the boss zooms off
+      // the ball pops out and rolls down the pet's lane; the boss spins out and zooms off
       c.mode = 'away';
+      c.awayAt = this.clock;
+      c.img.setTexture(this.bossPic(c.def.art.dizzy));
+      this.bossSay(c.def.moves.bye, false);
       const sc = this.host.scene;
       const img = sc.add.image(0, 0, this.host.boss!.ballKey).setData('ball', true);
       this.things.push({ img, z: 520, lane: this.lane, kind: 'treat', lift: 24, h: 0, base: artScale(sc, this.host.boss!.ballKey, 1.6), shadow: sc.add.image(0, 0, 'shadow').setData('w', 0.4 * artScale(sc, 'shadow')) });
@@ -962,8 +1007,10 @@ export class HorizonRun {
       return;
     }
     c.img.setTexture(this.bossPic(c.def.art.ride));
+    this.bossSay(c.def.moves.ouch, false);
     c.mode = 'back';
     c.until = this.clock + 1400;
+    this.host.scene.time.delayedCall(1300, () => c.mode !== 'away' && this.bossSay(c.def.moves.taunts[c.taunt++ % c.def.moves.taunts.length], true));
   }
 
   // ---------- Things on the trail ----------
