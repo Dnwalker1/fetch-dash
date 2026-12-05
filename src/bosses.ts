@@ -1,5 +1,6 @@
 import { artFromFile } from './art/artFiles';
 import type { Progress } from './levels';
+import type { BossMoves } from './bossMotion';
 
 /**
  * Boss chases (Round 3b): a world of levels ends with a boss who has run off
@@ -66,6 +67,8 @@ export interface BossDef {
   speed: number;
   /** treats put in the jar the first time it's beaten */
   chest: number;
+  /** how it moves and what it says (bossMotion.ts) */
+  moves: BossMoves;
 }
 
 /** Tags it takes to beat a boss. */
@@ -94,6 +97,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 340,
     chest: 250,
+    moves: { ride: 'cart', run: 'gallop', trail: 'dust', taunts: ['Finders keepers!', 'Too slow!', 'Nyah nyah!'], ouch: 'Hey!', missed: 'Ha! Missed me!', grab: 'Mine now!', bye: 'Aww, my shiny ball!' },
   },
   {
     id: 'honk',
@@ -117,6 +121,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 360,
     chest: 300,
+    moves: { ride: 'board', run: 'waddle', trail: 'dust', taunts: ['HONK!', 'HONK HONK!', 'Honk-a-doodle!'], ouch: 'HONK?!', missed: 'Honk honk ha!', grab: 'HONK! Mine!', bye: 'Hooonk\u2026' },
   },
   {
     id: 'billy',
@@ -140,6 +145,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 380,
     chest: 350,
+    moves: { ride: 'kart', run: 'gallop', trail: 'dust', taunts: ['Baa-ha-ha!', 'Can\u2019t catch a goat!', 'Baa-zoom!'], ouch: 'Baa!', missed: 'Baa-ha! Too slow!', grab: 'Baa! Thanks!', bye: 'Baa-ad luck\u2026' },
   },
   {
     id: 'vroom',
@@ -164,6 +170,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 400,
     chest: 500,
+    moves: { ride: 'robot', run: 'roll', trail: 'dust', taunts: ['BEEP BOOP!', 'CLEANING MODE: ON', 'VROOM VROOM!'], ouch: 'ERROR!', missed: 'REBOOTED!', grab: 'BALL DETECTED!', bye: 'Battery\u2026 low\u2026' },
   },
   {
     id: 'otter',
@@ -188,6 +195,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 340,
     chest: 300,
+    moves: { ride: 'swim', run: 'slink', trail: 'splash', taunts: ['Hee hee!', 'Splish splash!', 'Swim faster!'], ouch: 'Blub!', missed: 'Hee hee! Missed!', grab: 'Ooh, a ball!', bye: 'Aw, shucks!' },
   },
   {
     id: 'owl',
@@ -212,6 +220,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 380,
     chest: 450,
+    moves: { ride: 'fly', run: 'flap', trail: 'feather', taunts: ['Hoo hoo!', 'Whoo\u2019s faster?', 'Hoot hoot!'], ouch: 'Hoo?!', missed: 'Hoo hoo! Missed!', grab: 'Whoo, mine!', bye: 'Hoo-hum\u2026' },
   },
   {
     id: 'saucer',
@@ -236,6 +245,7 @@ export const BOSSES: BossDef[] = [
     ],
     speed: 400,
     chest: 600,
+    moves: { ride: 'ufo', run: 'hover', trail: 'spark', taunts: ['Zorp zorp!', 'Earth ball: mine!', 'Bleep blorp!'], ouch: 'Zorp?!', missed: 'Zorp-ha-ha!', grab: 'Beam it up!', bye: 'Zorp-oops!' },
   },
 ];
 

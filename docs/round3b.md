@@ -107,3 +107,28 @@ a trail from the ones the player has opened, and a free bonus to start with (Zoo
   The map's boss stop then offers that level. A beaten boss can always be
   chased again for fun.
 - Saves from before this get every boss whose level is done marked ready.
+
+## Boss animation in code (Dec 5)
+
+The painted poses (ride, throw, dizzy, run) are moved in code so the bosses feel
+alive, with no new pictures: `src/bossMotion.ts`, and each boss's `moves` in
+`src/bosses.ts` (its ride, run, trail and speech-bubble lines).
+
+- Idle motion per ride: Bandit's cart rattles over bumps, Big Honk sways on the
+  skateboard, Billy's kart bounces and squashes, Vroom-9000 hums and wiggles,
+  Ollie rolls in the river, Hoot flaps, Zorp's saucer wobbles.
+- A wind-up (lean back, squash) just before each throw and a lunge as it lets go.
+- Tagged: white flash, burst of stars, squash and jelly wobble, an "ouch" bubble,
+  then a taunt (two hops and a line) once it's back in place.
+- Dizzy: a woozy wobble with three stars circling its head.
+- Beaten: spins out twice with stars, says goodbye, and leaves still wobbling.
+- Trail: dust from wheels and feet, ripples behind the otter, a feather now and
+  then from the owl, green sparks from the saucer.
+- The ball thief: a run cycle per boss (gallop, waddle, roll, slink, flap,
+  hover), dust as it runs, a skid and a squash-and-turn when it grabs the ball,
+  and a "Mine now!" style bubble.
+- The chase into the screen (Vroom-9000 on Canyon Highway) uses the same moves,
+  bubbles and dizzy stars (horizon.ts).
+
+Timings and sizes are in `MOTION` (bossMotion.ts); the lines are in each boss's
+`moves`. Nothing here changes when throws happen or how tags work.
