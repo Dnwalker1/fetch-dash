@@ -16,13 +16,22 @@ import { Platform } from 'react-native';
 import Purchases, { PURCHASES_ERROR_CODE, type CustomerInfo, type PurchasesStoreProduct } from 'react-native-purchases';
 import * as SecureStore from 'expo-secure-store';
 
-/** Product IDs, the same in Play Console, App Store Connect, RevenueCat and src/store.ts. */
+/** Product IDs, as the game knows them (src/store.ts); the same in the stores and RevenueCat, except below. */
 export const PACKS: Record<string, number> = {
   fd_treats_1000: 1000,
   fd_treats_3000: 3000,
   fd_treats_10000: 10000,
 };
 export const REMOVE_ADS = 'fd_remove_ads';
+/**
+ * Where a store's ID differs from the game's. On the App Store, Remove ads is
+ * fd_remove_ads2: the first fd_remove_ads was deleted (6 Dec 2026) and Apple
+ * never lets a deleted product ID be used again. Both are on the no_ads
+ * entitlement in RevenueCat, which is what turns ads off.
+ */
+const STORE_IDS: Record<string, string> = Platform.OS === 'ios' ? { [REMOVE_ADS]: 'fd_remove_ads2' } : {};
+const storeId = (gameId: string) => STORE_IDS[gameId] ?? gameId;
+const gameId = (store: string) => Object.keys(STORE_IDS).find((k) => STORE_IDS[k] === store) ?? store;
 /** The RevenueCat entitlement that Remove ads unlocks. */
 export const NO_ADS_ENTITLEMENT = 'no_ads';
 
@@ -96,11 +105,12 @@ class Store {
       Purchases.addCustomerInfoUpdateListener((info) => void this.takeInfo(info));
       const [info, list] = await Promise.all([
         Purchases.getCustomerInfo(),
-        Purchases.getProducts([...Object.keys(PACKS), REMOVE_ADS], Purchases.PRODUCT_CATEGORY.NON_SUBSCRIPTION),
+        Purchases.getProducts([...Object.keys(PACKS), REMOVE_ADS].map(storeId), Purchases.PRODUCT_CATEGORY.NON_SUBSCRIPTION),
       ]);
-      list.forEach((p) => this.products.set(p.identifier, p));
+      // kept and priced under the game's IDs
+      list.forEach((p) => this.products.set(gameId(p.identifier), p));
       await this.takeInfo(info);
-      this.set({ ready: true, prices: Object.fromEntries(list.map((p) => [p.identifier, p.priceString])) });
+      this.set({ ready: true, prices: Object.fromEntries(list.map((p) => [gameId(p.identifier), p.priceString])) });
     } catch {
       // Offline or not set up: the card says the store is loading; try again next launch
     }

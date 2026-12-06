@@ -45,14 +45,19 @@ again; treats live on the phone, like the rest of the progress.
    `fd_remove_ads` ($2.99), `fd_treats_1000` ($0.99), `fd_treats_3000`
    ($2.99), `fd_treats_10000` ($7.99). Play also needs a payments profile
    (Setup, Payments profile) if it isn't set up yet.
-2. **App Store Connect**, Fetch Dash, Monetization, In-App Purchases. Same
-   four IDs: `fd_remove_ads` as **Non-Consumable**, the three packs as
-   **Consumable**. Sign the Paid Apps agreement (Business) if it isn't.
+2. **App Store Connect**, Fetch Dash, Monetization, In-App Purchases. The
+   three packs as **Consumable** with the same IDs, and Remove ads as
+   **Non-Consumable** with the ID **`fd_remove_ads2`** (the first
+   `fd_remove_ads` was deleted on 6 Dec, and Apple never reuses a deleted ID;
+   `mobile/store.ts` asks the App Store for `fd_remove_ads2`). Its description
+   must not say it removes all ads: the reward videos stay. Sign the Paid Apps
+   agreement (Business) if it isn't.
 3. **RevenueCat** (free until $2,500 a month in revenue): make a project
    "Fetch Dash", add the Android app (package name and a Play service account
    key, as RevenueCat's setup page walks through) and the iOS app (bundle ID
    and an App Store Connect in-app purchase key). Import the four products.
-   Create an **entitlement** named `no_ads` and attach `fd_remove_ads` to it.
+   Create an **entitlement** named `no_ads` and attach Remove ads from both
+   stores to it: `fd_remove_ads` (Play) and `fd_remove_ads2` (App Store).
 4. Copy the two **public SDK keys** (Project settings, API keys; they start
    `goog_` and `appl_`) into the Expo project's environment variables, for
    production and preview: `EXPO_PUBLIC_RC_ANDROID_KEY` and
