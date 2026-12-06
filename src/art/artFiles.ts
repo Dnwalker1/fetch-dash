@@ -82,6 +82,10 @@ const BOSS_ART = [
   'owl-ride', 'owl-throw', 'owl-dizzy', 'owl-run', 'owl-eyes', 'boss-pinecone', 'boss-acorns', 'boss-twig',
   'saucer-ride', 'saucer-throw', 'saucer-dizzy', 'saucer-run', 'boss-meteor', 'boss-junk', 'boss-zap',
   'vroom-ride-back', 'vroom-throw-back', 'vroom-dizzy-back',
+  // extra frames for the boss animation (OpenAI, 5 December): a second ride frame, wind-up, ouch and beaten
+  ...['bandit', 'honk', 'billy', 'vroom', 'otter', 'owl', 'saucer'].flatMap((b) => ['ride2', 'windup', 'ouch', 'beaten'].map((p) => `${b}-${p}`)),
+  // (and Vroom-9000's from behind, for its chase into the screen)
+  'vroom-ride2-back', 'vroom-windup-back', 'vroom-ouch-back', 'vroom-beaten-back',
 ];
 /**
  * Runs into the screen with depth (src/art/horizon3d.ts), in public/art/horizon/
