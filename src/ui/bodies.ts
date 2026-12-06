@@ -42,7 +42,7 @@ export const DOG_BODIES: BodyEntry[] = [
   { id: 'bulldog', label: 'Bulldog', covers: 'English Bulldog, flat faces', size: 'medium', names: ['bulldog', 'english bulldog', 'british bulldog', 'olde english bulldogge'] },
   { id: 'bullterrier', label: 'Bull Terrier', covers: 'Bull Terrier, Mini Bull', size: 'medium', names: ['bull terrier', 'english bull terrier', 'miniature bull terrier', 'mini bull terrier'] },
   { id: 'doodle', label: 'Doodle', covers: 'Doodles, Poodle, Bichon', size: 'medium', names: ['goldendoodle', 'labradoodle', 'doodle', 'poodle', 'bichon', 'aussiedoodle', 'bernedoodle', 'cockapoo', 'maltipoo', 'cavapoo'] },
-  { id: 'fluffy', label: 'Small fluffy', covers: 'Shih Tzu, Yorkie, Pom', size: 'small', names: ['shih tzu', 'shihtzu', 'maltese', 'yorkie', 'yorkshire', 'havanese', 'pomeranian', 'pom', 'lhasa'] },
+  { id: 'fluffy', label: 'Small fluffy', covers: 'Shih Tzu, Yorkie, Pom', size: 'small', names: ['shih tzu', 'shihtzu', 'maltese', 'yorkie', 'yorkshire', 'havanese', 'pomeranian', 'pom'] },
   { id: 'smallsmooth', label: 'Small smooth', covers: 'Chihuahua, Min Pin', size: 'small', names: ['chihuahua', 'min pin', 'miniature pinscher'] },
   { id: 'jrt', label: 'Jack Russell', covers: 'Jack Russell, Rat Terrier', size: 'small', names: ['jack russell', 'parson russell', 'rat terrier', 'fox terrier', 'smooth fox terrier', 'feist'] },
   { id: 'papillon', label: 'Papillon', covers: 'Papillon, Russian Toy', size: 'small', names: ['papillon', 'russian toy', 'phalene', 'toy terrier'] },
@@ -51,14 +51,17 @@ export const DOG_BODIES: BodyEntry[] = [
   { id: 'spaniel', label: 'Spaniel', covers: 'Cavalier, Cocker, Springer', size: 'medium', names: ['cavalier', 'king charles', 'cocker', 'springer', 'spaniel'] },
   { id: 'athletic', label: 'Athletic', covers: 'Rottie, Doberman, Pointer', size: 'large', names: ['rottweiler', 'rottie', 'doberman', 'pointer', 'vizsla', 'weimaraner'] },
   { id: 'dane', label: 'Great Dane', covers: 'Dane, Mastiff, giants', size: 'large', names: ['great dane', 'dane', 'mastiff', 'cane corso', 'bullmastiff', 'irish wolfhound', 'giant'] },
-  { id: 'sighthound', label: 'Greyhound', covers: 'Greyhound, Whippet', size: 'large', names: ['greyhound', 'whippet', 'italian greyhound', 'lurcher', 'saluki', 'sighthound', 'galgo'] },
+  { id: 'sighthound', label: 'Greyhound', covers: 'Greyhound, Whippet', size: 'large', names: ['greyhound', 'whippet', 'italian greyhound', 'lurcher', 'sighthound', 'galgo'] },
+  { id: 'afghan', label: 'Afghan', covers: 'Afghan, Saluki, long-coat hounds', size: 'large', names: ['afghan', 'afghan hound', 'saluki', 'borzoi', 'long hair hound'] },
+  { id: 'lhasa', label: 'Lhasa', covers: 'Lhasa, Shih Tzu in long coat', size: 'small', names: ['lhasa', 'lhasa apso', 'long coat shih tzu', 'show coat', 'tibetan terrier', 'maltese long coat'] },
 ];
 
 export const CAT_BODIES: BodyEntry[] = [
   { id: 'shorthair', label: 'Short-hair', covers: 'Most house cats', size: 'medium', names: ['tabby', 'calico', 'tuxedo', 'domestic', 'short hair', 'shorthair', 'house cat', 'american shorthair', 'tortie', 'tortoiseshell'] },
   { id: 'longhair', label: 'Long-hair', covers: 'Maine Coon, Ragdoll, Siberian', size: 'large', names: ['maine coon', 'ragdoll', 'long hair', 'longhair', 'norwegian forest', 'siberian'] },
   { id: 'persian', label: 'Persian', covers: 'Persian, Himalayan, flat faces', size: 'medium', names: ['persian', 'himalayan', 'flat face', 'flat-faced', 'doll face'] },
-  { id: 'chunky', label: 'Chunky', covers: 'British Shorthair, round faces', size: 'medium', names: ['british shorthair', 'british', 'chunky', 'scottish fold'] },
+  { id: 'chunky', label: 'Chunky', covers: 'British Shorthair, round faces', size: 'medium', names: ['british shorthair', 'british', 'chunky'] },
+  { id: 'fold', label: 'Fold', covers: 'Scottish Fold, folded ears', size: 'medium', names: ['scottish fold', 'fold', 'folded ears', 'highland fold'] },
   { id: 'exotic', label: 'Exotic', covers: 'Exotic Shorthair, flat faces', size: 'medium', names: ['exotic', 'exotic shorthair', 'flat face short hair'] },
   { id: 'slim', label: 'Slim', covers: 'Siamese, Oriental, Aby', size: 'small', names: ['siamese', 'oriental', 'abyssinian', 'aby', 'bengal', 'sphynx'] },
 ];
