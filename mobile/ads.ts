@@ -31,13 +31,12 @@ export const AD_RULES = {
 };
 
 /**
- * Don's "Between runs" interstitial unit from AdMob, per platform. Empty
- * means no ads in store builds on that platform yet (iOS has no app in
- * AdMob yet).
+ * Don's "Between runs" interstitial unit from AdMob, per platform (iOS
+ * added 6 December). Empty would mean no ads in store builds on that platform.
  */
 const BETWEEN_RUNS_UNIT = {
   android: 'ca-app-pub-3611997283952590/9764409914',
-  ios: '',
+  ios: 'ca-app-pub-3611997283952590/1525200503',
 };
 
 /**
@@ -49,12 +48,12 @@ export const REAL_ADS = process.env.EXPO_PUBLIC_REAL_ADS === '1';
 
 /**
  * The "watch a video" ad for Save me: Don's rewarded "Save me" unit from
- * AdMob (2 December). Empty means store builds offer no video on that
+ * AdMob (Android 2 December, iOS 6 December). Empty means store builds offer no video on that
  * platform yet (test builds use Google's test video).
  */
 const SAVE_ME_UNIT = {
   android: 'ca-app-pub-3611997283952590/1491764695',
-  ios: '',
+  ios: 'ca-app-pub-3611997283952590/7432133301',
 };
 
 function rewardUnitId(): string | null {
