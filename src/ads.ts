@@ -83,11 +83,12 @@ export function rewardedReady(): boolean {
 let rewardPending: { id: number; cb: (earned: boolean) => void; timer: number } | undefined;
 
 /**
- * Shows a "watch a video" ad (Save me). `cb(true)` once the player has
- * watched it through; `cb(false)` if they closed it early, there was none,
- * or the app didn't answer.
+ * Shows a "watch a video" ad. `cb(true)` once the player has watched it
+ * through; `cb(false)` if they closed it early, there was none, or the app
+ * didn't answer. `placement` says what it's for (Save me, free treats,
+ * double treats), for the app's reports; every placement uses the same video.
  */
-export function showRewarded(cb: (earned: boolean) => void): void {
+export function showRewarded(cb: (earned: boolean) => void, placement: 'saveme' | 'treats' | 'double' = 'saveme'): void {
   if (rewardPending) return;
   const id = ++seq;
   const end = (earned: boolean) => {
@@ -97,7 +98,7 @@ export function showRewarded(cb: (earned: boolean) => void): void {
     cb(earned);
   };
   rewardPending = { id, cb: end, timer: window.setTimeout(() => end(false), NO_ANSWER_MS) };
-  if (!send({ type: 'rewarded', id, age: ageBand() })) end(false);
+  if (!send({ type: 'rewarded', id, age: ageBand(), placement })) end(false);
 }
 
 /** Adds the "Privacy choices" button to a row of buttons, where the app says it's needed. */

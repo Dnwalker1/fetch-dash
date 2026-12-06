@@ -29,5 +29,6 @@ export default {
   query: (c) => new Query(c),
   async get(c, id, opts) { if (!opts?.suppressAuth) throw new Error('permission denied'); const i = table(c).get(id); return i ? { ...i } : null; },
   async update(c, item, opts) { if (!opts?.suppressAuth) throw new Error('permission denied'); calls.push(['update', c, item._id]); table(c).set(item._id, { ...item, _updatedDate: new Date() }); return item; },
+  async insert(c, item, opts) { if (!opts?.suppressAuth) throw new Error('permission denied'); const _id = item._id ?? `id${table(c).size + 1}`; calls.push(['insert', c, _id]); table(c).set(_id, { ...item, _id }); return { ...item, _id }; },
   async remove(c, id, opts) { if (!opts?.suppressAuth) throw new Error('permission denied'); calls.push(['remove', c, id]); table(c).delete(id); }
 };

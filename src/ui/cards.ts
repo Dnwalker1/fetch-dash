@@ -3,7 +3,7 @@ import './cards.css';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl } from '../art/petLook';
-import { BANDANAS, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice } from '../art/breeds';
+import { BANDANAS, FEATURES, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice, type Feature } from '../art/breeds';
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
@@ -19,6 +19,7 @@ import { TOPPER, TOPPERS, setWornTopper, topperById, topperIconUrl, wornTopper }
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
+import { UNLOCKS, claimItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow } from '../wardrobe';
 import {
   MAX_PETS,
   PORTRAITS_PER_PET,
@@ -43,6 +44,25 @@ import {
   type LimitReason,
 } from '../hero/store';
 import { adBreak, addPrivacyButton } from '../ads';
+import {
+  COUPON,
+  COUPONS_ON,
+  PRODUCTS,
+  VIDEO_REWARDS,
+  buy,
+  couponThisMonth,
+  runBonusTreats,
+  freeVideosLeft,
+  getCoupon,
+  inAppStore,
+  nextCouponDate,
+  onGrant,
+  onStoreStatus,
+  restorePurchases,
+  storeStatus,
+  videoReady,
+  watchForTreats,
+} from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 
@@ -432,7 +452,9 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         : `<p class="note">Bandanas come to ${isChewy ? 'Chewy' : 'cats'} with Elon's next pictures.</p>`;
     const toggles =
       breed && dog
-        ? [breed.features.tailtip ? `<button class="seg${dog.tailtip ? ' on' : ''}" data-feature="tailtip">White tail tip</button>` : '', breed.features.muzzle ? `<button class="seg${dog.muzzle ? ' on' : ''}" data-feature="muzzle">Gray muzzle</button>` : ''].join('')
+        ? FEATURES.filter((f) => breed.features[f.id])
+            .map((f) => `<button class="seg${dog[f.id] ? ' on' : ''}" data-feature="${f.id}">${f.label}</button>`)
+            .join('')
         : '';
     pane = `<h2>Extras</h2>
       <label class="sloth"><input type="checkbox"${slothWanted() || isChewy ? ' checked' : ''}${isChewy ? ' disabled' : ''} />
@@ -658,7 +680,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelectorAll<HTMLButtonElement>('[data-feature]').forEach((b) =>
     b.addEventListener('click', () =>
       setDog((d) => {
-        const k = b.dataset.feature as 'tailtip' | 'muzzle';
+        const k = b.dataset.feature as Feature;
         const n = { ...d };
         if (n[k]) delete n[k];
         else n[k] = true;
@@ -1048,10 +1070,13 @@ function portraitBlock(host: CardHost, hero: Hero | null, ribbon?: string): stri
   }
   // No portrait yet: show the pet's painted card picture (or the in-game pet) big on a sunburst instead
   const runner = '<div class="runner big"><img alt="" /></div>';
-  const card = cardArtUrl(host.choice());
+  const c = host.choice();
+  const card = cardArtUrl(c);
+  // with the sloth riding, the card picture gets him on its head (seatSloths)
+  const pic = slothWanted() && !paintedWithSloth(c) ? petPicture(c, 'withrider') : `<img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" />`;
   return `<div class="portrait empty">
       <div class="burst"></div>
-      ${card ? `<div class="card-pic"><img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" /></div>` : runner}
+      ${card ? `<div class="card-pic">${pic}</div>` : runner}
       ${plate(displayName(hero, host.choice().species))}
       ${ribbon ? `<div class="ribbon">${ribbon}</div>` : ''}
     </div>`;
@@ -1153,8 +1178,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
-/** 3,000 treats buy a $3 Design Your Pet coupon (Don, Nov 28). The coupon itself comes in a later build. */
-export const COUPON = { treats: 3000, dollars: 3 };
+export { COUPON };
 
 function treatPill(host: CardHost, cls = ''): string {
   const cat = host.choice().species === 'cat';
@@ -1252,38 +1276,23 @@ function homeCard(host: CardHost, cls: string, title: string, body: string): HTM
   return r;
 }
 
-/**
- * How each Wardrobe item is meant to be unlocked (Don's list, wardrobe-for-elon.md).
- * Spending treats and stars on them isn't built yet, so while testing every
- * item is free to wear (WARDROBE_FREE) and the card just shows the plan.
- */
-const WARDROBE_UNLOCK: Record<string, string> = {
-  collar: '15 ★',
-  bowtie: '600 treats',
-  scarf: '900 treats',
-  'ball-cap': '1,000 treats',
-  'flower-crown': '1,200 treats',
-  sunglasses: '1,500 treats',
-  'party-hat': 'Rank 5',
-  cape: 'All levels',
-  goodwookie: 'DYP coupon',
-  'gold-crown': '3 ★ everywhere',
-  'santa-hat': 'December',
-  'witch-hat': 'October',
-};
-const WARDROBE_FREE = true;
+/** A note on the Wardrobe card after tapping a locked item: what it takes, and a Buy button for treat items. */
+let wardrobeNote: { id: string; text: string; buy?: number } | undefined;
 
 export function openWardrobe(host: CardHost): void {
   const c = host.choice();
+  const p = host.progress();
+  const owned = ownedItems(c);
+  const open = (id: string) => isUnlocked(id, p, c);
   const dog = c.species === 'dog' ? c.dog : undefined;
   const chewy = paintedWithSloth(c);
   // the neck, face and back items are painted on the breed and cat bodies and on Chewy
   const fits = !!dog || c.species === 'cat' || chewy;
   const petId = chewy ? 'chewy' : '';
   const hexOf = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-  const tag = (id: string) => `<small>${WARDROBE_FREE ? 'Free to try' : `🔒 ${WARDROBE_UNLOCK[id] ?? ''}`}</small>`;
+  const tag = (id: string) => (open(id) ? (UNLOCKS[id] && !owned.has(id) ? '<small>Earned</small>' : '') : `<small>🔒 ${unlockHint(id, p)}</small>`);
   const item = (attr: string, on: boolean, icon: string, label: string, id: string, disabled = false) =>
-    `<button class="item${on ? ' on' : ''}" ${attr}${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
+    `<button class="item${on ? ' on' : ''}${open(id) ? '' : ' locked'}" ${attr} data-label="${esc(label)}"${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
   const none = (attr: string, on: boolean) => `<button class="item${on ? ' on' : ''}" ${attr}><span class="swatch none"></span><span>None</span></button>`;
   const chips = (attr: string, colors: Record<string, number>, cur: string | undefined) =>
     `<div class="chips">${Object.entries(colors)
@@ -1325,8 +1334,53 @@ export function openWardrobe(host: CardHost): void {
      <h2>Hats</h2><div class="items">${hats}</div>${hatColor}
      ${neck ? `<h2>Neck</h2><div class="items">${neck}</div>${neckColor}` : ''}
      ${face || back ? `<h2>Face and back</h2><div class="items">${face}${back}${sloth}</div>${backColor}` : `<h2>Rider</h2><div class="items">${sloth}</div>`}
-     ${WARDROBE_FREE ? '<p class="note">Everything is free while we test. Later these unlock with treats, stars and levels.</p>' : ''}`,
+     <p class="note">Buy items with treats, or earn them with stars, bosses and levels. Bandanas and the sloth are always free.</p>`,
   );
+  const note = wardrobeNote;
+  wardrobeNote = undefined;
+  if (note) {
+    const box = document.createElement('div');
+    box.className = 'row warm wnote';
+    box.innerHTML = `<div class="grow">${esc(note.text)}</div>${note.buy !== undefined ? `<button class="btn gold" data-buy="${esc(note.id)}">Buy for ${note.buy.toLocaleString()}</button>` : ''}<button class="btn ghost" data-note-close>OK</button>`;
+    r.querySelector('.tryon')?.after(box);
+    box.querySelector('[data-note-close]')?.addEventListener('click', () => box.remove());
+    box.querySelector<HTMLButtonElement>('[data-buy]')?.addEventListener('click', (e) => {
+      const id = (e.currentTarget as HTMLButtonElement).dataset.buy!;
+      if (claimItem(id, host.progress()) === 'ok') wear(id);
+      else openWardrobe(host);
+    });
+  }
+  /** Puts a just-bought or just-claimed item on. */
+  const wear = (id: string) => {
+    if (topperById(id)) setWornTopper({ id, color: wornTopper()?.color });
+    else if (neckItemById(id)) {
+      host.setChoice(((cur) => {
+        const { neck: _n, ...rest } = cur;
+        return { ...rest, neck: validNeck({ id, color: cur.neck?.color }) };
+      })(host.choice()));
+    } else if (FACE_ITEMS.some((f) => f.id === id)) host.setChoice({ ...host.choice(), face: validFace({ id }) });
+    else if (backItemById(id)) host.setChoice({ ...host.choice(), back: validBack({ id, color: host.choice().back?.color }) });
+    openWardrobe(host);
+  };
+  /**
+   * A locked item was tapped: a seasonal hat in its month is claimed and put
+   * on; a treat item asks first; anything else says what it takes.
+   * Returns true when the tap was handled here.
+   */
+  const locked = (b: HTMLButtonElement, id: string | undefined): boolean => {
+    if (!id || open(id)) return false;
+    const u = UNLOCKS[id];
+    const label = b.dataset.label ?? id;
+    if (u?.kind === 'month' && inSeason(id)) {
+      claimItem(id, host.progress());
+      wear(id);
+      return true;
+    }
+    const enough = u?.kind === 'treats' && host.progress().bonusTreats >= u.price;
+    wardrobeNote = { id, text: unlockHow(id, label, host.progress()), buy: enough && u?.kind === 'treats' ? u.price : undefined };
+    openWardrobe(host);
+    return true;
+  };
   seatSloths(r);
   const update = (f: (cur: PetChoice) => PetChoice) => {
     host.setChoice(f(host.choice()));
@@ -1335,6 +1389,7 @@ export function openWardrobe(host: CardHost): void {
   const on = (sel: string, f: (b: HTMLButtonElement) => void) => r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
   on('[data-topper]', (b) => {
     const id = b.dataset.topper;
+    if (locked(b, id)) return;
     setWornTopper(id ? { id, color: wornTopper()?.color } : undefined);
     update((cur) => cur);
   });
@@ -1351,6 +1406,7 @@ export function openWardrobe(host: CardHost): void {
     }),
   );
   on('[data-neck]', (b) =>
+    locked(b, b.dataset.neck) ||
     update((cur) => {
       const id = b.dataset.neck;
       const { neck: _n, ...rest } = cur;
@@ -1361,12 +1417,14 @@ export function openWardrobe(host: CardHost): void {
   );
   on('[data-neck-color]', (b) => update((cur) => (cur.neck ? { ...cur, neck: { ...cur.neck, color: b.dataset.neckColor } } : cur)));
   on('[data-face]', (b) =>
+    locked(b, b.dataset.face) ||
     update((cur) => {
       const { face: _f, ...rest } = cur;
       return cur.face?.id === b.dataset.face ? rest : { ...rest, face: validFace({ id: b.dataset.face }) };
     }),
   );
   on('[data-back]', (b) =>
+    locked(b, b.dataset.back) ||
     update((cur) => {
       const { back: _b, ...rest } = cur;
       return cur.back?.id === b.dataset.back ? rest : { ...rest, back: validBack({ id: b.dataset.back, color: cur.back?.color }) };
@@ -1379,25 +1437,118 @@ export function openWardrobe(host: CardHost): void {
   });
 }
 
+/** A note at the top of the Treats card after a video, purchase or coupon. */
+let treatsNote: string | undefined;
+
+/**
+ * The Treats card is the store: the coupon, free treats for videos, treat
+ * packs, Remove ads and Restore purchases (store.ts). Purchases and videos
+ * only exist in the phone app.
+ */
 export function openTreats(host: CardHost): void {
-  const jar = host.progress().bonusTreats;
+  const p = host.progress();
+  const jar = p.bonusTreats;
   const cat = host.choice().species === 'cat';
   const toGo = Math.max(0, COUPON.treats - jar);
   const pct = Math.min(100, Math.round((jar / COUPON.treats) * 100));
-  homeCard(
+  const st = storeStatus();
+  const app = inAppStore();
+  const mine = couponThisMonth();
+  const left = freeVideosLeft();
+  const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+
+  const couponRow = mine
+    ? `<div class="row warm coupon"><div class="grow"><b>Your $${COUPON.dollars} coupon</b><br>
+         <span class="code">${esc(mine.code)}</span> <button class="btn link copycode">Copy</button><br>
+         <small>Use it at goodwookie.com by ${when(mine.expires)} on an order of $${COUPON.minimum} or more. Your next coupon: ${when(nextCouponDate().toISOString())}.</small></div>
+         <a class="btn gold" href="${shopUrl('coupon')}" target="_blank" rel="noopener">Shop →</a></div>`
+    : `<div class="row warm"><div class="grow"><b>Treat rewards</b>${COUPONS_ON ? '' : ' <span class="soon-tag">Coming soon</span>'}<br>
+         <small>${COUPON.treats.toLocaleString()} treats get you a $${COUPON.dollars} Design Your Pet coupon, for a shirt or hoodie with your hero on it. One a month.</small>
+         <div class="bar"><span style="width:${pct}%"></span></div>
+         <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
+         ${COUPONS_ON && !toGo ? '<button class="btn gold getcoupon">Get my coupon</button>' : ''}</div>`;
+
+  const videoRow = app
+    ? `<div class="row"><div class="grow"><b>Free treats</b><br><small>Watch a short video for ${VIDEO_REWARDS.freeTreats} ${cat ? 'fish' : 'treats'}. ${left ? `${left} left today.` : 'Come back tomorrow for more.'}</small></div>
+       <button class="btn ghost watch"${left && videoReady() ? '' : ' disabled'}>${left && !videoReady() ? 'No video yet' : '🎬 Watch'}</button></div>`
+    : '';
+
+  const price = (id: string) => st.prices[id];
+  const packRows = !app
+    ? '<div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>In the Fetch Dash app for Android and iPhone.</small></div></div>'
+    : !st.ready
+      ? '<div class="row"><div class="grow"><b>Treat packs and Remove ads</b><br><small>The store is loading. Check your connection.</small></div></div>'
+      : PRODUCTS.filter((x) => x.treats > 0 && price(x.id))
+          .map((x) => `<div class="row"><div class="grow"><b>${x.label}</b></div><button class="btn primary buy" data-product="${x.id}">${esc(price(x.id)!)}</button></div>`)
+          .join('') +
+        (st.removeAds
+          ? '<div class="row"><div class="grow"><b>Ads removed</b> ✓<br><small>Videos you choose to watch for rewards are still here.</small></div></div>'
+          : price('fd_remove_ads')
+            ? `<div class="row"><div class="grow"><b>Remove ads</b><br><small>No more ads between runs. Videos for rewards stay, if you want them.</small></div><button class="btn primary buy" data-product="fd_remove_ads">${esc(price('fd_remove_ads')!)}</button></div>`
+            : '') +
+        '<div class="row"><button class="btn link restore">Restore purchases</button></div>';
+
+  const r = homeCard(
     host,
     'treats',
     'Treats',
     `<p class="lead">Every ${cat ? 'fish' : 'treat'} your pet catches is saved here: on the trail, in bonus rounds, everywhere.</p>
-     <div class="row warm">
-       <div class="grow"><b>Treat rewards</b> <span class="soon-tag">Coming soon</span><br>
-       <small>${COUPON.treats.toLocaleString()} treats get you a $${COUPON.dollars} Design Your Pet coupon, for a shirt or hoodie with your hero on it.</small>
-       <div class="bar"><span style="width:${pct}%"></span></div>
-       <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
-     </div>
-     <div class="row"><div class="grow"><b>Spend them in the Wardrobe</b><br><small>Bow ties, caps, sunglasses, the hero cape and more.</small></div><button class="btn ghost" data-open="wardrobe">Wardrobe</button></div>
-     <div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>Coming in the next build.</small></div></div>`,
+     ${treatsNote ? `<p class="wnote">${esc(treatsNote)}</p>` : ''}
+     ${couponRow}
+     ${videoRow}
+     ${packRows}
+     <div class="row"><div class="grow"><b>Spend them in the Wardrobe</b><br><small>Bow ties, caps, sunglasses, the hero cape and more.</small></div><button class="btn ghost" data-open="wardrobe">Wardrobe</button></div>`,
   );
+  treatsNote = undefined;
+  // Redraws the card (if it's still the one showing) with a note on top
+  const again = (note?: string) => {
+    offStatus();
+    offGrant();
+    if (!r.querySelector('.card.treats')) return;
+    treatsNote = note;
+    openTreats(host);
+  };
+  // The app's store can answer after the card opens, and a pack's treats arrive on their own
+  const offStatus = onStoreStatus(() => again());
+  const offGrant = onGrant((x) => again(`Thank you! ${x.label} added to your jar.`));
+  r.querySelector('.watch')?.addEventListener('click', (e) => {
+    (e.currentTarget as HTMLButtonElement).disabled = true;
+    watchForTreats(p, (got) => again(got ? `+${got} treats!` : 'The video was closed early, so no treats this time.'));
+  });
+  r.querySelectorAll<HTMLButtonElement>('.buy').forEach((b) =>
+    b.addEventListener('click', () => {
+      b.disabled = true;
+      buy(b.dataset.product!, (res) => {
+        // a pack's treats come separately, as a grant
+        if (res === 'ok') return b.dataset.product === 'fd_remove_ads' ? again('Ads removed. Thank you!') : undefined;
+        again(res === 'pending' ? 'Your purchase is waiting for approval. The treats arrive once it goes through.' : res === 'failed' ? "That didn't go through. You weren't charged." : undefined);
+      });
+    }),
+  );
+  r.querySelector('.restore')?.addEventListener('click', (e) => {
+    (e.currentTarget as HTMLButtonElement).disabled = true;
+    restorePurchases((res) =>
+      again(res === 'ok' ? (storeStatus().removeAds ? 'Remove ads is back on.' : 'Nothing to restore on this account.') : "Couldn't reach the store. Try again later."),
+    );
+  });
+  r.querySelector('.getcoupon')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    b.textContent = 'Making your code…';
+    try {
+      const { spent } = await getCoupon(p);
+      again(spent ? `${COUPON.treats.toLocaleString()} treats spent. Here's your coupon, and the GoodWookie bandana is in your Wardrobe!` : undefined);
+    } catch (err) {
+      again(err instanceof HeroError ? err.message : messageFor('coupon_unavailable'));
+    }
+  });
+  r.querySelector('.copycode')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    void navigator.clipboard?.writeText(mine!.code).then(
+      () => (b.textContent = 'Copied'),
+      () => (b.textContent = 'Press and hold to copy'),
+    );
+  });
 }
 
 export function openMerch(host: CardHost): void {
@@ -1416,7 +1567,7 @@ export function openMerch(host: CardHost): void {
          <p>${hero?.portrait ? `${esc(name)}'s Arcade Hero portrait` : 'Your pet as an Arcade Hero'}, printed by Design Your Pet. Sizes XS to 5XL.</p>
          <div class="segs"><span class="seg on">Front print $26</span><span class="seg">Back print $34</span></div>
          <div class="actions"><a class="btn gold" href="${shopUrl('home-merch')}" target="_blank" rel="noopener">Open Design Your Pet →</a>${hero?.portrait ? '' : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
-         <p class="small">Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.</p>
+         <p class="small">${COUPONS_ON ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
      </div>`,
   );
@@ -1835,6 +1986,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
             <div><b>${res.treats}</b><span>Treats</span></div>
             <div><b>${res.best}</b><span>Best</span></div>
           </div>
+          ${videoReady() ? `<button class="btn ghost double">🎬 Watch a video for ${VIDEO_REWARDS.freeTreats} bonus treats</button>` : ''}
           <div class="actions">
             <button class="btn ghost levels-btn">Levels</button>
             ${skipTo ? `<button class="btn ghost skip">Skip to ${skipTo}</button>` : ''}
@@ -1852,6 +2004,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  seatSloths(r);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.skip')?.addEventListener('click', () =>
     adBreak(() => (bonus && boss ? host.playBoss!(boss.id) : next && !step.gated ? host.play(next.id) : openHome(host))),
@@ -1862,6 +2015,14 @@ export function openEnd(host: CardHost, res: RunResult): void {
       openHome(host);
     }),
   );
+  r.querySelector('.double')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    runBonusTreats(host.progress(), (got) => {
+      b.textContent = got ? `+${got} treats in your jar` : 'The video was closed early, so no extra treats.';
+      if (got) r.querySelectorAll('.treatpill b').forEach((x) => (x.textContent = host.progress().bonusTreats.toLocaleString()));
+    });
+  });
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
   r.querySelector('.savepic')?.addEventListener('click', () => void savePicture(hero!, name, level.name, res));
   r.querySelector('.report')?.addEventListener('click', async (e) => {
@@ -2085,6 +2246,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     go,
   );
   startRunner(r, host);
+  seatSloths(r);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.toss')?.addEventListener('click', () => adBreak(() => host.playBonus?.(res.after ?? 0)));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
@@ -2117,6 +2279,11 @@ async function savePicture(hero: Hero, name: string, levelName: string, res: Run
     g.font = '28px Arial, sans-serif';
     g.fillStyle = '#D9C8A2';
     g.fillText(`Score ${res.score}  ·  Fetch Dash by Goodwookie`, S / 2, S + 116);
+    // the sloth came along: he waves from the corner, over the edge of the portrait
+    if (slothWanted()) {
+      const sloth = await loadImage('art/sloth/side.webp').catch(() => undefined);
+      if (sloth) g.drawImage(sloth, S - 200, S - 150, 190, 190);
+    }
     const a = document.createElement('a');
     a.href = c.toDataURL('image/jpeg', 0.9);
     a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-fetch-dash.jpg`;

@@ -1,0 +1,230 @@
+// Purchases in the phone app (4 Dec 2026): treat packs and Remove ads.
+//
+// RevenueCat sits over Google Play Billing and Apple's StoreKit: it checks
+// receipts, finishes consumable purchases and restores Remove ads on a new
+// phone. The game (src/store.ts) asks to buy or restore; we answer, and send
+// each pack's treats as a "grant" with its transaction ID. A grant is kept on
+// the phone until the game says "granted", and sent again at every hello, so
+// a pack bought just before the app closed still arrives.
+//
+// Turned on by the RevenueCat public SDK keys (public by design; eas.json):
+//   EXPO_PUBLIC_RC_ANDROID_KEY, EXPO_PUBLIC_RC_IOS_KEY
+// Without a key the game's Treats card says the store is loading and nothing
+// can be bought (every test build until Don creates the RevenueCat project).
+
+import { Platform } from 'react-native';
+import Purchases, { PURCHASES_ERROR_CODE, type CustomerInfo, type PurchasesStoreProduct } from 'react-native-purchases';
+import * as SecureStore from 'expo-secure-store';
+
+/** Product IDs, the same in Play Console, App Store Connect, RevenueCat and src/store.ts. */
+export const PACKS: Record<string, number> = {
+  fd_treats_1000: 1000,
+  fd_treats_3000: 3000,
+  fd_treats_10000: 10000,
+};
+export const REMOVE_ADS = 'fd_remove_ads';
+/** The RevenueCat entitlement that Remove ads unlocks. */
+export const NO_ADS_ENTITLEMENT = 'no_ads';
+
+const KEY = Platform.select({
+  android: process.env.EXPO_PUBLIC_RC_ANDROID_KEY,
+  ios: process.env.EXPO_PUBLIC_RC_IOS_KEY,
+  default: undefined,
+});
+
+export interface StoreStatus {
+  ready: boolean;
+  prices: Record<string, string>;
+  removeAds: boolean;
+}
+
+interface Grant {
+  txn: string;
+  product: string;
+}
+
+type GameMessage =
+  | { fd: 'store'; type: 'hello' }
+  | { fd: 'store'; type: 'buy'; id: number; product: string }
+  | { fd: 'store'; type: 'restore'; id: number }
+  | { fd: 'store'; type: 'granted'; txn: string };
+
+type Reply = (script: string) => void;
+
+const call = (fn: string, ...args: unknown[]) =>
+  `window.__fetchDashStore && window.__fetchDashStore.${fn}(${args.map((a) => JSON.stringify(a)).join(',')}); true;`;
+
+const PENDING_KEY = 'fetch-dash-pending-grants';
+const NO_ADS_KEY = 'fetch-dash-no-ads';
+/** The newest pack purchase already turned into a grant: { at: ms, ids: [...] } */
+const SEEN_KEY = 'fetch-dash-seen-packs';
+
+interface Seen {
+  at: number;
+  /** transaction IDs at exactly `at` (or after it), so a tie isn't granted twice */
+  ids: string[];
+}
+
+class Store {
+  private started: Promise<void> | undefined;
+  private products = new Map<string, PurchasesStoreProduct>();
+  private status: StoreStatus = { ready: false, prices: {}, removeAds: false };
+  private listeners = new Set<(s: StoreStatus) => void>();
+  private pending: Grant[] = [];
+  private reply: Reply | undefined;
+  private busy = false;
+  private seen: Seen | undefined;
+
+  /** Once, at launch. Remove ads is known from the last launch straight away, before the store answers. */
+  start(): Promise<void> {
+    this.started ??= this.startOnce();
+    return this.started;
+  }
+
+  private async startOnce(): Promise<void> {
+    try {
+      this.pending = JSON.parse((await SecureStore.getItemAsync(PENDING_KEY)) ?? '[]') as Grant[];
+      const seen = await SecureStore.getItemAsync(SEEN_KEY);
+      if (seen) this.seen = JSON.parse(seen) as Seen;
+      if ((await SecureStore.getItemAsync(NO_ADS_KEY)) === '1') this.set({ removeAds: true });
+    } catch {
+      this.pending = [];
+    }
+    if (!KEY) return;
+    try {
+      Purchases.configure({ apiKey: KEY });
+      Purchases.addCustomerInfoUpdateListener((info) => void this.takeInfo(info));
+      const [info, list] = await Promise.all([
+        Purchases.getCustomerInfo(),
+        Purchases.getProducts([...Object.keys(PACKS), REMOVE_ADS], Purchases.PRODUCT_CATEGORY.NON_SUBSCRIPTION),
+      ]);
+      list.forEach((p) => this.products.set(p.identifier, p));
+      await this.takeInfo(info);
+      this.set({ ready: true, prices: Object.fromEntries(list.map((p) => [p.identifier, p.priceString])) });
+    } catch {
+      // Offline or not set up: the card says the store is loading; try again next launch
+    }
+  }
+
+  onStatus(fn: (s: StoreStatus) => void): () => void {
+    this.listeners.add(fn);
+    fn(this.status);
+    return () => this.listeners.delete(fn);
+  }
+
+  get removeAds(): boolean {
+    return this.status.removeAds;
+  }
+
+  private set(s: Partial<StoreStatus>) {
+    this.status = { ...this.status, ...s };
+    this.listeners.forEach((fn) => fn(this.status));
+    this.reply?.(call('status', this.status));
+  }
+
+  /**
+   * Remove ads, and any pack bought since the last one we know of (a purchase
+   * that was waiting for approval arrives here later). The first time, every
+   * earlier purchase counts as known, so a reinstall doesn't hand packs out again.
+   */
+  private async takeInfo(info: CustomerInfo): Promise<void> {
+    const noAds = !!info.entitlements.active[NO_ADS_ENTITLEMENT];
+    if (noAds !== this.status.removeAds) this.set({ removeAds: noAds });
+    const packs = info.nonSubscriptionTransactions
+      .filter((t) => t.productIdentifier in PACKS)
+      .map((t) => ({ txn: t.transactionIdentifier, product: t.productIdentifier, at: Date.parse(t.purchaseDate) || 0 }));
+    const newest = packs.reduce((m, t) => Math.max(m, t.at), 0);
+    const fresh = this.seen ? packs.filter((t) => t.at > this.seen!.at || (t.at === this.seen!.at && !this.seen!.ids.includes(t.txn))) : [];
+    const known = new Set(this.pending.map((g) => g.txn));
+    const add = fresh.filter((t) => !known.has(t.txn));
+    if (!this.seen || newest > this.seen.at || add.length) {
+      const at = Math.max(newest, this.seen?.at ?? 0);
+      this.seen = { at, ids: packs.filter((t) => t.at === at).map((t) => t.txn) };
+    }
+    add.forEach((t) => this.pending.push({ txn: t.txn, product: t.product }));
+    try {
+      await SecureStore.setItemAsync(NO_ADS_KEY, noAds ? '1' : '0');
+      await SecureStore.setItemAsync(SEEN_KEY, JSON.stringify(this.seen));
+      if (add.length) await this.savePending();
+    } catch {
+      // known again from RevenueCat next launch
+    }
+    if (add.length) this.sendGrants();
+  }
+
+  private async savePending(): Promise<void> {
+    try {
+      await SecureStore.setItemAsync(PENDING_KEY, JSON.stringify(this.pending.slice(-50)));
+    } catch {
+      // kept in memory for this launch
+    }
+  }
+
+  private sendGrants() {
+    this.pending.forEach((g) => this.reply?.(call('grant', g)));
+  }
+
+  /** A message from the game's WebView. Anything not for us is ignored. */
+  handle(data: string, reply: Reply): void {
+    let msg: GameMessage;
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!msg || msg.fd !== 'store') return;
+    this.reply = reply;
+    if (msg.type === 'hello') {
+      void this.start().then(() => {
+        reply(call('status', this.status));
+        this.sendGrants();
+      });
+    } else if (msg.type === 'buy') {
+      void this.buy(msg.id, msg.product, reply);
+    } else if (msg.type === 'restore') {
+      void this.restore(msg.id, reply);
+    } else if (msg.type === 'granted') {
+      this.pending = this.pending.filter((g) => g.txn !== msg.txn);
+      void this.savePending();
+    }
+  }
+
+  private async buy(id: number, productId: string, reply: Reply): Promise<void> {
+    const done = (r: 'ok' | 'cancelled' | 'pending' | 'failed') => reply(call('done', id, r));
+    const product = this.products.get(productId);
+    if (!product || this.busy) return done('failed');
+    this.busy = true;
+    // The store never answered at launch: count only purchases from now on
+    this.seen ??= { at: Date.now() - 60_000, ids: [] };
+    try {
+      // the pack's grant goes out from takeInfo, with any other new purchase
+      const { customerInfo } = await Purchases.purchaseStoreProduct(product);
+      await this.takeInfo(customerInfo);
+      done('ok');
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if ((e as { userCancelled?: boolean }).userCancelled || code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) done('cancelled');
+      else if (code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR) done('pending');
+      else done('failed');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async restore(id: number, reply: Reply): Promise<void> {
+    if (!KEY) return reply(call('done', id, 'failed'));
+    try {
+      await this.takeInfo(await Purchases.restorePurchases());
+      reply(call('done', id, 'ok'));
+    } catch {
+      reply(call('done', id, 'failed'));
+    }
+  }
+}
+
+export const store = new Store();
+
+/** The store line for the game, set before its page loads. */
+export function storeStatusScript(s: StoreStatus): string {
+  return `window.__FETCH_DASH_STORE = ${JSON.stringify(s)};`;
+}
