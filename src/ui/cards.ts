@@ -51,7 +51,7 @@ import {
   VIDEO_REWARDS,
   buy,
   couponThisMonth,
-  doubleRunTreats,
+  runBonusTreats,
   freeVideosLeft,
   getCoupon,
   inAppStore,
@@ -1986,7 +1986,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
             <div><b>${res.treats}</b><span>Treats</span></div>
             <div><b>${res.best}</b><span>Best</span></div>
           </div>
-          ${res.treats > 0 && videoReady() ? `<button class="btn ghost double">🎬 Watch a video to double your ${res.treats} treats</button>` : ''}
+          ${videoReady() ? `<button class="btn ghost double">🎬 Watch a video for ${VIDEO_REWARDS.freeTreats} bonus treats</button>` : ''}
           <div class="actions">
             <button class="btn ghost levels-btn">Levels</button>
             ${skipTo ? `<button class="btn ghost skip">Skip to ${skipTo}</button>` : ''}
@@ -2018,8 +2018,8 @@ export function openEnd(host: CardHost, res: RunResult): void {
   r.querySelector('.double')?.addEventListener('click', (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
-    doubleRunTreats(host.progress(), res.treats, (got) => {
-      b.textContent = got ? `Doubled! +${got} treats in your jar` : 'The video was closed early, so no extra treats.';
+    runBonusTreats(host.progress(), (got) => {
+      b.textContent = got ? `+${got} treats in your jar` : 'The video was closed early, so no extra treats.';
       if (got) r.querySelectorAll('.treatpill b').forEach((x) => (x.textContent = host.progress().bonusTreats.toLocaleString()));
     });
   });

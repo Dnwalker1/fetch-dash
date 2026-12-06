@@ -15,11 +15,13 @@ import { HeroError, LIVE, messageFor, requestCoupon } from './hero/api';
 import { grantItem } from './wardrobe';
 
 // ---------------------------------------------------------------------------
-// Videos for treats (the amounts are Claude's suggestion; Don decides, a6)
+// Videos for treats. Don's rule (Dec 6): a video is worth 1 cent to the
+// player. Treats are worth about 0.1 cent each (1,000 for $0.99; 3,000 make a
+// $3 coupon), so a video gives 10 treats, about what the video earns.
 
 export const VIDEO_REWARDS = {
-  /** treats for one "watch a video" on the Treats card */
-  freeTreats: 25,
+  /** treats for one "watch a video" (Treats card and the run end card) */
+  freeTreats: 10,
   /** videos a day on the Treats card */
   perDay: 5,
 };
@@ -68,14 +70,17 @@ export function watchForTreats(p: Progress, cb: (got: number) => void): void {
   }, 'treats');
 }
 
-/** Watch a video to double the treats from the run just finished. */
-export function doubleRunTreats(p: Progress, treats: number, cb: (got: number) => void): void {
-  if (treats <= 0) return cb(0);
+/**
+ * Watch a video on the run end card for bonus treats. Doubling the run's
+ * treats was the first idea, but a run's 40-120 treats are worth 4-12 cents,
+ * well over Don's 1 cent a video, so it's the same 10 treats as the Treats card.
+ */
+export function runBonusTreats(p: Progress, cb: (got: number) => void): void {
   showRewarded((earned) => {
     if (!earned) return cb(0);
-    p.bonusTreats += treats;
+    p.bonusTreats += VIDEO_REWARDS.freeTreats;
     saveProgress(p);
-    cb(treats);
+    cb(VIDEO_REWARDS.freeTreats);
   }, 'double');
 }
 

@@ -1,9 +1,10 @@
 # Treat store, Remove ads and the treat coupon
 
-Built 4 Dec 2026 on the recommended choices, which Don can still change:
-prices Remove ads $2.99, 1,000 treats $0.99, 3,000 $2.99, 10,000 $7.99;
-videos give 25 treats (5 a day) or double a run's treats; the coupon is a
-minted Wix coupon, $3 off a $25 order, one a month, 30 days.
+Built 4 Dec 2026; Don approved the choices on 6 Dec: prices Remove ads $2.99
+one-time (rewarded videos stay as a choice), 1,000 treats $0.99, 3,000 $2.99,
+10,000 $7.99; the coupon is 3,000 treats for $3 off (a minted Wix coupon, $25
+order, one a month, 30 days); a video is worth 1 cent to the player, which is
+10 treats; analytics is Firebase (Don sets up the project).
 
 ## What the player sees
 
@@ -13,12 +14,12 @@ The **Treats** card (the treat pill on every home card) is the store:
   goodwookie.com for a code, then spends the treats and shows the code with
   Copy and Shop. The GoodWookie bandana unlocks with it. Shows "Coming soon"
   until the build has `VITE_COUPONS=1`.
-- **Free treats**: watch a video for 25 treats, 5 a day (app only).
+- **Free treats**: watch a video for 10 treats, 5 a day (app only).
 - **Treat packs** and **Remove ads**, with the store's own local prices, and
   **Restore purchases** (app only; Apple requires it).
 
-The run end card has *Watch a video to double your N treats* when a video is
-ready. All videos use the one rewarded unit Save me already uses, so AdMob
+The run end card has *Watch a video for 10 bonus treats* when a video is
+ready (doubling a run would be worth 4 to 12 cents, over the 1 cent rule). All videos use the one rewarded unit Save me already uses, so AdMob
 needs no new Android unit (iPhone needs its units anyway, a4).
 
 Remove ads stops the ads between runs. Videos the player chooses stay.
@@ -100,6 +101,7 @@ profitable with $3 off (a 5XL front print costs $18.68 with the sleeve logo).
 
 ## Numbers to watch
 
-A rewarded video earns roughly 1 to 2 cents. 25 treats a video means 120
-videos for a $3 coupon, so free treats cost less than they earn; doubling a
-run (often 40 to 120 treats) is more generous and worth watching in AdMob.
+A rewarded video earns roughly 1 to 2 cents and gives 10 treats (1 cent of
+value), so 300 videos make a $3 coupon and videos never cost more than they
+earn. Watch the real eCPM in AdMob; if it runs well above 1 cent, the reward
+can go up.
