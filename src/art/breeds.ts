@@ -622,19 +622,19 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   const out = painted ? [L(painted)] : [...body];
   // the hero cape goes right on the body, under the neck item and under the ear and tail options, so tails always show over it
   out.push(...backLayers(c.back, b.id));
-  // collar, bow tie and scarf go under the ear and tail options, so a drop ear hangs over them
-  out.push(...neckLayers(c.neck, b.id, 'under-ears'));
+  // painted looks have their own coat painted in, so the white markings only go on the layered ones
+  for (const f of FEATURES) if (c[f.id] && b.features[f.id] && (!painted || f.id === 'tailtip' || f.id === 'muzzle')) out.push(L(`mark-${f.id}`, FEATURE_TINT[f.id]));
+  // everything round the neck goes over the coat and its white markings but under the ear and tail
+  // options, so a drop ear hangs over it the way it does in life. One neck item at a time: the
+  // colored bandana is off while a Wardrobe neck item is on.
+  if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id));
+  else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
   if (!painted) {
     for (const group of ['ears', 'tail'] as const) {
       const opt = shapeOption(c, group);
       if (opt) for (const l of body) out.push({ ...l, layer: shapeName(group, opt, l.layer) });
     }
   }
-  // painted looks have their own coat painted in, so the white markings only go on the layered ones
-  for (const f of FEATURES) if (c[f.id] && b.features[f.id] && (!painted || f.id === 'tailtip' || f.id === 'muzzle')) out.push(L(`mark-${f.id}`, FEATURE_TINT[f.id]));
-  // one neck item at a time: the colored bandana is off while a Wardrobe neck item is on
-  if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id, 'bandana'));
-  else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
   if (!painted) out.push(L('detail'));
   // sunglasses go last, over the eyes and the ear options
   out.push(...faceLayers(c.face, b.id));

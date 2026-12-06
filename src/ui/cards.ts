@@ -14,7 +14,7 @@ import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age
 import { openAgeGate } from './ageGate';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
-import { SLOTH, paintedWithSloth } from '../art/rider';
+import { SLOTH, paintedWithSloth, slothFit } from '../art/rider';
 import { TOPPER, TOPPERS, setWornTopper, topperById, topperIconUrl, wornTopper } from '../art/topper';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
@@ -824,7 +824,7 @@ function petPicture(c: PetChoice, cls = ''): string {
   const card = cardArtUrl(c);
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
-  const sloth = slothWanted() && !paintedWithSloth(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-species="${c.species}" />` : '';
+  const sloth = slothWanted() && !paintedWithSloth(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
   return `<div class="petpic ${cls}"><img class="card-art" src="${card}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}" />${sloth}</div>`;
 }
 
@@ -875,10 +875,11 @@ function seatSloths(r: HTMLElement): void {
       }
       if (top < 0 || bottom <= top) return;
       const petH = bottom - top;
-      const size = sloth.dataset.species === 'cat' ? SLOTH.size.cat : SLOTH.size.dog;
+      const size = Number(sloth.dataset.size) || SLOTH.size.dog;
+      const sink = Number(sloth.dataset.sink) || SLOTH.sink;
       const sh = petH * size;
       const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-      const y = top + petH * SLOTH.sink;
+      const y = top + petH * sink;
       sloth.style.width = `${(sw / w) * 100}%`;
       sloth.style.left = `${((headX - SLOTH.seat.side.x * sw) / w) * 100}%`;
       sloth.style.top = `${((y - SLOTH.seat.side.y * sh) / h) * 100}%`;

@@ -24,7 +24,7 @@ import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, 
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero, slothWanted } from '../hero/store';
-import { SLOTH, headTop, paintedWithSloth, queueSloth, type SlothPose } from '../art/rider';
+import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
@@ -5616,14 +5616,14 @@ export class GameScene extends Phaser.Scene {
     const seat = SLOTH.seat[pose];
     if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
     let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
-    let dy = (o.y + SLOTH.sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    let dy = (o.y + slothFit(this.choice).sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
     // with a space helmet on, it sits up on top of the helmet
     const hm = this.helmet?.visible ? this.helmet : undefined;
     if (hm) dy -= HELMET.slothLift * hm.displayHeight;
     if (sp.flipX) dx = -dx;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
-    const size = SLOTH.size[this.choice.species === 'cat' ? 'cat' : 'dog'];
+    const size = slothFit(this.choice).size;
     s.setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
       .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
       .setRotation(sp.rotation)
