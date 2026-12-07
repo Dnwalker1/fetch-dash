@@ -9,6 +9,7 @@ class Query {
   constructor(c) { this.c = c; this.f = []; this.order = null; this._skip = 0; this._limit = 50; }
   eq(k, v) { this.f.push((i) => i[k] === v); return this; }
   lt(k, v) { this.f.push((i) => !empty(i[k]) && t(i[k]) < t(v)); return this; }
+  ge(k, v) { this.f.push((i) => !empty(i[k]) && t(i[k]) >= t(v)); return this; }
   startsWith(k, v) { this.f.push((i) => String(i[k] ?? '').startsWith(v)); return this; }
   hasSome(k, vs) { this.f.push((i) => vs.includes(i[k])); return this; }
   isEmpty(k) { this.f.push((i) => empty(i[k])); return this; }
@@ -21,7 +22,7 @@ class Query {
     if (this.order) all.sort((a, b) => (t(a[this.order]) || 0) - (t(b[this.order]) || 0));
     const items = all.slice(this._skip, this._skip + this._limit).map((i) => ({ ...i }));
     const more = all.length > this._skip + this._limit;
-    return { items, hasNext: () => more };
+    return { items, hasNext: () => more, next: () => Object.assign(Object.create(Query.prototype), this, { _skip: this._skip + this._limit }).find(opts) };
   }
 }
 

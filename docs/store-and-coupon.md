@@ -72,35 +72,21 @@ Without the keys every build works as before; the store rows say "loading".
 
 ## Don: the coupon on goodwookie.com (about 20 minutes; no live change until you do it)
 
-1. In the Wix Editor, CMS: add a collection **FetchDashCoupons** (fields
-   `playerId`, `month`, `code`, `couponId` text; `issuedAt` date and time;
-   `expires` text). Permissions: site admin only for everything.
-2. Code panel, Backend: add `backend/fetchDashCoupon.js` from this repo.
-3. In `http-functions.js`, add the route, behind the same app-key check the
-   game's other routes use:
+Step-by-step paste file (Dec 7): `wix-backend-2026-12-07-coupon/PASTE-STEPS.md` in
+project files. In short: install `@wix/marketing` and `@wix/essentials`; add the
+**FetchDashCoupons** collection (private); add `backend/fetchDashCoupon.js` and
+`backend/fetchDashCouponTools.js`; add `post_fetchDashCoupon` /
+`options_fetchDashCoupon` to `http-functions.js` through its `handle()` (so the
+coupon is counted by the same visitor ID as the player's other rows); add the
+`nightlyCouponCleanup` job and the `removePlayerCoupons` line in
+`deleteGamePlayerData`; publish and run `testGameCoupon` once. Then the game
+build gets `VITE_COUPONS=1` (Claude does this when you say the route is live).
 
-   ```js
-   import { coupons } from 'wix-marketing-backend';
-   import { elevate } from 'wix-auth';
-   import { issueGameCoupon } from 'backend/fetchDashCoupon';
+Wix takes either a scope or a minimum subtotal on a coupon, not both, so the
+coupon has the $25 minimum and no scope (Wix Stores is the only shop).
 
-   const createCoupon = elevate(coupons.createCoupon);
-
-   export async function post_fetchDashCoupon(request) {
-     // (the app-key and X-Client checks the other game routes do go here)
-     const playerId = request.headers['x-device-id'];
-     const body = await issueGameCoupon(playerId, { createCoupon });
-     return ok({ headers: { 'Content-Type': 'application/json' }, body });
-   }
-   ```
-
-   and give it the same `options_` answer (CORS) as the other game routes.
-4. In the nightly job, also call `removeOldCouponRows()`; in
-   `deleteGamePlayerData`, also call `removePlayerCoupons(id, { dryRun })`.
-5. Try it from the Code panel first: `issueGameCoupon('<a test UUID>', { createCoupon })`
-   should make a coupon you can see under Marketing, Coupons. Delete it after.
-6. Then the game build gets `VITE_COUPONS=1` (Claude does this when you say
-   the route is live).
+Coupon tracking: `couponReportNow()` in `fetchDashCouponTools.js` gives coupons
+made, used (one order each), open and expired, month by month.
 
 Wix coupons can be limited to a product or a collection but not to a size,
 so 4XL and 5XL can't be left out. The $25 minimum keeps every order
