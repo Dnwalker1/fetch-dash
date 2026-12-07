@@ -17,7 +17,7 @@
   color-scheme:light;
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;background:#16202A}
+html{-webkit-text-size-adjust:100%;background:#16202A;overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif}
 img,video{display:block;max-width:100%;height:auto}
 a{color:inherit}
@@ -96,6 +96,8 @@ section{padding:64px 0}
 .step h3{font-size:21px;text-transform:uppercase;font-weight:600;margin-bottom:6px}
 .step p{margin:0;color:var(--ink-2)}
 .step img{border-radius:10px;margin-top:14px;border:1px solid var(--rule);aspect-ratio:16/9;object-fit:cover;width:100%}
+.step img.sq{aspect-ratio:1}
+.steps>.step{min-width:0}
 .cta{display:inline-flex;align-items:center;gap:8px;margin-top:28px;background:var(--rust);color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:12px}
 .cta:hover{filter:brightness(1.08)}
 .fine{font-size:14px;color:var(--muted);margin-top:14px;max-width:46em}
@@ -261,6 +263,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:8px 20px}
       <div class="step">
         <h3>Get a hero portrait</h3>
         <p>Add a photo and the game paints a hero portrait card of your pet in Design Your Pet's Arcade Hero style. 3 free per pet. Portraits are for players 18 and over.</p>
+        <img class="sq" src="https://static.wixstatic.com/media/94607f_5017f803b29d437da0b8746d44c38bc0~mv2.webp" width="720" height="720" loading="lazy" alt="Arcade Hero portrait of a golden retriever puppy running with a sloth on its head and a tennis ball flying past">
       </div>
       <div class="step">
         <h3>Put it on a shirt</h3>
