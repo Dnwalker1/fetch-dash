@@ -35,7 +35,10 @@ function withFirebase(config, files) {
     ios: { ...config.ios, googleServicesFile: files.ios },
     plugins: [
       ...plugins,
-      '@react-native-firebase/app',
+      // Firebase from CocoaPods, not Swift packages: with static frameworks the
+      // Swift packages put a copy of Firebase in every Firebase pod and pod
+      // install stops ("SPM + static linkage is not supported").
+      ['@react-native-firebase/app', { ios: { disableSPM: true } }],
       '@react-native-firebase/crashlytics',
       ['@react-native-firebase/analytics', { ios: { withoutAdIdSupport: true } }],
       './plugins/withFirebaseConfigure',

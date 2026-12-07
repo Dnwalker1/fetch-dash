@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fetch Dash</title>
+<meta name="description" content="Fetch Dash is a one-tap running game starring your own dog or cat. 7 worlds, 35 levels and 7 boss chases. Coming soon to Google Play and the App Store.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6EEDB; --surface:#FFF9EC; --surface-2:#EFE3C6; --ink:#16202A; --ink-2:#31404C; --muted:#5C6670;
+  --rule:#D9C8A2; --gold:#C79A3E; --gold-ink:#7A5A28; --rust:#A85433; --green:#3E7B2F;
+  --hero-bg:#16202A; --hero-ink:#EFE3C6; --hero-muted:#B9B09A; --draft-bg:#FBE7A6; --draft-ink:#4A3A10;
+  --shadow:0 10px 30px rgba(22,32,42,.14);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:#16202A;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif}
+img,video{display:block;max-width:100%;height:auto}
+a{color:inherit}
+h1,h2,h3{font-family:Oswald,Impact,sans-serif;line-height:1.1;margin:0;letter-spacing:.01em}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+@media(min-width:720px){.wrap{padding:0 32px}}
+
+.draft{background:var(--draft-bg);color:var(--draft-ink);font-size:14px;text-align:center;padding:8px 16px}
+.draft b{font-weight:700}
+
+/* top bar */
+.top{background:var(--hero-bg);color:var(--hero-ink);border-bottom:1px solid rgba(239,227,198,.12)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:56px;gap:12px}
+.brand{font-family:Oswald,sans-serif;font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:15px;text-decoration:none}
+.top nav{display:flex;gap:18px;font-size:15px}
+.top nav a{text-decoration:none;color:var(--hero-muted)}
+.top nav a:hover{color:var(--hero-ink)}
+@media(max-width:560px){.top nav a:not(.keep){display:none}}
+
+/* hero */
+.hero{background:var(--hero-bg);color:var(--hero-ink);padding:40px 0 56px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:auto 0 0 0;height:6px;background:linear-gradient(90deg,var(--gold),var(--rust))}
+.hero-grid{display:grid;gap:36px;align-items:center}
+@media(min-width:900px){.hero-grid{grid-template-columns:5fr 6fr;gap:48px}}
+.logo{width:min(420px,88%);height:auto;margin:0 0 18px -6px}
+.hero h1{font-size:clamp(38px,6vw,60px);font-weight:700;text-transform:uppercase;color:#fff}
+.hero h1 span{color:var(--gold)}
+.lede{font-size:19px;color:var(--hero-ink);margin:14px 0 24px;max-width:34em}
+.stores{display:flex;flex-wrap:wrap;gap:12px}
+.store{display:flex;align-items:center;gap:10px;border:1.5px solid rgba(239,227,198,.45);border-radius:12px;padding:9px 16px 9px 12px;min-width:190px;color:var(--hero-ink);text-decoration:none}
+.store svg{flex:none}
+.store small{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--hero-muted);line-height:1.2}
+.store strong{display:block;font-size:18px;line-height:1.2;font-weight:600}
+.store.soon{cursor:default}
+.note{font-size:14px;color:var(--hero-muted);margin:14px 0 0}
+.player{border-radius:16px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);background:#000;aspect-ratio:16/9;outline:1px solid rgba(239,227,198,.15)}
+.player video{width:100%;height:100%!important;object-fit:cover}
+.cap{font-size:14px;color:var(--hero-muted);margin:10px 2px 0}
+
+/* sections */
+section{padding:64px 0}
+.eyebrow{font-family:Oswald,sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.14em;font-size:14px;color:var(--rust);margin:0 0 8px}
+.h2{font-size:clamp(30px,4.4vw,44px);text-transform:uppercase;font-weight:700}
+.intro{max-width:40em;color:var(--ink-2);margin:12px 0 0}
+
+/* gallery */
+.gallery{display:grid;grid-auto-flow:column;grid-auto-columns:min(86%,560px);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:28px 16px 18px;margin:0 -16px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+@media(min-width:720px){.gallery{padding:28px 32px 18px;margin:0 -32px}}
+.gallery figure{margin:0;scroll-snap-align:start;background:var(--surface);border:1px solid var(--rule);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.gallery img{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--surface-2)}
+.gallery figcaption{padding:12px 16px 14px;font-weight:600;font-size:16px}
+.gnav{display:flex;gap:8px;justify-content:flex-end;margin-top:-8px}
+.gnav button{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--rule);background:var(--surface);color:var(--ink);font-size:20px;cursor:pointer}
+.gnav button:hover{border-color:var(--gold)}
+
+/* features */
+.features{background:var(--surface);border-block:1px solid var(--rule)}
+.fgrid{display:grid;gap:18px;margin-top:32px}
+@media(min-width:640px){.fgrid{grid-template-columns:1fr 1fr}}
+@media(min-width:980px){.fgrid{grid-template-columns:1fr 1fr 1fr}}
+.card{background:var(--bg);border:1px solid var(--rule);border-radius:14px;padding:22px 22px 18px}
+.card h3{font-size:22px;text-transform:uppercase;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:10px}
+.card h3 i{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--hero-bg);color:var(--gold);font-style:normal;flex:none}
+.card ul{margin:0;padding-left:18px;color:var(--ink-2)}
+.card li{margin:4px 0}
+.stats{display:flex;flex-wrap:wrap;gap:12px 22px;margin-top:28px}
+.stat{font-family:Oswald,sans-serif}
+.stat b{display:block;font-size:40px;line-height:1;color:var(--rust);font-weight:700}
+.stat span{font-size:14px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+
+/* shirt story */
+.steps{display:grid;gap:18px;margin-top:32px;counter-reset:s}
+@media(min-width:820px){.steps{grid-template-columns:repeat(3,1fr)}}
+.step{position:relative;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:22px}
+.step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--gold);color:#16202A;font:700 20px Oswald,sans-serif;margin-bottom:12px}
+.step h3{font-size:21px;text-transform:uppercase;font-weight:600;margin-bottom:6px}
+.step p{margin:0;color:var(--ink-2)}
+.step img{border-radius:10px;margin-top:14px;border:1px solid var(--rule);aspect-ratio:16/9;object-fit:cover;width:100%}
+.step img.sq{aspect-ratio:1}
+.steps>.step{min-width:0}
+.cta{display:inline-flex;align-items:center;gap:8px;margin-top:28px;background:var(--rust);color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:12px}
+.cta:hover{filter:brightness(1.08)}
+.fine{font-size:14px;color:var(--muted);margin-top:14px;max-width:46em}
+
+/* faq */
+.faq{background:var(--surface);border-block:1px solid var(--rule)}
+.faq details{border-bottom:1px solid var(--rule);padding:4px 0}
+.faq details:first-of-type{margin-top:24px;border-top:1px solid var(--rule)}
+.faq summary{pointer-events:none;list-style:none;font-weight:700;font-size:18px;padding:14px 32px 14px 0;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{display:none;content:"+";position:absolute;right:4px;top:10px;font:600 24px Oswald,sans-serif;color:var(--gold-ink)}
+.faq details[open] summary::after{content:"\2212"}
+.faq details p{margin:0 0 16px;color:var(--ink-2);max-width:46em}
+
+/* maker */
+.maker{display:grid;gap:24px;align-items:center}
+@media(min-width:820px){.maker{grid-template-columns:120px 1fr}}
+.maker img{width:110px;height:110px;border-radius:24px;box-shadow:var(--shadow)}
+
+footer{background:var(--hero-bg);color:var(--hero-muted);padding:36px 0 44px;font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}
+footer a{color:var(--hero-ink)}
+footer nav{display:flex;flex-wrap:wrap;gap:8px 20px}
+
+/* notes for Don */
+.notes{padding:40px 0 56px}
+.notes details{background:var(--draft-bg);color:var(--draft-ink);border-radius:14px;padding:4px 20px}
+.notes summary{cursor:pointer;font-weight:700;padding:12px 0}
+.notes ol{margin:0 0 16px;padding-left:20px}
+.notes li{margin:6px 0}
+.notes code{font-size:14px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+</style>
+</head>
+<body>
+
+
+
+<main>
+<div class="hero" id="watch">
+  <div class="wrap hero-grid">
+    <div>
+      <img class="logo" src="https://static.wixstatic.com/media/94607f_5d2f67de27444432852335acd8a6212d~mv2.webp" width="760" height="222" alt="Fetch Dash">
+      <h1>Your pet is <span>the hero.</span></h1>
+      <p class="lede">Fetch Dash is a one-tap running adventure starring your own dog or cat. Pick their breed and colors, give them a name, and chase the ball through 7 worlds, 35 levels and 7 boss chases.</p>
+      <div class="stores">
+        <span class="store soon" aria-label="Google Play, coming soon">
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 2.8v18.4c0 .5.5.8 1 .6l15.6-8.9c.5-.3.5-1 0-1.3L5 2.2c-.5-.2-1 .1-1 .6zm2 2.6 10.4 6.6L6 18.6V5.4z"/></svg>
+          <span><small>Coming soon to</small><strong>Google Play</strong></span>
+        </span>
+        <span class="store soon" aria-label="App Store, coming soon">
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M11 7h2l4 9h-2.2l-.9-2H10l-.9 2H7l4-9zm-.2 5h2.4L12 9.4 10.8 12z"/></svg>
+          <span><small>Coming soon to</small><strong>App Store</strong></span>
+        </span>
+      </div>
+      <p class="note">For Android phones and tablets, iPhone and iPad. Free to play.</p>
+    </div>
+    <div>
+      <div class="player">
+        <video controls playsinline preload="none" poster="https://static.wixstatic.com/media/94607f_d7196bc357a44e8b9d6f5d45c2b43571~mv2.webp" width="1280" height="720">
+          <source src="https://video.wixstatic.com/video/94607f_15d5e6ecc3d34e5084fef8403bf310f9/720p/mp4/file.mp4" type="video/mp4">
+        </video>
+      </div>
+      <p class="cap">Real gameplay: the pet maker, the Bandit boss, the ski slope, the lake, the carnival pier, the Moon and the treetop zip-line. 27 seconds, with the game's own 8-bit music.</p>
+    </div>
+  </div>
+</div>
+
+<section id="gallery" aria-labelledby="g-h">
+  <div class="wrap">
+    <p class="eyebrow">Take a look</p>
+    <h2 class="h2" id="g-h">Seven worlds to run through</h2>
+    <div class="gallery" id="gal" tabindex="0" aria-label="Screenshots, scroll sideways">
+      <figure><img src="https://static.wixstatic.com/media/94607f_46f5dad338704dbab4ffecb08fbc63d5~mv2.webp" width="1280" height="720" loading="lazy" alt="The pet maker: picking a Border Collie body for a pet named Maple"><figcaption>Make your own dog or cat the hero</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_d8850af7c9c54c36817f443fdbd6bdf4~mv2.webp" width="1280" height="720" loading="lazy" alt="A yellow Lab in a cape leaps after a raccoon pushing a shopping cart down a purple town street"><figcaption>Chase down the boss who stole your ball</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_c4bc0cd0581b484bab44fd107ff2dbc5~mv2.webp" width="1280" height="720" loading="lazy" alt="A Beagle racing down a snowy ski slope toward a snowman and a sled"><figcaption>Race down the ski slope past the snowmen</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_1c9350693e5a4f869c18ac864cad4ab8~mv2.webp" width="1280" height="720" loading="lazy" alt="A black dog swimming across a lake toward a row of treats and a family of ducks"><figcaption>Swim, dive and hop across the lake</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_f8bb4ba9e1374583bb5c51761ce65311~mv2.webp" width="1280" height="720" loading="lazy" alt="A ginger cat leaping toward a swan boat on a carnival pier at night"><figcaption>Hop aboard the swan boat at the carnival</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_3132a04f13ac4c25a73d522ace962030~mv2.webp" width="1280" height="720" loading="lazy" alt="A pet floating over the Moon between two rockets and a lunar lander, with Earth in the sky"><figcaption>Float across the Moon in Outer Space</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_66ea1ce28fb9498dbecc2cd54f256913~mv2.webp" width="1280" height="720" loading="lazy" alt="A gray dog riding a zip-line over treehouses in a rainforest"><figcaption>Zip-line over the treetops</figcaption></figure>
+      <figure><img src="https://static.wixstatic.com/media/94607f_33424da2a3954a1090b31e9078c4bef6~mv2.webp" width="1280" height="720" loading="lazy" alt="A dog running on a sunset beach with Double Treats switched on"><figcaption>Power-ups, streaks and challenges on every level</figcaption></figure>
+    </div>
+    <div class="gnav"><button type="button" data-d="-1" aria-label="Previous screenshot">&#8249;</button><button type="button" data-d="1" aria-label="Next screenshot">&#8250;</button></div>
+  </div>
+</section>
+
+<section class="features" id="features" aria-labelledby="f-h">
+  <div class="wrap">
+    <p class="eyebrow">The game</p>
+    <h2 class="h2" id="f-h">Easy to play, hard to put down</h2>
+    <p class="intro">Your pet runs on its own. Tap to jump, swipe down to slide, hold to stop. Squirrels, bunnies, crabs and birds try to pull your pet off the trail, so swipe up to call them back before they run off. Dogs and cats get distracted by different things, just like at home.</p>
+    <div class="stats">
+      <div class="stat"><b>34</b><span>Body types</span></div>
+      <div class="stat"><b>7</b><span>Worlds</span></div>
+      <div class="stat"><b>35</b><span>Levels</span></div>
+      <div class="stat"><b>7</b><span>Bosses</span></div>
+      <div class="stat"><b>25</b><span>Achievements</span></div>
+    </div>
+    <div class="fgrid">
+      <div class="card">
+        <h3><i aria-hidden="true">1</i>Make your hero</h3>
+        <ul>
+          <li>27 dog body types, from Pugs and Corgis to Great Danes and Doodles</li>
+          <li>7 cat body types with tabby, calico, tortie, tuxedo and pointed coats</li>
+          <li>Match the coat colors and white markings</li>
+          <li>Tick the box and the Goodwookie sloth rides along</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i aria-hidden="true">2</i>7 worlds</h3>
+        <ul>
+          <li>Hometown, Seaside, Wild Trails, Farm and Mountains, Winter Nights, Big City and Outer Space</li>
+          <li>Run, swim, dig through tunnels and climb ledges</li>
+          <li>Ride a mine cart, a zip-line, a roller coaster and a hay ride</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i aria-hidden="true">3</i>Bosses and bonus games</h3>
+        <ul>
+          <li>At the end of each world a boss steals your ball. Chase them down to get it back</li>
+          <li>Win and unlock that world's bonus game, from Backyard Toss to Space Fetch</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i aria-hidden="true">4</i>Earn your wardrobe</h3>
+        <ul>
+          <li>Spend treats on bow ties, scarves, caps, flower crowns and sunglasses</li>
+          <li>Earn a party hat by beating bosses and a hero cape by finishing every level</li>
+          <li>Seasonal hats for the holidays</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i aria-hidden="true">5</i>Always something to chase</h3>
+        <ul>
+          <li>3 stars and mini-challenges on every level</li>
+          <li>A new Daily Trail each day, with a streak to keep going</li>
+          <li>Leaderboards and 25 achievements</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><i aria-hidden="true">6</i>Secrets and sound</h3>
+        <ul>
+          <li>Find the golden springboard and bounce up to a secret run across the clouds</li>
+          <li>Zoomies, Magnet Bone, Bubble Shield and Double Treats</li>
+          <li>An 8-bit tune for every level, boss and bonus game</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="shirt" aria-labelledby="s-h">
+  <div class="wrap">
+    <p class="eyebrow">From the makers of Design Your Pet</p>
+    <h2 class="h2" id="s-h">From the game to your shirt</h2>
+    <p class="intro">Fetch Dash comes from Goodwookie, the team behind the Design Your Pet app. The hero you play with can become art you wear.</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Make your hero</h3>
+        <p>Pick your pet's body, coat and markings in the game, and give them a name.</p>
+        <img src="https://static.wixstatic.com/media/94607f_46f5dad338704dbab4ffecb08fbc63d5~mv2.webp" width="1280" height="720" loading="lazy" alt="The Fetch Dash pet maker">
+      </div>
+      <div class="step">
+        <h3>Get a hero portrait</h3>
+        <p>Add a photo and the game paints a hero portrait card of your pet in Design Your Pet's Arcade Hero style. 3 free per pet. Portraits are for players 18 and over.</p>
+        <img class="sq" src="https://static.wixstatic.com/media/94607f_5017f803b29d437da0b8746d44c38bc0~mv2.webp" width="720" height="720" loading="lazy" alt="Arcade Hero portrait of a golden retriever puppy running with a sloth on its head and a tennis ball flying past">
+      </div>
+      <div class="step">
+        <h3>Put it on a shirt</h3>
+        <p>Love your hero? Take your pet to Design Your Pet and put them on a shirt or hoodie, printed and shipped by Goodwookie.</p>
+        <img class="sq" src="https://static.wixstatic.com/media/94607f_4c85660576914bea8dbbd8ed9b13b5df~mv2.webp" width="720" height="720" loading="lazy" alt="Arcade Hero portrait of Dartanion, a tortoiseshell cat with a sloth on its head, running after a tennis ball">
+      </div>
+    </div>
+    <a class="cta" href="https://www.goodwookie.com/design-your-pet?utm_source=goodwookie&amp;utm_medium=web&amp;utm_campaign=fetch-dash-page" target="_top">Design your pet on a shirt <span aria-hidden="true">&#8594;</span></a>
+  </div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="q-h">
+  <div class="wrap">
+    <p class="eyebrow">Good to know</p>
+    <h2 class="h2" id="q-h">Questions</h2>
+    <details open>
+      <summary>Is Fetch Dash free?</summary>
+      <p>Yes. Fetch Dash is free to play and shows ads. Watching a video for bonus treats is always your choice, and a one-time purchase removes the ads between runs. Treat packs are optional.</p>
+    </details>
+    <details open>
+      <summary>When can I get it?</summary>
+      <p>Fetch Dash is coming soon to Google Play and the App Store, for Android phones and tablets, iPhone and iPad. This page will link to both stores on launch day.</p>
+    </details>
+    <details open>
+      <summary>Do I need a photo of my pet?</summary>
+      <p>No. Everyone can play with a drawn pet of their breed and colors. A photo is only needed for a hero portrait card, which needs an internet connection and is for players 18 and over.</p>
+    </details>
+    <details open>
+      <summary>What happens to my pet's photo?</summary>
+      <p>The photo is used to paint your pet's portrait. Our server deletes portraits after 7 days. To have everything about you deleted, email info@goodwookie.com with the game code shown in the game. The full details are in the Fetch Dash section of our <a href="https://www.goodwookie.com/privacy-policy" target="_top">privacy policy</a>.</p>
+    </details>
+    <details open>
+      <summary>Does it work for cats too?</summary>
+      <p>Yes. There are 7 cat body types, cats get their own distractions, and the Flirt Pole bonus game becomes a Feather Wand.</p>
+    </details>
+    <details open>
+      <summary>Something isn't working. Who do I tell?</summary>
+      <p>Tap Send feedback in the game's Settings, or email info@goodwookie.com. The game adds your version and game code so we can find the problem.</p>
+    </details>
+  </div>
+</section>
+
+<section aria-labelledby="m-h">
+  <div class="wrap maker">
+    <img src="https://static.wixstatic.com/media/94607f_4e3bea1d418b45beabfe5c9534d5cd42~mv2.webp" width="192" height="192" alt="Fetch Dash app icon">
+    <div>
+      <h2 class="h2" id="m-h" style="font-size:30px">Made in Loudon, Tennessee</h2>
+      <p class="intro">Fetch Dash is made by GoodWookie Productions, the small team behind Design Your Pet. The game's first hero is Chewy, our red Golden Retriever.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>&copy; 2026 GoodWookie Productions LLC</span>
+    <nav aria-label="Legal">
+      <a href="https://www.goodwookie.com/privacy-policy" target="_top">Privacy policy</a>
+      <a href="https://www.goodwookie.com/fetch-dash-terms" target="_top">Terms of use</a>
+      <a href="mailto:info@goodwookie.com" target="_top">info@goodwookie.com</a>
+    </nav>
+  </div>
+</footer>
+
+
+<script>
+(function(){
+  var g=document.getElementById('gal');
+  document.querySelectorAll('.gnav button').forEach(function(b){
+    b.addEventListener('click',function(){
+      var f=g.querySelector('figure'); var step=f?f.getBoundingClientRect().width+16:300;
+      g.scrollBy({left:step*Number(b.dataset.d),behavior:'smooth'});
+    });
+  });
+})();
+</script>
+</body>
+</html>
