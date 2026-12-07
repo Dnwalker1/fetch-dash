@@ -56,8 +56,10 @@ again; treats live on the phone, like the rest of the progress.
 4. Copy the two **public SDK keys** (Project settings, API keys; they start
    `goog_` and `appl_`) into the Expo project's environment variables, for
    production and preview: `EXPO_PUBLIC_RC_ANDROID_KEY` and
-   `EXPO_PUBLIC_RC_IOS_KEY`. They are public by design; they still don't go
-   in this repo.
+   `EXPO_PUBLIC_RC_IOS_KEY`. Done 7 Dec 2026: both keys are in
+   `mobile/eas.json` for every build profile. They are public SDK keys, made
+   to ship inside the app, so they are safe in the repo (RevenueCat's secret
+   `sk_` keys never go here).
 5. Test with a Play licence tester account (Play Console, Settings, License
    testing) and an Apple sandbox tester. Test purchases aren't charged.
 
