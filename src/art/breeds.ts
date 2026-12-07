@@ -94,9 +94,12 @@ export interface Breed {
   /**
    * Ears painted into the coat (the Corgi, Dec 6 2026): each ear option other
    * than the first has its own coat pictures, coat-ears-<opt>[-black], in place
-   * of the coat layer, and no ear layer goes on top.
+   * of the coat layer, and no ear layer goes on top. Each coat picture has its
+   * own eyes-and-ball layer to match: detail[-ears-<opt>][-black].
    */
   earsInCoat?: boolean;
+  /** white markings already on when the player picks this body in the pet maker (the Corgi: red-and-white) */
+  startFeatures?: Feature[];
 }
 
 /** The optional markings a body can have: each is a layer, mark-<feature>, drawn white over the coat. */
@@ -479,6 +482,7 @@ export const BREEDS: Breed[] = [
     features: { chest: true, socks: true, blaze: true },
     fit: 0.9,
     earsInCoat: true,
+    startFeatures: ['chest', 'socks', 'blaze'],
   },
   {
     // spaniel body, long feathered ears and a medium feathered tail: Cavalier, Cocker, Springer, spaniel mixes
@@ -639,7 +643,8 @@ export function layersFor(c: DogChoice): CoatLayer[] {
       if (opt) for (const l of body) out.push({ ...l, layer: shapeName(group, opt, l.layer) });
     }
   }
-  if (!painted) out.push(L('detail'));
+  // a body with its ears in the coat has a ball layer per coat picture (each painting holds the ball in its own spot)
+  if (!painted) out.push(L(b.earsInCoat ? coatLayers[0].layer.replace(/^coat/, 'detail') : 'detail'));
   // sunglasses go last, over the eyes and the ear options
   out.push(...faceLayers(c.face, b.id));
   return out;

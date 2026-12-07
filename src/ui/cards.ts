@@ -654,6 +654,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       if (br) {
         // keep the bandana when switching breeds
         next.dog = { breed: id as BreedId, coat: br.defaultCoat, ...(next.dog?.bandana ? { bandana: next.dog.bandana } : {}) };
+        for (const f of br.startFeatures ?? []) next.dog[f] = true;
         delete next.look;
       } else {
         delete next.dog;

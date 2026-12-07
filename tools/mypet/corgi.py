@@ -12,8 +12,9 @@ the stub tail is in the coat too, so tail-stub is an empty layer.
   python corgi.py --src OUT                                    # free
   python wardrobe_fit.py corgi                                 # free (from the Dachshund's)
   python whitemarks.py corgi --install                         # paid, about $0.10
-  python corgi.py --marks                                      # free: trims the markings so
-                                                               # they fit the tipped-ears coat too
+  python corgi.py --marks --src OUT                            # free: trims the markings so
+                                                               # they fit the tipped-ears coat too,
+                                                               # and puts the ball in each mouth
 """
 from __future__ import annotations
 
@@ -44,20 +45,26 @@ def tail_mask(a: np.ndarray, f: np.ndarray) -> np.ndarray:
     body = a > 0.5
     if not body.any():
         return np.zeros_like(a)
-    xs = np.nonzero(body)[1]
-    x0, x1 = xs.min(), xs.max()
+    ys, xs = np.nonzero(body)
+    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     diff = (f > 0.5) & (a < 0.5)
     lab, n = ndimage.label(diff)
-    keep = np.zeros_like(diff)
+    # the tail is the one piece that sticks out behind the body (pets face right) and starts up
+    # at the rump; the two paintings' hind legs and back lines differ a little too, and those
+    # slivers must not come along (they read as an extra leg)
+    best, size = None, 0
     for k in range(1, n + 1):
         m = lab == k
         if m.sum() < 15:
             continue
-        cx = np.nonzero(m)[1].mean()
-        if cx < x0 + 0.4 * (x1 - x0):   # pets face right: the tail is at the back (left)
-            keep |= m
-    if not keep.any():
+        my, mx = np.nonzero(m)
+        if mx.min() > x0 + 0.12 * (x1 - x0) or my.min() > y0 + 0.6 * (y1 - y0):
+            continue
+        if m.sum() > size:
+            best, size = m, int(m.sum())
+    if best is None:
         return np.zeros_like(a)
+    keep = best
     # reach a few pixels into the rump so the tail grows out of it, feathered
     grown = ndimage.binary_dilation(keep, iterations=3)
     soft = np.asarray(Image.fromarray((grown * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), dtype=np.float32) / 255.0
@@ -74,6 +81,82 @@ def clip_marks() -> None:
             m = load(f)
             m[..., 3] *= t
             save(m, f.name)
+
+
+# Each painting drew the ball in its own spot and shaped the mouth round it, so each coat gets
+# its own ball layer (detail, detail-black, detail-ears-tipped, detail-ears-tipped-black; see
+# breeds.ts layersFor) with the game's ball moved there, and the painted ball is cut out of the coat.
+BALL_LOOKS = [('corgi', False, 'coat', 'detail'), ('corgi', True, 'coat-black', 'detail-black'),
+              ('corgi-tipped', False, 'coat-ears-tipped', 'detail-ears-tipped'),
+              ('corgi-tipped', True, 'coat-ears-tipped-black', 'detail-ears-tipped-black')]
+BALL_CUT = 6.0   # pixels round the painted ball's center taken out of the coat; the game's ball (about 7 across) covers it
+
+
+def painted_balls(src: Path) -> dict:
+    """Center of the ball each painting drew in the catch frames (from the saved paintings, free)."""
+    import json
+    import types
+    cache = src / 'corgi-balls.json'
+    if cache.exists():
+        return json.loads(cache.read_text())
+    import newbody
+    import openai_api as O
+    args = types.SimpleNamespace(reuse=True, quality='medium')
+    budget = O.Budget(src / 'no-spend.json', 0.0)   # a missing painting stops here instead of paying
+    out = {}
+    for nid, black, coat, _ in BALL_LOOKS:
+        res = newbody.paint(nid, black, args, budget, src / nid, None)
+        cs = []
+        for i in range(rig.poses()['catch']['n']):
+            rgb, a = res[('catch', i)]['rgb'], res[('catch', i)]['alpha']
+            mx, mn = rgb.max(-1), rgb.min(-1)
+            m = (a > 0.4) & (mx - mn > 0.35) & (rgb[..., 1] > 0.45) & (rgb[..., 2] < 0.5) & (rgb[..., 1] > rgb[..., 0] * 0.85)
+            ys, xs = np.nonzero(m)
+            cs.append([float(xs.mean()), float(ys.mean())] if len(xs) else None)
+        out[coat] = cs
+    cache.write_text(json.dumps(out, indent=1))
+    return out
+
+
+def fix_ball(src: Path) -> None:
+    balls = painted_balls(src)
+    S = src / 'corgi' / 'layers'
+    w, n = rig.poses()['catch']['w'], rig.poses()['catch']['n']
+    base = load(S / 'detail-catch.webp')   # the game's ball, where the Dachshund holds it
+    for _, _, coat, det in BALL_LOOKS:
+        for p in rig.poses():
+            if p != 'catch' and det != 'detail':
+                save(load(S / f'detail-{p}.webp'), f'{det}-{p}.webp')
+        c = load(DEST / f'{coat}-catch.webp')
+        d = np.zeros_like(base)
+        for i in range(n):
+            sl = slice(i * w, (i + 1) * w)
+            b = base[:, sl]
+            ys, xs = np.nonzero(b[..., 3] > 0.3)
+            at = balls[coat][i]
+            if at is None or not len(xs):
+                d[:, sl] = b
+                continue
+            dx, dy = int(round(at[0] - xs.mean())), int(round(at[1] - ys.mean()))
+            d[:, sl] = np.roll(np.roll(b, dy, 0), dx, 1)
+            yy, xx = np.mgrid[0:c.shape[0], 0:w]
+            dist = np.hypot(xx - at[0], yy - at[1])
+            c[:, sl, 3] *= np.clip((dist - BALL_CUT) / 1.0, 0, 1)
+        save(c, f'{coat}-catch.webp')
+        save(d, f'{det}-catch.webp')
+    # the white markings sit on every coat: cut them round every painted ball
+    for k in ('chest', 'socks', 'blaze', 'tailtip'):
+        f = DEST / f'mark-{k}-catch.webp'
+        if not f.exists():
+            continue
+        m = load(f)
+        for i in range(n):
+            yy, xx = np.mgrid[0:m.shape[0], 0:w]
+            for _, _, coat, _ in BALL_LOOKS:
+                at = balls[coat][i]
+                if at is not None:
+                    m[:, i * w:(i + 1) * w, 3] *= np.clip((np.hypot(xx - at[0], yy - at[1]) - BALL_CUT) / 1.0, 0, 1)
+        save(m, f.name)
 
 
 # newbody matches the gray coat to the Dachshund's, which is darker than the old Corgi's;
@@ -96,6 +179,7 @@ def main(argv=None) -> None:
     args = ap.parse_args(argv)
     if args.marks:
         clip_marks()
+        fix_ball(Path(args.src))
         return
     src = Path(args.src)
     S, T, F = src / 'corgi' / 'layers', src / 'corgi-tipped' / 'layers', src / 'corgi-full' / 'layers'
@@ -117,7 +201,7 @@ def main(argv=None) -> None:
         tl, tb = [], []
         for i in range(n):
             sl = slice(i * w, (i + 1) * w)
-            m = np.zeros(coat.shape[:2], np.float32)[:, sl] if p.startswith('back') else tail_mask(coat[:, sl, 3], full[:, sl, 3])
+            m = np.zeros(coat.shape[:2], np.float32)[:, sl] if (p.startswith('back') or p == 'dive') else tail_mask(coat[:, sl, 3], full[:, sl, 3])
             for src_, out in ((full, tl), (fullb, tb)):
                 c = src_[:, sl].copy()
                 c[..., 3] *= m

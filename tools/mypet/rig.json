@@ -3483,7 +3483,7 @@
      "tint": "#d08a4e"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3508,7 +3508,7 @@
      "tint": "#d08a4e"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3583,7 +3583,7 @@
      "tint": "#a77a4e"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3608,7 +3608,7 @@
      "tint": "#a77a4e"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3683,7 +3683,7 @@
      "tint": "#ddb27a"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3708,7 +3708,7 @@
      "tint": "#ddb27a"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3783,7 +3783,7 @@
      "tint": "#efddb8"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3808,7 +3808,7 @@
      "tint": "#efddb8"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped"
     }
    ]
   },
@@ -3831,7 +3831,7 @@
      "layer": "tail-stub-black"
     },
     {
-     "layer": "detail"
+     "layer": "detail-black"
     }
    ]
   },
@@ -3854,7 +3854,7 @@
      "layer": "tail-full-black"
     },
     {
-     "layer": "detail"
+     "layer": "detail-black"
     }
    ]
   },
@@ -3877,7 +3877,7 @@
      "layer": "tail-stub-black"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped-black"
     }
    ]
   },
@@ -3900,7 +3900,7 @@
      "layer": "tail-full-black"
     },
     {
-     "layer": "detail"
+     "layer": "detail-ears-tipped-black"
     }
    ]
   },

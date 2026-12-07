@@ -165,6 +165,10 @@ def run(body: str, args, budget, ref: bytes) -> None:
             wv = np.asarray(Image.fromarray((wv * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255.0
             wv = np.where(wv > 0.12, wv, 0) * inside
             parts = split(wv, inside, p.startswith('back'))
+            if not tail_ok:
+                # no tail tip layer on a body with tail options: white at the back end is the
+                # hind legs in the stretched-out poses (jump, slide, swim), so it goes with the socks
+                parts['socks'] = parts['socks'] + parts['tailtip']
             for k in KINDS:
                 m = parts[k] if (k != 'tailtip' or tail_ok) else np.zeros_like(wv)
                 share[k].append(float((m > 0.5).sum() / max(inside.sum(), 1)))
