@@ -1,5 +1,6 @@
 import { CHALLENGE_TREATS, challengeLine, challengesFor } from '../challenges';
 import './cards.css';
+import { ding } from '../audio/sfx';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl, petCardUrl } from '../art/petLook';
@@ -66,6 +67,7 @@ import {
   watchForTreats,
 } from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
+import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 
 /**
@@ -1182,6 +1184,7 @@ const ICON = {
   jar: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><rect x="11" y="5" width="18" height="5" rx="1.5" fill="#a85433"/><path d="M10 12h20q3 0 3 4v15q0 5-5 5H12q-5 0-5-5V16q0-4 3-4z" fill="#eaf4f7"/><g transform="translate(12 19) scale(.42)"><path d="M8 3a5 5 0 0 1 4.6 3h14.8A5 5 0 1 1 32 12a5 5 0 1 1-4.6 2H12.6A5 5 0 1 1 8 8a5 5 0 1 1 0-5z" fill="#f6e7c6" stroke="#7a5a28" stroke-width="3"/></g></svg>',
   shirt: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M14 5l-9 5 3 8 4-2v19h16V16l4 2 3-8-9-5q-2 4-6 4t-6-4z" fill="#fff"/><circle cx="20" cy="21" r="4.5" fill="#c79a3e"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" fill="#ffd76a" stroke="#16202a" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5a3.5 3.5 0 0 1-3.5 3.5" fill="none"/><path d="M12 13v4M8.5 21h7l-1-4h-5z"/></svg>',
+  target: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2"><circle cx="20" cy="20" r="15" fill="#d8452f"/><circle cx="20" cy="20" r="10" fill="#fffdf6"/><circle cx="20" cy="20" r="5" fill="#d8452f"/><path d="M20 20l13-13M27 6l6 1 1 6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
@@ -1198,6 +1201,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   const c = host.choice();
   const name = displayName(hero, c.species);
   const l = levelById(p.current);
+  const toClaim = missionsToClaim(p);
   // The boss that stands in the way is what Play starts (the map still has every open level)
   const due = bossDue(p);
   const boss = due && due.after === p.current && host.playBoss ? due : undefined;
@@ -1229,6 +1233,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="tile" data-open="pet"><i>${ICON.paw}</i><span>My Pet</span></button>
         <button class="tile" data-open="map"><i>${ICON.map}</i><span>Trail map</span></button>
         <button class="tile" data-open="wardrobe"><i>${ICON.bandana}</i><span>Wardrobe</span></button>
+        <button class="tile" data-open="missions"><i>${ICON.target}${toClaim ? `<b class="badge">${toClaim}</b>` : ''}</i><span>Missions</span></button>
         <button class="tile" data-open="treats"><i>${ICON.jar}</i><span>Treats</span></button>
         <button class="tile" data-open="merch"><i>${ICON.shirt}</i><span>Merch</span></button>
       </nav>
@@ -1265,6 +1270,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'treats') openTreats(host);
       else if (to === 'merch') openMerch(host);
       else if (to === 'awards') openAwards(host);
+      else if (to === 'missions') openMissions(host);
       else if (to === 'home') openHome(host);
     }),
   );
@@ -1281,6 +1287,42 @@ function homeCard(host: CardHost, cls: string, title: string, body: string): HTM
   setHomeShowing(true);
   bindOpeners(r, host);
   return r;
+}
+
+/** Missions (missions.ts): today's 3 and this week's 3, each with a Claim button once done. */
+export function openMissions(host: CardHost): void {
+  const p = host.progress();
+  const cat = host.choice().species === 'cat';
+  const { daily, weekly } = missionList(p);
+  const left = missionsLeft();
+  const word = cat ? 'fish' : 'treats';
+  const row = (m: MissionView) => {
+    const pct = Math.round((m.have / m.goal) * 100);
+    const btn = m.claimed
+      ? '<span class="mdone">✓ Claimed</span>'
+      : m.done
+        ? `<button class="btn gold claim" data-key="${esc(m.key)}">Claim +${m.reward}</button>`
+        : `<span class="mreward">+${m.reward} ${word}</span>`;
+    return `<div class="row${m.done && !m.claimed ? ' warm' : ''}"><div class="grow"><b>${esc(m.text)}</b>
+      <div class="bar"><span style="width:${pct}%"></span></div><small>${m.have.toLocaleString()} / ${m.goal.toLocaleString()}</small></div>${btn}</div>`;
+  };
+  const r = homeCard(
+    host,
+    'missions',
+    'Missions',
+    `<p class="lead">Finish a mission, then claim its ${word} for your jar.</p>
+     <h2 class="mhead">Today <small>new ones in ${left.day}</small></h2>
+     ${daily.map(row).join('')}
+     <h2 class="mhead">This week <small>${left.week === 'ends tonight' ? 'ends tonight' : `new ones in ${left.week}`}</small></h2>
+     ${weekly.map(row).join('')}`,
+  );
+  r.querySelectorAll<HTMLButtonElement>('.claim').forEach((b) =>
+    b.addEventListener('click', () => {
+      const got = claimMission(p, b.dataset.key ?? '');
+      if (got) ding();
+      openMissions(host);
+    }),
+  );
 }
 
 /** A note on the Wardrobe card after tapping a locked item: what it takes, and a Buy button for treat items. */

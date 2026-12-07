@@ -20,6 +20,7 @@
 // Fetch" -> achievement_first_fetch. docs/play-games.md has the full list.
 
 import { track } from './analytics';
+import { missionsBonus, missionsRun } from './missions';
 import { allLetters, LEVELS, type Progress } from './levels';
 
 export interface RunResult {
@@ -203,6 +204,7 @@ export function recordRun(p: Progress, r: RunResult): void {
     const date = today();
     if (s.daily?.date !== date || r.score > s.daily.score) s.daily = { date, score: num(r.score) };
   }
+  missionsRun(p, r);
   update(p);
 }
 
@@ -212,6 +214,7 @@ export function recordBonus(p: Progress, treats: number): void {
   const s = current(p);
   s.bonusRounds++;
   s.treats += num(treats);
+  missionsBonus(p, treats);
   update(p);
 }
 

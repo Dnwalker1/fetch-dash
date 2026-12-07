@@ -760,13 +760,19 @@
   flex: none; width: 88%; border-radius: 999px; font-size: calc(10 * var(--u)); padding: 0.32em 0; letter-spacing: 0.03em;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); animation: breathe 1.8s ease-in-out 0.6s infinite;
 }
-#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 46%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
+#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 54%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
 #ui .homescr .tile { display: flex; flex-direction: column; align-items: center; gap: calc(1 * var(--u)); background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
 #ui .homescr .tile i {
   width: 82%; aspect-ratio: 1; border-radius: 50%; border: calc(0.8 * var(--u)) solid var(--gold);
   background: radial-gradient(circle at 40% 35%, #fffdf6, #f3e7c9); display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 #ui .homescr .tile i svg { width: 58%; height: 58%; }
+#ui .homescr .tile i { position: relative; }
+#ui .homescr .tile i .badge { position: absolute; top: -8%; right: -8%; min-width: 1.5em; height: 1.5em; border-radius: 999px; background: #d8452f; color: #fff; font: bold calc(3 * var(--u))/1.5em Arial, sans-serif; font-style: normal; text-align: center; border: 2px solid #fff; }
+#ui .hc-body .mhead { font-size: 1.05em; margin: 0.6em 0 0.1em; color: var(--navy); }
+#ui .hc-body .mhead small { font-weight: normal; color: var(--slate); font-size: 0.8em; margin-left: 0.4em; }
+#ui .hc-body .mreward { color: #b8860b; font-weight: bold; white-space: nowrap; }
+#ui .hc-body .mdone { color: #2f8a3c; font-weight: bold; white-space: nowrap; }
 #ui .homescr .tile span { background: rgba(22, 32, 42, 0.88); color: var(--cream); border-radius: 999px; padding: 0.1em 0.7em; font-size: calc(2.9 * var(--u)); font-weight: bold; white-space: nowrap; }
 #ui .homescr .tile:hover i { filter: brightness(1.05); transform: translateY(-2px); }
 #ui .homescr .meet {
