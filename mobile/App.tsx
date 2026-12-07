@@ -11,6 +11,7 @@ import { games } from './games';
 import { getPlayerId, playerIdScript, type PlayerId } from './playerId';
 import { prepareGame } from './prepareGame';
 import { store, storeStatusScript, type StoreStatus } from './store';
+import { stats } from './analytics';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -76,6 +77,11 @@ function Game() {
     });
   }, []);
 
+  // Game statistics and crash reports (analytics.ts; only in builds with the Firebase files)
+  useEffect(() => {
+    void stats.start();
+  }, []);
+
   // Purchases (store.ts): prices, Remove ads and treat packs, ready before the game asks
   useEffect(() => {
     void store.start();
@@ -135,6 +141,7 @@ function Game() {
             ads.handle(e.nativeEvent.data, reply);
             games.handle(e.nativeEvent.data, reply);
             store.handle(e.nativeEvent.data, reply);
+            stats.handle(e.nativeEvent.data);
           }}
           // Sound effects start on the first tap without asking.
           mediaPlaybackRequiresUserAction={false}

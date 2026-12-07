@@ -44,6 +44,7 @@ import {
   type LimitReason,
 } from '../hero/store';
 import { adBreak, addPrivacyButton } from '../ads';
+import { track } from '../analytics';
 import {
   COUPON,
   COUPONS_ON,
@@ -923,6 +924,7 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
       setStep('Saving your hero…');
       // Kept on the device: the server's copy is deleted after SERVER_PORTRAIT_DAYS.
       hero = { name, portrait: await keepOnDevice(res.url), source: 'live', designId: res.designId };
+      track('portrait_made');
       // The server's count already has this one in it
       if (res.allowance?.pets) setServerPets(res.allowance.pets, res.allowance.portraitsUsed);
       else countPortrait(name || shown);

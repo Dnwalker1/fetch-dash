@@ -1,3 +1,4 @@
+import { analyticsAge } from '../analytics';
 // The age screen's answer, as a band (27 Nov 2026).
 //
 // Hero portraits send the pet's photo and name to OpenAI, whose terms need a
@@ -51,6 +52,8 @@ export function saveAgeBand(band: AgeBand, fromServer = false): void {
   } catch {
     // Storage blocked: asked again next time; the server still holds the band
   }
+  // under-13s aren't counted in the game statistics (analytics.ts)
+  analyticsAge();
 }
 
 /** Portraits are on for this band. */
