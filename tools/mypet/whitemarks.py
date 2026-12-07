@@ -38,9 +38,9 @@ BROWN = '#9a6a45'
 SIDE_PROMPT = """Image 1 is a sheet of {n} small game sprites of one brown dog, each in its own box on a transparent background: frames of the same dog running, jumping, sliding, standing, catching, swimming and diving. Image 2 shows pets from the same game.
 
 Add white markings to every sprite, and change nothing else:
-- a white chest: a white bib on the throat and the front of the chest, under the chin;
-- four white socks: white paws and lower legs, up to about the wrist and hock;
-- a white blaze: a narrow white stripe down the middle of the face, from the forehead to the nose;
+- {chest};
+- {socks};
+- {blaze};
 - a white tip on the end of the tail.
 
 Rules, for every sprite:
@@ -59,6 +59,21 @@ Rules, for every sprite:
 - The same size and place on every frame. Keep the brown fur, the outline, the pose and the place in the box exactly as in image 1.
 - Pure clean white with a soft painted edge. No other white anywhere.
 - Keep the background fully transparent. No glow, no shadows, no ground, no text, no frames."""
+
+
+# the markings in the words above; a body can have its own (the breed's real pattern)
+MARKS = {
+    'chest': 'a white chest: a white bib on the throat and the front of the chest, under the chin',
+    'socks': 'four white socks: white paws and lower legs, up to about the wrist and hock',
+    'blaze': 'a white blaze: a narrow white stripe down the middle of the face, from the forehead to the nose',
+}
+MARKS_FOR = {
+    'corgi': {
+        'chest': 'a wide white Corgi collar and chest: white under the jaw, on the throat, round the front of the neck and over the whole front of the chest, down between the front legs',
+        'socks': 'white legs: the short legs white from the paws up to the elbows and hocks',
+        'blaze': 'a white muzzle and a narrow white blaze running up the middle of the face between the eyes',
+    },
+}
 
 
 def default_stack(body: str) -> list[str]:
@@ -126,7 +141,7 @@ def run(body: str, args, budget, ref: bytes) -> None:
         if args.reuse and got_path.exists():
             png = got_path.read_bytes()
         else:
-            prompt = (BACK_PROMPT if g['back'] else SIDE_PROMPT).format(n=len(g['cells']))
+            prompt = (BACK_PROMPT if g['back'] else SIDE_PROMPT).format(n=len(g['cells']), **{**MARKS, **MARKS_FOR.get(body, {})})
             png, _ = O.repaint(_png(gin), ref, prompt, f'{g["size"][0]}x{g["size"][1]}', args.quality, budget, f'whitemarks {body} {tag}', 'transparent', side_png if g['back'] else None)
             got_path.write_bytes(png)
         if not g['back']:
@@ -150,6 +165,10 @@ def run(body: str, args, budget, ref: bytes) -> None:
             wv = np.asarray(Image.fromarray((wv * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255.0
             wv = np.where(wv > 0.12, wv, 0) * inside
             parts = split(wv, inside, p.startswith('back'))
+            if not tail_ok:
+                # no tail tip layer on a body with tail options: white at the back end is the
+                # hind legs in the stretched-out poses (jump, slide, swim), so it goes with the socks
+                parts['socks'] = parts['socks'] + parts['tailtip']
             for k in KINDS:
                 m = parts[k] if (k != 'tailtip' or tail_ok) else np.zeros_like(wv)
                 share[k].append(float((m > 0.5).sum() / max(inside.sum(), 1)))

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { artScale } from './paint';
 import { PALETTES, RUN_FRAMES, makePetTextures, petKey, type PetChoice } from './pets';
 import { makeSheetAnim, markTint, markingsFor, marksFor, queueSheet, sheetFor, sheetFrameUrls, sheetKeys, sheetNeckLayers, sheetReady, sheetUrl } from './sheets';
-import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, breedById, breedDir, breedFrameUrls, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
+import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, FEATURES, breedById, breedDir, breedFrameUrls, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
 import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLayersFor, catPatternById, catReady, catUrl, makeCatAnim, queueCat } from './cats';
 
 /**
@@ -280,6 +280,17 @@ export function cardArtUrl(c: PetChoice): string | undefined {
   // each body has painted cards for the plain cat in every palette; a patterned cat shows its run flipbook instead
   const plain = catPatternById(c.catPattern).id === 'none';
   return plain ? `art/pets/${catBodyOf(c).dir}/card-${c.palette}.webp` : undefined;
+}
+
+/**
+ * The card picture that stands for this exact pet, or undefined. The cards are
+ * painted without the white markings, so a dog with any of them on shows its
+ * run flipbook instead (like a patterned cat), and the markings can be seen.
+ */
+export function petCardUrl(c: PetChoice): string | undefined {
+  const dog = dogOf(c);
+  if (dog && FEATURES.some((f) => dog[f.id])) return undefined;
+  return cardArtUrl(c);
 }
 
 /** Data URLs of a pet's run frames, for the little flipbooks on the cards. */

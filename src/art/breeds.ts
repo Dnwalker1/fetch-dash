@@ -91,6 +91,15 @@ export interface Breed {
    * 0.8, corgi 0.9, bully 1.05, athletic 1.1, the rest 1 (to tune in game).
    */
   fit?: number;
+  /**
+   * Ears painted into the coat (the Corgi, Dec 6 2026): each ear option other
+   * than the first has its own coat pictures, coat-ears-<opt>[-black], in place
+   * of the coat layer, and no ear layer goes on top. Each coat picture has its
+   * own eyes-and-ball layer to match: detail[-ears-<opt>][-black].
+   */
+  earsInCoat?: boolean;
+  /** white markings already on when the player picks this body in the pet maker (the Corgi: red-and-white) */
+  startFeatures?: Feature[];
 }
 
 /** The optional markings a body can have: each is a layer, mark-<feature>, drawn white over the coat. */
@@ -457,7 +466,8 @@ export const BREEDS: Breed[] = [
     fit: 1,
   },
   {
-    // long low herding body, big upright ears: Pembroke (stub tail), Cardigan (full tail), corgi mixes
+    // long low herding body, big upright ears: Pembroke (stub tail), Cardigan (full tail), corgi mixes.
+    // Regrown Dec 6 2026 from the Dachshund body (tools/mypet/corgi.py): ears and stub tail are in the coat.
     id: 'corgi',
     label: 'Corgi',
     defaultCoat: 'red',
@@ -469,8 +479,10 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['up', 'tipped'], tail: ['stub', 'full'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
     fit: 0.9,
+    earsInCoat: true,
+    startFeatures: ['chest', 'socks', 'blaze'],
   },
   {
     // spaniel body, long feathered ears and a medium feathered tail: Cavalier, Cocker, Springer, spaniel mixes
@@ -551,6 +563,13 @@ function shapeName(group: string, opt: string, body: string): string {
   return `${group}-${opt}-${body}`;
 }
 
+/** A coat layer with a shape option painted in: coat-ears-tipped, coat-ears-tipped-black ... */
+function bakedName(group: string, opt: string, body: string): string {
+  if (body === 'coat') return `coat-${group}-${opt}`;
+  if (body === 'coat-black') return `coat-${group}-${opt}-black`;
+  return `${body}-${group}-${opt}`;
+}
+
 /** The option of a shape group this dog shows (the breed default when none is picked). */
 export function shapeOption(c: DogChoice, group: 'ears' | 'tail'): string | undefined {
   const opts = breedById(c.breed)?.variants[group];
@@ -575,21 +594,6 @@ const PAINTED: Partial<Record<BreedId, ReadonlySet<string>>> = {
     'red-ears-cropped',
     'red-ears-rose',
     // white: the refined layers (the repaint gave white backs dark ears and paws)
-  ]),
-  corgi: new Set([
-    'black-ears-tipped-tail-full',
-    'black-ears-tipped-tail-stub',
-    'black-ears-up-tail-full',
-    'black-ears-up-tail-stub',
-    'cream-ears-tipped-tail-full',
-    'cream-ears-tipped-tail-stub',
-    'cream-ears-up-tail-full',
-    'cream-ears-up-tail-stub',
-    'fawn-ears-tipped-tail-full',
-    'fawn-ears-tipped-tail-stub',
-    'fawn-ears-up-tail-full',
-    'sable-ears-up-tail-full',
-    'sable-ears-up-tail-stub',
   ]),
   smallsmooth: new Set([
     'fawn-ears-folded',
@@ -619,7 +623,10 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   const painted = paintedLayer(c);
   const body = (b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers;
   // a repainted look is one untinted picture with the ears, tail and eyes already in it
-  const out = painted ? [L(painted)] : [...body];
+  // ears painted into the coat: the picked ear option swaps the coat pictures (see Breed.earsInCoat)
+  const ears = b.earsInCoat ? shapeOption(c, 'ears') : undefined;
+  const coatLayers = ears && ears !== b.variants.ears?.[0] ? body.map((l) => ({ ...l, layer: bakedName('ears', ears, l.layer) })) : body;
+  const out = painted ? [L(painted)] : [...coatLayers];
   // the hero cape goes right on the body, under the neck item and under the ear and tail options, so tails always show over it
   out.push(...backLayers(c.back, b.id));
   // painted looks have their own coat painted in, so the white markings only go on the layered ones
@@ -631,11 +638,13 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
   if (!painted) {
     for (const group of ['ears', 'tail'] as const) {
+      if (group === 'ears' && b.earsInCoat) continue;
       const opt = shapeOption(c, group);
       if (opt) for (const l of body) out.push({ ...l, layer: shapeName(group, opt, l.layer) });
     }
   }
-  if (!painted) out.push(L('detail'));
+  // a body with its ears in the coat has a ball layer per coat picture (each painting holds the ball in its own spot)
+  if (!painted) out.push(L(b.earsInCoat ? coatLayers[0].layer.replace(/^coat/, 'detail') : 'detail'));
   // sunglasses go last, over the eyes and the ear options
   out.push(...faceLayers(c.face, b.id));
   return out;

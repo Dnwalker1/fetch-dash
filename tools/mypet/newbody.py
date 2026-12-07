@@ -31,6 +31,16 @@ from refine import PETS, style_ref, _hex, _png, _load
 
 HERE = Path(__file__).resolve().parent
 
+CORGI = ('a Pembroke Welsh Corgi: a long, low, sturdy body set close to the ground on very short, thick legs '
+         '(the chest hangs low between the front legs, the legs are only about a quarter of the dog\'s height), '
+         'a level back, a deep chest, rounded hindquarters, a fox-like head with a medium tapering muzzle and a clear stop, '
+         '{ears}, and {tail}. A smooth medium double coat that lies flat and follows the body: '
+         'NO ruff, mane, bib or fluffy patch of fur on the neck, throat or chest; only the hindquarters are a little fluffy')
+CORGI_UP = 'very large, wide, upright pointed ears with slightly rounded tips, standing straight up'
+CORGI_TIPPED = 'large upright ears whose top third folds over forward at the tip'
+CORGI_STUB = 'no visible tail (only a tiny stub hidden in the fluffy rump fur)'
+CORGI_FULL = 'a long, full, fluffy fox-like tail carried low behind, reaching about to the hocks'
+
 # id -> base folder, base layers (back to front), tint for the base, words, light-coat words, species
 NEW = {
     'pug': dict(base='frenchie', stack=['coat', 'tail-screw'], tint='#ead2a8', species='dog',
@@ -72,6 +82,18 @@ NEW = {
     'lhasa': dict(base='fluffy', stack=['coat', 'ears-drop'], tint='#ece4d6', species='dog',
                   what='a Lhasa Apso / Shih Tzu in a long show coat: a small sturdy dog whose straight, heavy, silky coat parts down the middle of the back and falls to the ground on both sides hiding the legs, long hair falling over the eyes and a long beard and moustache on a short muzzle, long heavily coated drop ears that blend into the coat, and a plumed tail carried over the back with long hair falling over the side. The long hair must sway and flow with each pose',
                   light='a pale cream coat, one even color'),
+    # Corgi regrown Dec 6 2026 from the Dachshund (the old Corgi stood too tall, with a fluffy
+    # ruff on the neck). Three paintings: the body (up ears, stub tail) is the coat; the tipped
+    # ears one is its own coat; the full tail is cut out of the third as an overlay (corgi.py).
+    'corgi': dict(base='doxie', stack=['coat'], tint='#e6cfa8', species='dog',
+                  what=CORGI.format(ears=CORGI_UP, tail=CORGI_STUB),
+                  light='a pale cream coat, one even color'),
+    'corgi-tipped': dict(base='doxie', stack=['coat'], tint='#e6cfa8', species='dog',
+                         what=CORGI.format(ears=CORGI_TIPPED, tail=CORGI_STUB),
+                         light='a pale cream coat, one even color'),
+    'corgi-full': dict(base='doxie', stack=['coat'], tint='#e6cfa8', species='dog',
+                       what=CORGI.format(ears=CORGI_UP, tail=CORGI_FULL),
+                       light='a pale cream coat, one even color'),
     'fold': dict(base='cat-chunky', stack=['coat'], tint='#d8d2c8', species='cat',
                  what='a Scottish Fold cat: a big perfectly round head with round cheeks, big round eyes, a short nose, and small ears folded flat forward and down against the skull like a cap, so the head reads as a round ball with no ear points sticking up; a round cobby body, a thick plush short coat and a thick tail',
                  light='a pale silver-cream coat, one even color'),
