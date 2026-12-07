@@ -834,12 +834,14 @@ function petPicture(c: PetChoice, cls = ''): string {
 /**
  * Seats the sloth on the top of the pet's head in a card picture, the way
  * rider.ts does it in the game: the head is the highest point of the front
- * 40% of the body (pets face right).
+ * 40% of the body (pets face right). On a win he cheers, arms up (Elon's
+ * cheer.webp has the same size and seat as side.webp).
  */
-function seatSloths(r: HTMLElement): void {
+function seatSloths(r: HTMLElement, cheer = false): void {
   r.querySelectorAll<HTMLImageElement>('img.rider').forEach((sloth) => {
     const pet = sloth.parentElement?.querySelector<HTMLImageElement>('img.card-art');
     if (!pet) return;
+    if (cheer) sloth.src = 'art/sloth/cheer.webp';
     sloth.style.visibility = 'hidden';
     const seat = () => {
       const w = pet.naturalWidth;
@@ -2012,7 +2014,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
-  seatSloths(r);
+  seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.skip')?.addEventListener('click', () =>
     adBreak(() => (bonus && boss ? host.playBoss!(boss.id) : next && !step.gated ? host.play(next.id) : openHome(host))),
@@ -2256,7 +2258,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     go,
   );
   startRunner(r, host);
-  seatSloths(r);
+  seatSloths(r, true);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.toss')?.addEventListener('click', () => adBreak(() => host.playBonus?.(res.after ?? 0)));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
@@ -2289,9 +2291,9 @@ async function savePicture(hero: Hero, name: string, levelName: string, res: Run
     g.font = '28px Arial, sans-serif';
     g.fillStyle = '#D9C8A2';
     g.fillText(`Score ${res.score}  ·  Fetch Dash by Goodwookie`, S / 2, S + 116);
-    // the sloth came along: he waves from the corner, over the edge of the portrait
+    // the sloth came along: he waves from the corner, over the edge of the portrait (arms up on a win)
     if (slothWanted()) {
-      const sloth = await loadImage('art/sloth/side.webp').catch(() => undefined);
+      const sloth = await loadImage(`art/sloth/${res.won ? 'cheer' : 'side'}.webp`).catch(() => undefined);
       if (sloth) g.drawImage(sloth, S - 200, S - 150, 190, 190);
     }
     const a = document.createElement('a');

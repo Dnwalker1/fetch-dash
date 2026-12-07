@@ -420,7 +420,9 @@ export class MiniScene extends Phaser.Scene {
       if (k.tint !== undefined) m.setTint(k.tint);
       else m.clearTint();
     });
-    this.rider?.sync(sp, sp.texture.key === look.jump ? 'jump' : 'side');
+    // arms up on a jump; before the first move, standing still, he points the way ("go!")
+    const still = p.ground && Math.abs(p.vx) <= 25 && !digging;
+    this.rider?.sync(sp, sp.texture.key === look.jump ? 'jump' : this.phase === 'ready' && still ? 'point' : 'side');
   }
 
   /** The pet's head (what catches things): a circle near the front top of the picture. */
@@ -488,6 +490,7 @@ export class MiniScene extends Phaser.Scene {
         this.count('streak');
         this.addTreats(cfg.streak.bonus);
         this.toast(`${cfg.streak.length} in a row! +${cfg.streak.bonus}`, '#ffb547');
+        this.rider?.cheer(2000);
         sfx.cheer();
       }
     }
@@ -618,6 +621,7 @@ export class MiniScene extends Phaser.Scene {
     if (m.prize === 'treats') sfx.crunch();
     else sfx.ding();
     if (m.prize !== 'treats') {
+      this.rider?.cheer(m.prize === 'golden' ? 1500 : 1000);
       if (this.cat) sfx.meow();
       else sfx.bark(1);
     }
@@ -695,6 +699,7 @@ export class MiniScene extends Phaser.Scene {
       this.count('pounce');
       this.addTreats(cfg.pounce);
       this.pop(l.x, l.y - 40, `Pounce! +${cfg.pounce}`, '#ffb547', 26);
+      this.rider?.cheer(1000);
       if (this.cat) sfx.meow();
       else sfx.bark(2);
       this.time.delayedCall(cfg.holdMs, () => {
@@ -1019,6 +1024,7 @@ export class MiniScene extends Phaser.Scene {
     saveProgress(this.progress);
     recordBonus(this.progress, this.total);
     sfx.whistle();
+    this.rider?.cheer(Infinity);
     this.hint("Time's up!");
     const res = this.result();
     this.time.delayedCall(1300, () => {
