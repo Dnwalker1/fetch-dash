@@ -1,3 +1,4 @@
+import * as Application from 'expo-application';
 import { useKeepAwake } from 'expo-keep-awake';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
@@ -11,6 +12,7 @@ import { games } from './games';
 import { getPlayerId, playerIdScript, type PlayerId } from './playerId';
 import { prepareGame } from './prepareGame';
 import { store, storeStatusScript, type StoreStatus } from './store';
+import { stats } from './analytics';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -76,6 +78,11 @@ function Game() {
     });
   }, []);
 
+  // Game statistics and crash reports (analytics.ts; only in builds with the Firebase files)
+  useEffect(() => {
+    void stats.start();
+  }, []);
+
   // Purchases (store.ts): prices, Remove ads and treat packs, ready before the game asks
   useEffect(() => {
     void store.start();
@@ -124,7 +131,7 @@ function Game() {
           domStorageEnabled
           // The ID goodwookie.com counts free hero portraits against (playerId.ts).
           // Given twice, in case a phone skips the early one; the game reads it late.
-          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets)}
+          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript()}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
           // shows an ad if one is due, then tells the game to carry on. It also
@@ -135,6 +142,7 @@ function Game() {
             ads.handle(e.nativeEvent.data, reply);
             games.handle(e.nativeEvent.data, reply);
             store.handle(e.nativeEvent.data, reply);
+            stats.handle(e.nativeEvent.data);
           }}
           // Sound effects start on the first tap without asking.
           mediaPlaybackRequiresUserAction={false}
@@ -147,10 +155,12 @@ function Game() {
           textInteractionEnabled={false}
           allowsLinkPreview={false}
           setSupportMultipleWindows={false}
-          // Web links (like the Design Your Pet shop) open in the phone's browser.
+          // Web links (like the Design Your Pet shop) open in the phone's
+          // browser, and the feedback link in its mail app.
           onShouldStartLoadWithRequest={(req) => {
-            if (/^https?:/i.test(req.url)) {
-              Linking.openURL(req.url);
+            if (/^(https?|mailto):/i.test(req.url)) {
+              // (no mail app set up: nothing happens rather than a crash)
+              Linking.openURL(req.url).catch(() => undefined);
               return false;
             }
             return true;
@@ -184,6 +194,16 @@ function Game() {
 function safeAreaScript(i: EdgeInsets): string {
   const r = (n: number) => Math.round(n);
   return `window.__fdSafeArea = ${JSON.stringify({ left: r(i.left), right: r(i.right), top: r(i.top), bottom: r(i.bottom) })}; true;`;
+}
+
+/** The app's version and the phone's system, for the game's feedback email (src/ui/feedback.ts). */
+function appInfoScript(): string {
+  const info = {
+    version: Application.nativeApplicationVersion ?? '',
+    build: Application.nativeBuildVersion ?? '',
+    os: `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${Platform.Version}`,
+  };
+  return `window.__fdApp = ${JSON.stringify(info)}; true;`;
 }
 
 function joinUri(dir: string, name: string) {

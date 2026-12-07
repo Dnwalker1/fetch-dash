@@ -16,7 +16,36 @@ const PREVIEW_ANDROID = {
   useLegacyPackaging: true,
 };
 
+// Firebase (game statistics and crash reports, analytics.ts) is built in only
+// when its two config files are there: on EAS as the file environment
+// variables GOOGLE_SERVICES_JSON (Android) and GOOGLE_SERVICE_INFO_PLIST
+// (iPhone), or as local files beside this one (never committed). Without both,
+// the build is exactly as before (react-native.config.js leaves the native
+// code out) and analytics.ts does nothing.
+const firebaseFiles = require('./firebaseFiles');
+
+function withFirebase(config, files) {
+  const plugins = config.plugins.map((p) =>
+    // Firebase's iOS SDK (react-native-firebase 26) needs static frameworks
+    Array.isArray(p) && p[0] === 'expo-build-properties' ? [p[0], { ...p[1], ios: { ...p[1].ios, useFrameworks: 'static' } }] : p,
+  );
+  return {
+    ...config,
+    android: { ...config.android, googleServicesFile: files.android },
+    ios: { ...config.ios, googleServicesFile: files.ios },
+    plugins: [
+      ...plugins,
+      '@react-native-firebase/app',
+      '@react-native-firebase/crashlytics',
+      ['@react-native-firebase/analytics', { ios: { withoutAdIdSupport: true } }],
+      './plugins/withFirebaseConfigure',
+    ],
+  };
+}
+
 module.exports = ({ config }) => {
+  const files = firebaseFiles();
+  if (files) config = withFirebase(config, files);
   if (process.env.EAS_BUILD_PROFILE !== 'preview') return config;
   const plugins = config.plugins.map((p) =>
     Array.isArray(p) && p[0] === 'expo-build-properties'

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { connectStore } from '../store';
+import { track } from '../analytics';
 import { makeTextures } from '../art/textures';
 import { paintProps } from '../art/props';
 import { paintCritters } from '../art/critters';
@@ -1515,6 +1516,7 @@ export class GameScene extends Phaser.Scene {
 
   private startRun(): void {
     if (cardsOpen()) return;
+    track('level_start', { mode: this.boss ? 'boss' : this.daily ? 'daily' : 'level', level: this.level.id });
     this.state = 'playing';
     this.runCalls = 0;
     this.runPowers = 0;
@@ -4475,6 +4477,7 @@ export class GameScene extends Phaser.Scene {
         this.saveMe();
       },
       video: () => showRewarded((earned) => {
+        track('video_reward', { placement: 'saveme', earned });
         if (!earned) return no();
         unfreeze();
         this.saveMe();
