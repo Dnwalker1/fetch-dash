@@ -58,6 +58,11 @@ again; treats live on the phone, like the rest of the progress.
    and an App Store Connect in-app purchase key). Import the four products.
    Create an **entitlement** named `no_ads` and attach Remove ads from both
    stores to it: `fd_remove_ads` (Play) and `fd_remove_ads2` (App Store).
+   (7 Dec 2026: the first Play purchase went through but the row still
+   showed $2.99. The app now also counts Remove ads as owned when the
+   customer has bought the product itself, and treats Play's "You already
+   own this item" as owned, so a missing attachment no longer leaves ads on.
+   Still check the entitlement has both products attached.)
 4. Copy the two **public SDK keys** (Project settings, API keys; they start
    `goog_` and `appl_`) into the Expo project's environment variables, for
    production and preview: `EXPO_PUBLIC_RC_ANDROID_KEY` and
