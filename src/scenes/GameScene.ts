@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { connectStore, freeBonusLeft, watchForBonus } from '../store';
+import { GHOST_STEP_MS, ghostAt, loadGhost, offerGhost, runTime, type Ghost } from '../ghost';
 import { track } from '../analytics';
 import { makeTextures } from '../art/textures';
 import { paintProps } from '../art/props';
@@ -658,6 +659,9 @@ export class GameScene extends Phaser.Scene {
   private boost?: PowerKind;
   /** the start bonus was paid for with a video, not treats */
   private boostFree = false;
+  /** Ghost run (ghost.ts): this run as it is recorded, and the best run racing alongside */
+  private ghostRec?: { ms: number; d: number[]; h: number[] };
+  private ghost?: { run: Ghost; sprite: Phaser.GameObjects.Sprite; label: Phaser.GameObjects.Text };
   private boostUi?: Phaser.GameObjects.Container;
 
   // Secrets: the F-E-T-C-H letters and the sniff spots
@@ -1573,6 +1577,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
     }
+    this.startGhost();
     this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
     this.chalHud.forEach((h) => h.setVisible(!this.tut));
     // each level has its own tune; a boss chase has its boss's take on the chase tune
@@ -1638,6 +1643,7 @@ export class GameScene extends Phaser.Scene {
     } as const;
     queueMicrotask(() => recordRun(this.progress, run));
     if (!this.boss && !this.daily) lostOn = won ? undefined : this.level.id;
+    this.endGhost(won);
 
     if (this.boss) {
       this.endBoss(reason, won, finished);
@@ -1858,6 +1864,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.state !== 'playing' || this.paused) return;
+    this.updateGhost(deltaMs);
     if (this.skyDue && this.petBody.bottom < -30) {
       this.goSky();
       return;
@@ -4047,6 +4054,68 @@ export class GameScene extends Phaser.Scene {
       });
     }
     this.boostUi = c;
+  }
+
+  // ---------- Ghost run: race your own best (ghost.ts) ----------
+
+  /** A level run (not the tutorial, a boss chase or the Daily Trail) records itself, and races the best one so far. */
+  private startGhost(): void {
+    this.ghost?.sprite.destroy();
+    this.ghost?.label.destroy();
+    this.ghost = undefined;
+    this.ghostRec = undefined;
+    if (this.tut || this.boss || this.daily) return;
+    this.ghostRec = { ms: 0, d: [], h: [] };
+    const run = loadGhost(this.level.id);
+    if (!run) return;
+    const sprite = this.add.sprite(-200, 0, this.petSprite.texture.key, this.petSprite.frame.name).setOrigin(this.petSprite.originX, 1).setAlpha(0.38).setTint(0xcfe8ff).setDepth(1.95).setVisible(false);
+    const label = this.add
+      .text(-200, 0, `Best ${runTime(run.ms)}`, { fontFamily: 'Arial, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', resolution: RENDER_SCALE })
+      .setOrigin(0.5, 1)
+      .setAlpha(0.8)
+      .setShadow(0, 1, 'rgba(0,0,0,0.5)', 2)
+      .setDepth(1.96)
+      .setVisible(false);
+    this.ghost = { run, sprite, label };
+  }
+
+  /** Each frame of a run: a sample every GHOST_STEP_MS, and the ghost moved to where the best run was at this time. */
+  private updateGhost(deltaMs: number): void {
+    const rec = this.ghostRec;
+    if (!rec) return;
+    rec.ms += deltaMs;
+    const air = Math.max(0, this.groundAt(this.pet.x) - (this.pet.y + this.pet.height / 2));
+    while (rec.d.length * GHOST_STEP_MS <= rec.ms) {
+      rec.d.push(Math.round(this.distancePx));
+      rec.h.push(Math.round(air));
+    }
+    const g = this.ghost;
+    if (!g) return;
+    const at = ghostAt(g.run, rec.ms);
+    const x = at ? PET.homeX + (at.d - this.distancePx) : NaN;
+    // only on the plain trail: in the 3D horizon runs, the rocket pack or the sky it would be in the wrong place
+    const show = !!at && x > -80 && x < GAME_WIDTH + 80 && !this.horizon && !this.rocket && !this.inSky && Math.abs(x - this.pet.x) > 6;
+    g.sprite.setVisible(show);
+    g.label.setVisible(show);
+    if (!show || !at) return;
+    const sp = this.petSprite;
+    if (g.sprite.texture.key !== sp.texture.key || g.sprite.frame.name !== sp.frame.name) g.sprite.setTexture(sp.texture.key, sp.frame.name);
+    const y = this.groundAt(x) - at.h;
+    g.sprite.setPosition(x, y).setScale(sp.scaleX, sp.scaleY).setFlipX(false);
+    g.label.setPosition(x, y - sp.displayHeight - 4);
+  }
+
+  /** At the end of a run: a faster finish becomes the level's ghost. */
+  private endGhost(won: boolean): void {
+    const rec = this.ghostRec;
+    this.ghostRec = undefined;
+    this.ghost?.sprite.setVisible(false);
+    this.ghost?.label.setVisible(false);
+    if (!rec || !won || rec.d.length < 20) return;
+    const had = this.ghost?.run;
+    if (offerGhost(this.level.id, { ms: Math.round(rec.ms), d: rec.d, h: rec.h }) && had) {
+      this.toast(`New best time ${runTime(rec.ms)}! (${((had.ms - rec.ms) / 1000).toFixed(1)} s faster than your ghost)`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
   }
 
   // ---------- Secrets: the F-E-T-C-H letters and sniff spots ----------
