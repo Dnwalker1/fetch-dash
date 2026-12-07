@@ -2,7 +2,7 @@ import { CHALLENGE_TREATS, challengeLine, challengesFor } from '../challenges';
 import './cards.css';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
-import { cardArtUrl } from '../art/petLook';
+import { cardArtUrl, petCardUrl } from '../art/petLook';
 import { BANDANAS, FEATURES, breedById, coatSwatch, shapeOption, type BreedId, type DogChoice, type Feature } from '../art/breeds';
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
@@ -466,7 +466,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   } else {
     // The example portrait is Chewy (with the sloth). For any other pet, the
     // photo box shows that pet instead, so it never looks like the wrong breed.
-    const card = isChewy ? undefined : cardArtUrl(c);
+    const card = isChewy ? undefined : petCardUrl(c);
     const flip = '<img class="flip pet" alt="" />';
     const example = isChewy
       ? `<img src="./hero-example.webp" alt="" /><span class="tag">Example</span>`
@@ -821,7 +821,7 @@ function bodyCard(c: PetChoice, id: string): string | undefined {
  * when it has no card picture.
  */
 function petPicture(c: PetChoice, cls = ''): string {
-  const card = cardArtUrl(c);
+  const card = petCardUrl(c);
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
   const sloth = slothWanted() && !paintedWithSloth(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
@@ -1072,7 +1072,7 @@ function portraitBlock(host: CardHost, hero: Hero | null, ribbon?: string): stri
   // No portrait yet: show the pet's painted card picture (or the in-game pet) big on a sunburst instead
   const runner = '<div class="runner big"><img alt="" /></div>';
   const c = host.choice();
-  const card = cardArtUrl(c);
+  const card = petCardUrl(c);
   // with the sloth riding, the card picture gets him on its head (seatSloths)
   const pic = slothWanted() && !paintedWithSloth(c) ? petPicture(c, 'withrider') : `<img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" />`;
   return `<div class="portrait empty">
