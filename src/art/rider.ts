@@ -10,7 +10,7 @@ import { catBodyOf } from './cats';
  * outline (the top of the head), so one sloth fits every breed and the cat
  * in every pose. Elon painted the pictures (Dec 2026); see docs/sloth-rider.md.
  */
-export type SlothPose = 'side' | 'back' | 'flat' | 'dive' | 'jump';
+export type SlothPose = 'side' | 'back' | 'flat' | 'dive' | 'jump' | 'cheer' | 'point';
 
 export const SLOTH = {
   /** the sloth hugging a head, seen from the side (facing right, like the pets) */
@@ -23,6 +23,10 @@ export const SLOTH = {
   dive: 'sloth-dive',
   /** arms up, for the jump */
   jump: 'sloth-jump',
+  /** both arms up, cheering: bonus-game wins, streaks, the end of a round and the end cards */
+  cheer: 'sloth-cheer',
+  /** pointing ahead, "throw it!": waiting for the throw or the first move in the bonus games */
+  point: 'sloth-point',
   /** where in the sloth picture the top of the pet's head goes (share of width, height) */
   seat: {
     side: { x: 154 / 256, y: 154 / 256 },
@@ -30,6 +34,8 @@ export const SLOTH = {
     flat: { x: 154 / 256, y: 154 / 256 },
     dive: { x: 154 / 256, y: 154 / 256 },
     jump: { x: 154 / 256, y: 154 / 256 },
+    cheer: { x: 154 / 256, y: 154 / 256 },
+    point: { x: 154 / 256, y: 154 / 256 },
   } as Record<SlothPose, { x: number; y: number }>,
   /**
    * the sloth picture's height as a share of the pet's height (the standing
@@ -45,6 +51,8 @@ export const SLOTH = {
     flat: { x: 0.71, y: 0.4 },
     dive: { x: 0.5, y: 0.36 },
     jump: { x: 0.56, y: 0.12 },
+    cheer: { x: 0.61, y: 0.3 },
+    point: { x: 0.62, y: 0.39 },
   } as Record<SlothPose, { x: number; y: number }>,
   /** how far down into the head's outline it sits (share of the pet's height): ears are thin */
   sink: 0.07,
@@ -105,7 +113,7 @@ export function paintedWithSloth(c: PetChoice): boolean {
 }
 
 /** The sloth pictures to load (only listed files are loaded). */
-const PAINTED = [SLOTH.side, SLOTH.back, SLOTH.flat, SLOTH.dive, SLOTH.jump];
+const PAINTED = [SLOTH.side, SLOTH.back, SLOTH.flat, SLOTH.dive, SLOTH.jump, SLOTH.cheer, SLOTH.point];
 
 export function queueSloth(scene: Phaser.Scene): boolean {
   let queued = false;
@@ -196,8 +204,15 @@ export class SlothRider {
   private img?: Phaser.GameObjects.Image;
   private baseH = 0;
   private fit = { size: SLOTH.size.dog, sink: SLOTH.sink };
+  /** he cheers (arms up) until this scene time */
+  private cheerUntil = 0;
 
   constructor(private scene: Phaser.Scene) {}
+
+  /** Arms up for a moment (a catch brought back, a streak), or for good (the end of the round). */
+  cheer(ms = 900): void {
+    this.cheerUntil = Math.max(this.cheerUntil, ms === Infinity ? Infinity : this.scene.time.now + ms);
+  }
 
   setup(c: PetChoice, idle: string, stand?: string | number): void {
     this.img?.destroy();
@@ -218,6 +233,8 @@ export class SlothRider {
       s.setVisible(false);
       return;
     }
+    // a cheer wins over standing, running and pointing (a leap keeps its own arms-up picture)
+    if (pose !== 'jump' && this.scene.time.now < this.cheerUntil) pose = 'cheer';
     if (!this.scene.textures.exists(SLOTH[pose])) pose = 'side';
     if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
     const seat = SLOTH.seat[pose];

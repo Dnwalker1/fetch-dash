@@ -804,8 +804,8 @@ export class BonusScene extends Phaser.Scene {
       if (k.tint !== undefined) m.setTint(k.tint);
       else m.clearTint();
     });
-    // the sloth hangs on, arms up on a leap
-    this.rider?.sync(sp, hop > 0 ? 'jump' : 'side');
+    // the sloth hangs on, arms up on a leap; sitting at the circle he points at the ball ("throw it!")
+    this.rider?.sync(sp, hop > 0 ? 'jump' : this.phase === 'ready' && !running ? 'point' : 'side');
   }
 
   /**
@@ -1063,6 +1063,7 @@ export class BonusScene extends Phaser.Scene {
     this.returned++;
     this.addTreats(BONUS.perReturn);
     this.pop(RING.x, RING.y - 46, `+${BONUS.perReturn}`, '#ffd23f', 26);
+    this.rider?.cheer(b.airCaught ? 1200 : 800);
     if (this.choice.species === 'cat') sfx.meow();
     else sfx.bark(1);
     // A streak: this many returns in a row that were all caught in the air
@@ -1072,6 +1073,7 @@ export class BonusScene extends Phaser.Scene {
       this.streaks++;
       this.addTreats(BONUS.streak.bonus);
       this.toast(`Streak! ${BONUS.streak.length} catches in a row +${BONUS.streak.bonus}`, '#ffb547');
+      this.rider?.cheer(2000);
       sfx.cheer();
     }
     this.ringPulse.timeScale = 1;
@@ -1122,6 +1124,7 @@ export class BonusScene extends Phaser.Scene {
       this.golden += PILE_TREATS;
       this.addTreats(PILE_TREATS);
       this.pop(pile.x, pile.y - 30 * depthScale(pile.y), `+${PILE_TREATS}`, '#ffd23f', 22);
+      this.rider?.cheer(600);
       sfx.crunch();
       this.tweens.add({ targets: pile.img, y: pile.y - 24 * depthScale(pile.y), alpha: 0, duration: 260, onComplete: () => pile.img.setVisible(false) });
     }
@@ -1735,6 +1738,7 @@ export class BonusScene extends Phaser.Scene {
     saveProgress(this.progress);
     recordBonus(this.progress, this.total);
     sfx.whistle();
+    this.rider?.cheer(Infinity);
     this.hint("Time's up!", '');
     this.time.delayedCall(1300, () => {
       if (!this.sys.isActive()) return;
