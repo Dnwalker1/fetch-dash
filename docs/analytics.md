@@ -42,6 +42,7 @@ reports crashes with **Firebase Crashlytics**, both in the Firebase project
 | `store_result` | product, result | the purchase finishes or is cancelled |
 | `coupon_request` | | the player asks for a coupon |
 | `portrait_made` | | a live portrait is painted |
+| `feedback_open` | | Send feedback is tapped in Settings |
 | `shop_click` | where (the link's utm_campaign) | a Design Your Pet link is tapped |
 
 Firebase also counts sessions, first opens, screen time, app version and

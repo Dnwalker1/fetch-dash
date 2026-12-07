@@ -8,6 +8,7 @@ import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { allLetters, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
+import { feedbackUrl, versionLine } from './feedback';
 import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
@@ -1636,11 +1637,14 @@ export function openSettings(host: CardHost): void {
     `<div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
        <a class="btn ghost" href="${shopUrl('settings')}" target="_blank" rel="noopener">Design Your Pet</a>
+       <a class="btn ghost feedback" href="${esc(feedbackUrl())}">Send feedback</a>
      </div>
+     <p class="small version">${esc(versionLine())}</p>
      ${LIVE ? `<p class="small">Your game code: <span class="code">${esc(gameCode())}</span>. To have everything deleted from our server, email info@goodwookie.com with it.</p>` : ''}
      <div class="actions left privacyrow"></div>`,
   );
   addPrivacyButton(r.querySelector('.privacyrow'));
+  r.querySelector('.feedback')?.addEventListener('click', () => track('feedback_open'));
   r.querySelector('.tut')?.addEventListener('click', () => {
     setTutorialDone(false);
     host.play(1);
