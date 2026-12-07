@@ -42,3 +42,7 @@ yarn-error.*
 
 # generated from the web game by scripts/bundle-game.mjs
 /game/
+
+# Firebase config files: on EAS as file environment variables, never committed
+google-services.json
+GoogleService-Info.plist

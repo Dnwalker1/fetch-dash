@@ -21,6 +21,7 @@ import mobileAds, {
   TestIds,
 } from 'react-native-google-mobile-ads';
 import { PermissionStatus, getTrackingPermissionsAsync, requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
+import { stats } from './analytics';
 
 /** How often the between-runs ad may show. */
 export const AD_RULES = {
@@ -349,6 +350,7 @@ class Ads {
     };
     const offClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
       this.lastShown = Date.now();
+      stats.event('ad_between_runs');
       finish();
     });
     const offError = ad.addAdEventListener(AdEventType.ERROR, finish);

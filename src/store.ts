@@ -13,6 +13,7 @@ import { saveProgress, type Progress } from './levels';
 import { rewardedReady, showRewarded } from './ads';
 import { HeroError, LIVE, messageFor, requestCoupon } from './hero/api';
 import { grantItem } from './wardrobe';
+import { track } from './analytics';
 
 // ---------------------------------------------------------------------------
 // Videos for treats. Don's rule (Dec 6): a video is worth 1 cent to the
@@ -62,6 +63,7 @@ export function videoReady(): boolean {
 export function watchForTreats(p: Progress, cb: (got: number) => void): void {
   if (!freeVideosLeft()) return cb(0);
   showRewarded((earned) => {
+    track('video_reward', { placement: 'treats', earned });
     if (!earned) return cb(0);
     countVideo();
     p.bonusTreats += VIDEO_REWARDS.freeTreats;
@@ -77,6 +79,7 @@ export function watchForTreats(p: Progress, cb: (got: number) => void): void {
  */
 export function runBonusTreats(p: Progress, cb: (got: number) => void): void {
   showRewarded((earned) => {
+    track('video_reward', { placement: 'run_end', earned });
     if (!earned) return cb(0);
     p.bonusTreats += VIDEO_REWARDS.freeTreats;
     saveProgress(p);
@@ -186,7 +189,11 @@ function ask(type: 'buy' | 'restore', extra: Record<string, unknown>, cb: (r: Bu
 }
 
 export function buy(productId: string, cb: (r: BuyResult) => void): void {
-  ask('buy', { product: productId }, cb);
+  track('store_tap', { product: productId });
+  ask('buy', { product: productId }, (r) => {
+    track('store_result', { product: productId, result: r });
+    cb(r);
+  });
 }
 
 /** Brings back Remove ads on a new phone (Apple requires the button). */
@@ -306,6 +313,7 @@ export async function getCoupon(p: Progress): Promise<{ coupon: SavedCoupon; spe
   if (had) return { coupon: had, spent: false };
   if (p.bonusTreats < COUPON.treats) throw new HeroError('short', `You need ${COUPON.treats.toLocaleString()} treats.`);
   if (!COUPONS_ON) throw new HeroError('coupon_unavailable', messageFor('coupon_unavailable'));
+  track('coupon_request');
   const a = await requestCoupon();
   const known = savedCoupons().some((c) => c.code === a.code);
   const coupon = { code: a.code, expires: a.expires, month: monthNow() };

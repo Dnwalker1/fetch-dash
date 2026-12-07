@@ -6,6 +6,7 @@ import { SkyScene } from './scenes/SkyScene';
 import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_SIDE_PX } from './config';
 import { startGames } from './awards';
 import { loadProgress } from './levels';
+import { startAnalytics } from './analytics';
 
 // The cards keep clear of the phone's camera hole too (cards.css)
 document.documentElement.style.setProperty('--fd-safe-x', `${SAFE_SIDE_PX}px`);
@@ -40,6 +41,9 @@ const game = new Phaser.Game({
 
 // Achievements and leaderboards: say hello to the phone app's Play Games / Game Center (awards.ts)
 startGames(loadProgress());
+
+// Game statistics and crash reports in the phone app (analytics.ts)
+startAnalytics();
 
 // Handy for debugging and automated checks during development only.
 if (import.meta.env.DEV) {

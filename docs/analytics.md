@@ -1,0 +1,71 @@
+# Game statistics and crash reports
+
+Fetch Dash counts what happens in the game with **Firebase Analytics** and
+reports crashes with **Firebase Crashlytics**, both in the Firebase project
+`fetch-dash-516713`. There is no other analytics or crash service.
+
+## How it fits together
+
+- `src/analytics.ts` (the game): `track(name, params)` says what happened. It
+  posts `{fd:'analytics', ...}` to the phone app. On the web nothing is sent.
+- `mobile/analytics.ts` (the phone app): passes events to Firebase Analytics
+  and the game's JavaScript errors to Crashlytics (as "GameError", at most 5
+  per session). Native crashes are caught by Crashlytics itself.
+- `mobile/firebase.json`: collection starts **off**, no advertising ID, no
+  Android ID, no IDFV, ad consent off.
+- `mobile/app.config.js`: Firebase is built in only when both config files
+  are present. Without them the build is exactly as before and every call
+  quietly does nothing.
+- `mobile/plugins/withFirebaseConfigure.js`: starts Firebase on iPhone
+  (react-native-firebase's own plugin can't find the spot in Expo 58's
+  AppDelegate and prints a warning that can be ignored).
+
+## Privacy rules (privacy policy, "Game statistics")
+
+- Statistics are switched on only once the game knows the age band, and
+  never for under-13s (`setAnalyticsCollectionEnabled(false)`).
+- Nothing is used for ads: ad storage, ad user data and ad personalization
+  consent are off; the iOS build has no ad ID support for Analytics.
+- Only counts and level IDs are sent. Never a name, pet name, photo or email.
+- Crash reports are on for everyone: what broke, phone model, app version.
+
+## Events
+
+| Event | Params | When |
+|---|---|---|
+| `level_start` | mode (level, boss, daily), level | a run starts |
+| `level_end` / `level_fail` | mode, level, boss, meters, treats, clean | a run ends |
+| `bonus_end` | treats | a bonus round ends |
+| `video_reward` | placement (saveme, treats, run_end), earned | a rewarded video closes |
+| `ad_between_runs` | | an interstitial closes |
+| `store_tap` | product | a store button is tapped |
+| `store_result` | product, result | the purchase finishes or is cancelled |
+| `coupon_request` | | the player asks for a coupon |
+| `portrait_made` | | a live portrait is painted |
+| `shop_click` | where (the link's utm_campaign) | a Design Your Pet link is tapped |
+
+Firebase also counts sessions, first opens, screen time, app version and
+in-app purchases on its own.
+
+## Setting up the builds (once)
+
+The two Firebase config files are **never committed** (the repo is public;
+they're in `mobile/.gitignore`). On expo.dev, project Fetch Dash,
+Environment variables, add for the **preview** and **production**
+environments:
+
+- `GOOGLE_SERVICES_JSON`: type **File**, the `google-services.json` from the
+  Firebase console (Android app `com.goodwookie.fetchdash`).
+- `GOOGLE_SERVICE_INFO_PLIST`: type **File**, the `GoogleService-Info.plist`
+  (iOS app).
+
+Visibility: "Sensitive" is fine. For a local build, put the two files beside
+`mobile/app.config.js`.
+
+## Checking it works
+
+- Firebase console, Analytics, **DebugView**: Android
+  `adb shell setprop debug.firebase.analytics.app com.goodwookie.fetchdash`,
+  then play a level (with an age band of 13 or over).
+- Crashlytics shows the app after its first launch and the first report
+  after the app is opened again following a crash.
