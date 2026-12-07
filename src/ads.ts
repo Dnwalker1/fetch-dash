@@ -86,9 +86,9 @@ let rewardPending: { id: number; cb: (earned: boolean) => void; timer: number } 
  * Shows a "watch a video" ad. `cb(true)` once the player has watched it
  * through; `cb(false)` if they closed it early, there was none, or the app
  * didn't answer. `placement` says what it's for (Save me, free treats,
- * double treats), for the app's reports; every placement uses the same video.
+ * double treats, a free start bonus), for the app's reports; every placement uses the same video.
  */
-export function showRewarded(cb: (earned: boolean) => void, placement: 'saveme' | 'treats' | 'double' = 'saveme'): void {
+export function showRewarded(cb: (earned: boolean) => void, placement: 'saveme' | 'treats' | 'double' | 'bonus' = 'saveme'): void {
   if (rewardPending) return;
   const id = ++seq;
   const end = (earned: boolean) => {

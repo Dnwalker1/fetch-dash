@@ -37,7 +37,7 @@ and quick call-backs.
 ## Save me
 
 Once a run, when the last paw is lost, the game stops and a "Save me!" card offers to keep
-going from right there: 100 treats from the jar (`SAVE_ME.treats`), or "Watch a short video"
+going from right there: 200 treats from the jar (`SAVE_ME.treats`), or "Watch a short video"
 in the phone app when a video ad is ready. Saying yes brings all three paws back, clears the
 obstacles just ahead and makes the pet blink (safe) for 2.5 seconds. The card closes by itself
 after 6 seconds ("no thanks"). Its buttons ignore taps for the first half second, and Space

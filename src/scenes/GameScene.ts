@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { connectStore } from '../store';
+import { connectStore, freeBonusLeft, watchForBonus } from '../store';
 import { track } from '../analytics';
 import { makeTextures } from '../art/textures';
 import { paintProps } from '../art/props';
@@ -326,6 +326,8 @@ type SniffPrize = { kind: 'letter'; ch: string } | { kind: 'gold' } | { kind: 'p
 
 /** The title screen shows once per launch, not each time the scene restarts. */
 let titleShown = false;
+/** The level whose last run was lost (a retry there can start with a free bonus for a video) */
+let lostOn: number | undefined;
 
 /** Bumps a run can take: the first ones make the pet stumble, the last one ends the run. */
 const PAWS = 3;
@@ -654,6 +656,8 @@ export class GameScene extends Phaser.Scene {
   private runPowers = 0;
   /** a bonus picked on the "Tap to run" screen, paid for from the treat jar */
   private boost?: PowerKind;
+  /** the start bonus was paid for with a video, not treats */
+  private boostFree = false;
   private boostUi?: Phaser.GameObjects.Container;
 
   // Secrets: the F-E-T-C-H letters and the sniff spots
@@ -1559,10 +1563,14 @@ export class GameScene extends Phaser.Scene {
     }
     // a bonus bought on the start screen comes on once the pet is off and running
     const boost = this.boost;
+    const free = this.boostFree;
     this.boost = undefined;
-    if (boost && !this.tut && this.progress.bonusTreats >= POWERS[boost].price) {
-      this.progress.bonusTreats -= POWERS[boost].price;
-      saveProgress(this.progress);
+    this.boostFree = false;
+    if (boost && !this.tut && (free || this.progress.bonusTreats >= POWERS[boost].price)) {
+      if (!free) {
+        this.progress.bonusTreats -= POWERS[boost].price;
+        saveProgress(this.progress);
+      }
       this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
     }
     this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
@@ -1629,6 +1637,7 @@ export class GameScene extends Phaser.Scene {
       powers: this.runPowers,
     } as const;
     queueMicrotask(() => recordRun(this.progress, run));
+    if (!this.boss && !this.daily) lostOn = won ? undefined : this.level.id;
 
     if (this.boss) {
       this.endBoss(reason, won, finished);
@@ -4002,13 +4011,41 @@ export class GameScene extends Phaser.Scene {
           this.toast(`${def.name} needs ${def.price} treats in the jar`, color);
           return;
         }
+        if (this.boostFree) {
+          this.toast(`Your free ${POWERS[this.boost!].name} comes on when you start`, color);
+          return;
+        }
         this.boost = this.boost === kind ? undefined : kind;
         refresh();
         if (this.boost) this.toast(`${def.name} comes on when you start`, color);
       });
     });
-    if (this.boost && jar < POWERS[this.boost].price) this.boost = undefined;
+    if (this.boost && !this.boostFree && jar < POWERS[this.boost].price) this.boost = undefined;
     refresh();
+    // Retrying a level just lost: a free bonus for a short video (a few a day, phone app only)
+    if (lostOn === this.level.id && !this.boostFree && rewardedReady() && freeBonusLeft()) {
+      const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold', color: '#16202a', resolution: RENDER_SCALE };
+      const bg = this.add.rectangle(0, 48, 300, 34, 0xffe9a8, 0.96).setStrokeStyle(2, 0xc79a3e).setInteractive({ useHandCursor: true });
+      const label = this.add.text(0, 48, '🎬 Watch a video for a free bonus', { ...font, fontSize: '15px' }).setOrigin(0.5);
+      c.add([bg, label]);
+      bg.on('pointerdown', () => {
+        this.uiTap = true;
+        bg.disableInteractive();
+        watchForBonus((earned) => {
+          if (!earned || this.state !== 'ready') {
+            bg.setInteractive({ useHandCursor: true });
+            return;
+          }
+          const kind = Phaser.Utils.Array.GetRandom([...POWER_KINDS]);
+          this.boost = kind;
+          this.boostFree = true;
+          refresh();
+          bg.destroy();
+          label.destroy();
+          this.toast(`Free ${POWERS[kind].name}! It comes on when you start`, color);
+        });
+      });
+    }
     this.boostUi = c;
   }
 
