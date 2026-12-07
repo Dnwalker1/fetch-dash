@@ -42,7 +42,7 @@ const MESSAGES: Record<string, string> = {
   no_pet: "We couldn't find a pet in that photo. Try one where your pet is easy to see.",
   photo_rejected: "That photo can't be used. Try a different photo of your pet.",
   checker_down: 'The photo checker is taking a break. Try again in a minute.',
-  failed: "The portrait didn't come out. Try again, or try another photo.",
+  failed: "The portrait didn't come out. Try again, or try a different photo with just your pet in it.",
   limit_game: "You've used all your free hero portraits. Make more in Design Your Pet!",
   limit_pet: "That pet has had its 3 free hero portraits. Make more in Design Your Pet!",
   limit_pets: "You've made free portraits for 3 pets. Pick one of them, or keep going in Design Your Pet!",

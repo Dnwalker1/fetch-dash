@@ -1521,6 +1521,10 @@ export class GameScene extends Phaser.Scene {
     this.runCalls = 0;
     this.runPowers = 0;
     this.startedAt = this.time.now;
+    // Made now rather than at the first treat: making a picture mid-run makes
+    // a slow phone stutter for a moment (about 50 ms each on a budget Android)
+    outlined(this, this.choice.species === 'cat' ? 'fish' : 'bone');
+    this.warmPops();
     savePet(this.choice);
     saveProgress(this.progress);
     this.centerText.setText('');
@@ -1915,7 +1919,7 @@ export class GameScene extends Phaser.Scene {
     // Falling off the bottom should never happen, but just in case
     if (this.pet.y > GAME_HEIGHT + 100) this.endRun('Oops!');
 
-    this.updateHud();
+    this.updateHud(false);
   }
 
   // ---------- Ground and hills ----------
@@ -5174,7 +5178,14 @@ export class GameScene extends Phaser.Scene {
     return this.meters() + (this.treatCount + this.extraTreats) * SCORE.treat + this.bonus;
   }
 
-  private updateHud(): void {
+  private hudAt = 0;
+
+  /** Redrawing the score text sends a new picture to the graphics chip, so
+   * during a run it's redrawn about 8 times a second, not every frame (a
+   * budget phone stutters otherwise). Other changes show at once. */
+  private updateHud(now = true): void {
+    if (!now && this.time.now - this.hudAt < 120) return;
+    this.hudAt = this.time.now;
     this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}${this.boss || this.daily ? '' : `   Best ${this.best}`}`);
     this.progressFill.width = 200 * (this.boss ? this.boss.tags / BOSS_TAGS : Math.min(1, this.meters() / this.level.goalMeters));
   }
@@ -5226,17 +5237,24 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Treats come in lines of four, so four "+10" labels are made up front. */
+  private warmPops(): void {
+    while (this.popPool.length < 4) this.popPool.push(this.newPop().setVisible(false));
+  }
+
+  private newPop(): Phaser.GameObjects.Text {
+    return this.add
+      .text(0, 0, `+${SCORE.treat}`, { fontFamily: 'Arial, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#b8860b', resolution: RENDER_SCALE })
+      .setOrigin(0.5)
+      .setDepth(5);
+  }
+
   /** A sparkle and a floating "+10" where a treat was grabbed. */
   private treatPop(x: number, y: number): void {
     const ring = this.add.circle(x, y, 8, 0xffffff, 0).setStrokeStyle(3, 0xffe08a).setDepth(5);
     this.tweens.add({ targets: ring, scale: 2.5, alpha: 0, duration: 300, onComplete: () => ring.destroy() });
     // The labels are reused: a run grabs dozens of treats, often four at a time
-    const label =
-      this.popPool.pop() ??
-      this.add
-        .text(0, 0, `+${SCORE.treat}`, { fontFamily: 'Arial, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#b8860b', resolution: RENDER_SCALE })
-        .setOrigin(0.5)
-        .setDepth(5);
+    const label = this.popPool.pop() ?? this.newPop();
     label.setText(`+${SCORE.treat * (this.power?.kind === 'double' ? 2 : 1)}`).setPosition(x, y - 10).setAlpha(1).setVisible(true);
     this.tweens.add({
       targets: label,
