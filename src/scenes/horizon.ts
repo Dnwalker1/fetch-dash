@@ -1229,22 +1229,32 @@ export class HorizonRun {
     this.things.push({ img, z, lane, kind: 'obstacle', lift: 0, h: 0, base, overhead: true });
   }
 
-  /** A tumbleweed rolling in from one side, across the lanes. */
+  /**
+   * A tumbleweed rolling in from one side, across the lanes. On the comet run
+   * it is a chunk of ice tumbling across instead (a tumbleweed in space read
+   * as a mistake, and only the code stand-in was there to show).
+   */
   private addRoller(z: number): void {
     const sc = this.host.scene;
-    if (!sc.textures.exists('tumbleweed')) return;
-    const box = artBox(sc, 'tumbleweed');
-    const res = resOf(sc, 'tumbleweed');
-    const img = sc.add.image(0, 0, 'tumbleweed');
+    const space = this.look === 'comet';
+    const key = space ? 'ice-rock' : 'tumbleweed';
+    if (!sc.textures.exists(key)) return;
+    const box = artBox(sc, key);
+    // game px per picture px: the tumbleweed is drawn at its own size, the ice
+    // chunk is shrunk to about a tumbleweed's width
+    const base = space ? 44 / box.w : 1 / resOf(sc, key);
+    const w = box.w * base;
+    const h = box.h * base;
+    const img = sc.add.image(0, 0, key);
     img.setOrigin((box.x + box.w / 2) / img.frame.width, (box.y + box.h / 2) / img.frame.height);
     const side = Phaser.Utils.Array.GetRandom([-1, 1]);
     const start = side * 2.4;
     // it reaches the pet's distance as it crosses one of the lanes
     const at = Phaser.Utils.Array.GetRandom(LANES);
     const secs = z / Math.max(150, this.speed);
-    const shadow = sc.add.image(0, 0, 'shadow').setData('w', (box.w / res / 64) * 1.1 * artScale(sc, 'shadow'));
-    this.things.push({ img, z, lane: start, kind: 'obstacle', lift: (box.h / res) * 0.5, h: (box.h / res) * CLEAR_H, base: 1 / res, shadow, drift: (at - start) / secs });
-    this.host.hint('horizon-roll', 'Tumbleweed! Jump it or get out of its way');
+    const shadow = sc.add.image(0, 0, 'shadow').setData('w', (w / 64) * 1.1 * artScale(sc, 'shadow'));
+    this.things.push({ img, z, lane: start, kind: 'obstacle', lift: h * 0.5, h: h * CLEAR_H, base, shadow, drift: (at - start) / secs });
+    this.host.hint(`horizon-roll${space ? '-ice' : ''}`, space ? 'Tumbling ice! Jump it or get out of its way' : 'Tumbleweed! Jump it or get out of its way');
   }
 
   /** A letter or a power bone (picked up like a treat, but it does something). */
