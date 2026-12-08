@@ -304,10 +304,11 @@ w.__fetchDashStore = {
 export const COUPON = { treats: 3000, dollars: 3, minimum: 25 };
 
 /**
- * Coupons are live once Don has added the server part
- * (wix-backend/backend/fetchDashCoupon.js) and the build sets VITE_COUPONS=1.
+ * Coupons are live: Don added the server part (wix-backend/backend/fetchDashCoupon.js)
+ * and testGameCoupon made a real code on 8 Dec 2026. A build with VITE_COUPONS=0
+ * switches them back to "Coming soon".
  */
-export const COUPONS_ON = LIVE && import.meta.env.VITE_COUPONS === '1';
+export const COUPONS_ON = LIVE && import.meta.env.VITE_COUPONS !== '0';
 
 export interface SavedCoupon {
   code: string;

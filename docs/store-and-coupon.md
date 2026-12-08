@@ -12,8 +12,9 @@ The **Treats** card (the treat pill on every home card) is the store:
 
 - **Treat rewards**: the coupon bar. At 3,000 treats, *Get my coupon* asks
   goodwookie.com for a code, then spends the treats and shows the code with
-  Copy and Shop. The GoodWookie bandana unlocks with it. Shows "Coming soon"
-  until the build has `VITE_COUPONS=1`.
+  Copy and Shop. The GoodWookie bandana unlocks with it. On since 8 Dec 2026
+  (Don's testGameCoupon made a real code); a build with `VITE_COUPONS=0`
+  shows "Coming soon" again.
 - **Free treats**: watch a video for 10 treats, 5 a day (app only).
 - **Treat packs** and **Remove ads**, with the store's own local prices, and
   **Restore purchases** (app only; Apple requires it).
@@ -85,8 +86,8 @@ project files. In short: install `@wix/marketing` and `@wix/essentials`; add the
 `options_fetchDashCoupon` to `http-functions.js` through its `handle()` (so the
 coupon is counted by the same visitor ID as the player's other rows); add the
 `nightlyCouponCleanup` job and the `removePlayerCoupons` line in
-`deleteGamePlayerData`; publish and run `testGameCoupon` once. Then the game
-build gets `VITE_COUPONS=1` (Claude does this when you say the route is live).
+`deleteGamePlayerData`; publish and run `testGameCoupon` once. Done 8 Dec 2026 (code FD-SEK9-NW9Q,
+tagged fetch-dash), so the game now has coupons on by default.
 
 Wix takes either a scope or a minimum subtotal on a coupon, not both, so the
 coupon has the $25 minimum and no scope (Wix Stores is the only shop).
