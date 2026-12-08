@@ -31,6 +31,7 @@ CHECKS = {
     'holes_back': 0.12, # the same for the views from behind (Corgi, Bully and Small smooth repaints, 28 Nov: 8-10% looked fine)
     'spill': 0.28,      # share of the repainted pet outside the outline, at most
     'scale': 0.50,      # how far the model resized the pet (|scale - 1|); the line-up undoes it, so only a wild resize fails
+    'scale_back': 0.70, # the same for views from behind: the model draws them up to ~1.6x bigger (black Scottie, 8 Dec) and the line-up still fits them
     'drift': 28.0,      # frame's average color distance from the reference frame (0-441), at most
 }
 REF = ('run', 2)
@@ -201,7 +202,7 @@ def finish(all_cells: dict, detail_cells: dict, steady: float) -> dict:
         if m['fit'] < CHECKS['fit']: fails.append('fit')
         if m['holes'] > CHECKS['holes_back' if key[0].startswith('back') else 'holes']: fails.append('holes')
         if m['spill'] > CHECKS['spill']: fails.append('spill')
-        if m['scale'] > CHECKS['scale']: fails.append('scale')
+        if m['scale'] > CHECKS['scale_back' if key[0].startswith('back') else 'scale']: fails.append('scale')
         if m['drift'] > CHECKS['drift']: fails.append('drift')
         m['fails'] = fails
         out[key] = {'cell': cell, 'm': m}
