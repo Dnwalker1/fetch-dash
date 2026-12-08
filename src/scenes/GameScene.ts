@@ -25,8 +25,8 @@ import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queueP
 import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
-import { loadHero, slothWanted } from '../hero/store';
-import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, type SlothPose } from '../art/rider';
+import { loadHero } from '../hero/store';
+import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
@@ -5873,9 +5873,9 @@ export class GameScene extends Phaser.Scene {
     this.syncTopper();
   }
 
-  /** The player ticked "Bring the sloth along", and the pet isn't Chewy (who is painted with him). */
+  /** The sloth rides on this pet (the player ticked "Bring the sloth along", or it's Chewy by default). */
   private wantsSloth(): boolean {
-    return slothWanted() && !paintedWithSloth(this.choice);
+    return slothRides(this.choice);
   }
 
   private setupSloth(): void {
@@ -7326,7 +7326,7 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
   for (const layer of t.layers) if (layer.src && !scene.textures.exists(layer.key)) scene.load.image(layer.key, layer.src);
   // the pet's painted sprites, if it has them (and from behind, for the runs into the screen)
   queuePetArt(scene, pet);
-  if (slothWanted() && !paintedWithSloth(pet)) queueSloth(scene);
+  if (slothRides(pet)) queueSloth(scene);
   const worn = wornTopper();
   if (worn) queueTopper(scene, worn.id);
   queuePoses(scene, pet, posesFor(l, !!l.swim || swimChase));
