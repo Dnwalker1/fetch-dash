@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { PetChoice } from './pets';
-import { slothWanted } from '../hero/store';
+import { slothUnset, slothWanted } from '../hero/store';
 import { catBodyOf } from './cats';
 
 /**
@@ -107,9 +107,26 @@ export function slothFit(c: PetChoice): { size: number; sink: number } {
   return { size: SLOTH.size[c.species === 'cat' ? 'cat' : 'dog'] * (f.size ?? 1), sink: f.sink ?? SLOTH.sink };
 }
 
-/** Chewy is painted with the sloth already on, so he gets no second one. */
-export function paintedWithSloth(c: PetChoice): boolean {
+/** The original hero, Chewy (the painted sheet, not a breed body). */
+export function isChewy(c: PetChoice): boolean {
   return c.species === 'dog' && !c.dog && (c.look ?? 'chewy') === 'chewy';
+}
+
+/**
+ * Chewy used to be painted with the sloth on his head. Since 8 Dec 2026
+ * (Elon's repaint) no pet is, and the sloth rides on top like on every other
+ * pet, so this is always false; the Chewy-only paths behind it are kept for now.
+ */
+export function paintedWithSloth(_c: PetChoice): boolean {
+  return false;
+}
+
+/**
+ * Does the sloth ride on this pet? When the player ticked the box. Chewy
+ * brings him by default (he always had him) until the player unticks it.
+ */
+export function slothRides(c: PetChoice): boolean {
+  return slothWanted() || (isChewy(c) && slothUnset());
 }
 
 /** The sloth pictures to load (only listed files are loaded). */
@@ -217,7 +234,7 @@ export class SlothRider {
   setup(c: PetChoice, idle: string, stand?: string | number): void {
     this.img?.destroy();
     this.img = undefined;
-    if (!slothWanted() || paintedWithSloth(c) || !this.scene.textures.exists(SLOTH.side)) return;
+    if (!slothRides(c) || !this.scene.textures.exists(SLOTH.side)) return;
     const o = headTop(this.scene, idle, stand ?? '__BASE', false);
     if (!o) return;
     this.baseH = o.h;

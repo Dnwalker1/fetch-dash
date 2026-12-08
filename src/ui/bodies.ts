@@ -26,7 +26,7 @@ export interface BodyEntry {
 }
 
 export const DOG_BODIES: BodyEntry[] = [
-  { id: 'chewy', label: 'Chewy', covers: 'The original hero, sloth included', size: 'large', names: ['chewy'] },
+  { id: 'chewy', label: 'Chewy', covers: 'The original hero', size: 'large', names: ['chewy'] },
   { id: 'lab', label: 'Lab', covers: 'Labs, smooth mixes', size: 'large', names: ['labrador', 'lab', 'black lab', 'yellow lab', 'mutt', 'mix', 'mixed'] },
   { id: 'gsd', label: 'Shepherd', covers: 'GSD, Malinois, shepherd mixes', size: 'large', names: ['german shepherd', 'shepherd', 'malinois', 'gsd', 'alsatian'] },
   { id: 'collie', label: 'Collie', covers: 'Border Collie, Aussie, herders', size: 'medium', names: ['border collie', 'collie', 'aussie', 'australian shepherd', 'sheltie', 'shetland'] },

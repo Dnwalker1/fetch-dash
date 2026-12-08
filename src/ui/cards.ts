@@ -17,7 +17,7 @@ import { openAgeGate } from './ageGate';
 import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
-import { SLOTH, paintedWithSloth, slothFit } from '../art/rider';
+import { SLOTH, isChewy as isChewyPet, slothFit, slothRides } from '../art/rider';
 import { TOPPER, TOPPERS, setWornTopper, topperById, topperIconUrl, wornTopper } from '../art/topper';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
@@ -394,7 +394,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const look = sheetFor(c);
   const dog = c.species === 'dog' ? c.dog : undefined;
   const breed = breedById(dog?.breed);
-  const isChewy = paintedWithSloth(c);
+  const isChewy = isChewyPet(c);
   /** which entry of the body list this pet is */
   const bodyId = c.species === 'cat' ? catBodyOf(c).id : (breed?.id ?? (look ? look.id : 'chewy'));
   const body = bodiesFor(c.species).find((b) => b.id === bodyId);
@@ -489,9 +489,9 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
             .join('')
         : '';
     pane = `<h2>Extras</h2>
-      <label class="sloth"><input type="checkbox"${slothWanted() || isChewy ? ' checked' : ''}${isChewy ? ' disabled' : ''} />
+      <label class="sloth"><input type="checkbox"${slothRides(c) ? ' checked' : ''} />
         <img src="art/sloth/side.webp" alt="" />
-        <span>Bring the sloth along <small>${isChewy ? 'Chewy always brings him.' : `He rides on ${c.species === 'cat' ? 'your cat' : 'your pup'}'s head, in the game and in the portrait.`}</small></span></label>
+        <span>Bring the sloth along <small>${isChewy ? 'He rides on Chewy\'s head in the game.' : `He rides on ${c.species === 'cat' ? 'your cat' : 'your pup'}'s head, in the game and in the portrait.`}</small></span></label>
       ${bandanas}
       ${toggles ? `<div class="field">Details <div class="segs">${toggles}</div></div>` : ''}
       <p class="note">Hats, collars, sunglasses and the hero cape are in the Wardrobe on the home screen.</p>`;
@@ -861,7 +861,7 @@ function petPicture(c: PetChoice, cls = ''): string {
   const card = petCardUrl(c);
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
-  const sloth = slothWanted() && !paintedWithSloth(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
+  const sloth = slothRides(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
   return `<div class="petpic ${cls}"><img class="card-art" src="${card}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}" />${sloth}</div>`;
 }
 
@@ -1207,7 +1207,7 @@ function portraitBlock(host: CardHost, hero: Hero | null, ribbon?: string): stri
   const c = host.choice();
   const card = petCardUrl(c);
   // with the sloth riding, the card picture gets him on its head (seatSloths)
-  const pic = slothWanted() && !paintedWithSloth(c) ? petPicture(c, 'withrider') : `<img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" />`;
+  const pic = slothRides(c) ? petPicture(c, 'withrider') : `<img class="card-art" src="${card}" alt="" data-fallback="${esc(runner)}" />`;
   return `<div class="portrait empty">
       <div class="burst"></div>
       ${card ? `<div class="card-pic">${pic}</div>` : runner}
@@ -1478,7 +1478,7 @@ export function openWardrobe(host: CardHost): void {
   const owned = ownedItems(c);
   const open = (id: string) => isUnlocked(id, p, c);
   const dog = c.species === 'dog' ? c.dog : undefined;
-  const chewy = paintedWithSloth(c);
+  const chewy = isChewyPet(c);
   // the neck, face and back items are painted on the breed and cat bodies and on Chewy
   const fits = !!dog || c.species === 'cat' || chewy;
   const petId = chewy ? 'chewy' : '';
@@ -1517,7 +1517,7 @@ export function openWardrobe(host: CardHost): void {
   const face = fits ? FACE_ITEMS.map((f) => item(`data-face="${f.id}"`, c.face?.id === f.id, faceIconUrl(f.id), f.label, f.id)).join('') : '';
   const back = fits ? BACK_ITEMS.map((b) => item(`data-back="${b.id}"`, c.back?.id === b.id, backIconUrl(b.id), b.label, b.id)).join('') : '';
   const backColor = c.back ? chips('data-back-color', CAPE_COLORS, c.back.color ?? backItemById(c.back.id)?.defaultColor) : '';
-  const sloth = `<button class="item${slothWanted() || chewy ? ' on' : ''}" data-sloth${chewy ? ' disabled' : ''}><img src="art/sloth/side.webp" alt="" /><span>${chewy ? 'Always on' : 'Sloth'}</span></button>`;
+  const sloth = `<button class="item${slothRides(c) ? ' on' : ''}" data-sloth><img src="art/sloth/side.webp" alt="" /><span>Sloth</span></button>`;
 
   const r = homeCard(
     host,
@@ -1625,7 +1625,7 @@ export function openWardrobe(host: CardHost): void {
   );
   on('[data-back-color]', (b) => update((cur) => (cur.back ? { ...cur, back: { ...cur.back, color: b.dataset.backColor } } : cur)));
   r.querySelector('[data-sloth]')?.addEventListener('click', () => {
-    setSlothWanted(!slothWanted());
+    setSlothWanted(!slothRides(host.choice()));
     update((cur) => cur);
   });
 }

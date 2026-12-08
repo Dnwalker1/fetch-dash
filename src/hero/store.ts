@@ -304,6 +304,14 @@ export function slothWanted(): boolean {
     return false;
   }
 }
+/** The player has never ticked or unticked the sloth (Chewy then brings him by default). */
+export function slothUnset(): boolean {
+  try {
+    return localStorage.getItem(SLOTH_KEY) === null;
+  } catch {
+    return false;
+  }
+}
 export function setSlothWanted(on: boolean): void {
   try {
     localStorage.setItem(SLOTH_KEY, on ? '1' : '0');
