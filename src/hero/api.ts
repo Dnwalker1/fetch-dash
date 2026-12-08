@@ -215,6 +215,8 @@ export interface ServerAllowance {
   portraitsUsed?: number;
   /** Extra portraits for a video (one a week, 8 Dec 2026), from a server that has them. */
   video?: VideoAllowance;
+  /** The Design Your Pet page opens a game portrait from ?design=<id> (8 Dec 2026). */
+  shirtLinks?: boolean;
 }
 
 export interface VideoAllowance {
@@ -246,6 +248,7 @@ function allowanceFrom(body: Json): ServerAllowance | undefined {
   if (typeof a.videoPortraitsLeft === 'number' && typeof a.videoPortraitReady === 'boolean') {
     out.video = { left: a.videoPortraitsLeft, ready: a.videoPortraitReady, next: typeof a.videoPortraitNext === 'string' ? a.videoPortraitNext : undefined };
   }
+  if (typeof a.shirtLinks === 'boolean') out.shirtLinks = a.shirtLinks;
   if (Array.isArray(a.pets)) {
     out.pets = (a.pets as Json[])
       .filter((p) => p && typeof p.name === 'string' && typeof p.used === 'number')

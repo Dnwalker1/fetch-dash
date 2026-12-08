@@ -24,6 +24,42 @@ export interface Hero {
   /** 'live' = Design Your Pet made it; 'demo' = the stand-in made on the device. */
   source?: 'live' | 'demo';
   designId?: string;
+  /** When the server made it (ISO). The server keeps it SHIRT_LINK_DAYS. */
+  madeAt?: string;
+  /** Made after the "my pet's name, personal use only" tick: never offered on a shirt. */
+  personalUse?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Shirt links (8 Dec 2026): the end card opens the player's own portrait on
+// goodwookie.com, once the server says the Design Your Pet page can do it.
+
+const SHIRT_KEY = 'fetch-dash-shirt-links';
+export const SHIRT_LINK_DAYS = 7;
+
+export function shirtLinksOn(): boolean {
+  try {
+    return localStorage.getItem(SHIRT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setShirtLinks(on: boolean): void {
+  try {
+    localStorage.setItem(SHIRT_KEY, on ? '1' : '0');
+  } catch {
+    // asked again next time
+  }
+}
+
+/** The design to open on a shirt, when there is one the server still has. */
+export function shirtDesignId(h: Hero | null, now = Date.now()): string | undefined {
+  if (!h || h.source !== 'live' || !h.designId || h.personalUse || !h.madeAt) return undefined;
+  const age = now - new Date(h.madeAt).getTime();
+  // a little short of the server's 7 days, so the link never opens to "expired"
+  if (!(age >= 0) || age > SHIRT_LINK_DAYS * 864e5 - 6 * 36e5) return undefined;
+  return h.designId;
 }
 
 const HERO_KEY = 'fetch-dash-hero';

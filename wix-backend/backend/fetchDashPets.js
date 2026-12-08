@@ -162,3 +162,53 @@ export function allowanceFields(pets, videoWeeks = null, now = new Date()) {
     }))
   };
 }
+
+// ============================================================================
+// SHIRT LINKS (8 Dec 2026)
+// ============================================================================
+// The game's end card links to the Design Your Pet page with ?design=<id>, so
+// the player's own hero portrait opens ready to put on a shirt. Only a game
+// portrait opens that way, only while the server still has it (7 days), and
+// never one whose pet name is also a brand or character: the player ticked
+// "for personal use only" for those, so they are never printed.
+
+export const SHIRT_LINK_DAYS = 7;
+const SHOWABLE = ['ready', 'flagged', 'ordered'];
+
+/** Design IDs made after the "personal use only" tick (FetchDashPlayers.personalUseDesigns). */
+export function readPersonalUse(row) {
+  try {
+    const v = JSON.parse(String(row?.personalUseDesigns || '[]'));
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** The list with this design added (kept to the last 60). */
+export function addPersonalUse(list, designId) {
+  const id = String(designId || '');
+  if (!id) return list;
+  return [...list.filter((x) => x !== id), id].slice(-60);
+}
+
+/**
+ * Why a design can't be opened from a shirt link, or null if it can.
+ * `design` is the PetDesigns row (or null), `isGame` whether its owner is a game player.
+ */
+export function shirtLinkProblem(design, { isGame = false, personalUse = [], now = new Date() } = {}) {
+  if (!design || !isGame) return 'not_found';
+  if (!SHOWABLE.includes(design.status) || !design.previewArtUrl) return 'not_ready';
+  const age = now.getTime() - new Date(design._createdDate).getTime();
+  if (!(age >= 0) || age > SHIRT_LINK_DAYS * 24 * 60 * 60 * 1000) return 'expired';
+  if (personalUse.includes(String(design._id))) return 'personal_use';
+  return null;
+}
+
+/** Words for the page, for each shirt link problem. */
+export function shirtLinkMessage(code) {
+  if (code === 'expired') return 'That hero portrait has expired. Make a new design below, or save the picture from the game.';
+  if (code === 'personal_use') return "That hero portrait is for personal use only, so it can't go on a shirt. Make a new design below.";
+  if (code === 'not_ready') return "That hero portrait isn't ready. Make a new design below.";
+  return "We couldn't find that hero portrait. Make a new design below.";
+}

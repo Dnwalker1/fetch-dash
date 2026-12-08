@@ -33,7 +33,10 @@ import {
   loadHero,
   markPetUsedUp,
   nameAck,
+  setShirtLinks,
   setVideoPortraits,
+  shirtDesignId,
+  shirtLinksOn,
   videoPortraits,
   petCounts,
   petKey,
@@ -179,6 +182,14 @@ function letterLine(p: Progress, id: number): string {
 
 const SHOP = 'https://www.goodwookie.com/design-your-pet';
 const shopUrl = (where: string) => `${SHOP}?utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}`;
+/** The end cards' shop button: the player's own portrait on a shirt when the
+ * server still has it (w3, 8 Dec 2026), the Design Your Pet page otherwise. */
+function shopButton(hero: Hero | null, name: string, where: string): string {
+  const id = shirtLinksOn() ? shirtDesignId(hero) : undefined;
+  if (!id) return `<a class="btn gold" href="${shopUrl(where)}" target="_blank" rel="noopener">Shop Design Your Pet →</a>`;
+  const href = `${SHOP}?design=${encodeURIComponent(id)}&utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}-portrait`;
+  return `<a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">Put ${esc(name)} on a shirt →</a>`;
+}
 /** The Design Your Pet app in the stores. */
 const DYP_PLAY = 'https://play.google.com/store/apps/details?id=com.goodwookie.designyourpet&referrer=utm_source%3Dfetch-dash%26utm_medium%3Dgame';
 const DYP_APP_STORE = 'https://apps.apple.com/us/app/design-your-pet-by-goodwookie/id6828224743';
@@ -932,7 +943,14 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
       const res = await generateLive(photo, name || shown, setStep, { sloth: slothWanted(), nameAck: nameAck(name || shown) === true });
       setStep('Saving your hero…');
       // Kept on the device: the server's copy is deleted after SERVER_PORTRAIT_DAYS.
-      hero = { name, portrait: await keepOnDevice(res.url), source: 'live', designId: res.designId };
+      hero = {
+        name,
+        portrait: await keepOnDevice(res.url),
+        source: 'live',
+        designId: res.designId,
+        madeAt: new Date().toISOString(),
+        personalUse: nameAck(name || shown) === true,
+      };
       track('portrait_made');
       // The server's count already has this one in it
       if (res.allowance?.pets) takeServerAllowance(res.allowance);
@@ -1002,6 +1020,16 @@ function keepHeroName(host: CardHost, name: string): void {
 function takeServerAllowance(a: ServerAllowance | undefined): void {
   if (a?.pets) setServerPets(a.pets, a.portraitsUsed);
   if (a?.video) setVideoPortraits(a.video);
+  if (a?.pets) setShirtLinks(a.shirtLinks === true);
+}
+
+/** Once a launch, with a portrait the server still has: does the Design Your
+ * Pet page open it yet? (The answer comes with the portrait allowance.) */
+let shirtChecked = false;
+function checkShirtLinks(): void {
+  if (shirtChecked || !LIVE || !shirtDesignId(loadHero())) return;
+  shirtChecked = true;
+  void fetchAllowance().then(takeServerAllowance);
 }
 
 /** "Chewy: 2 of 3 free portraits left · 7 of 9 in all" */
@@ -1236,6 +1264,7 @@ function treatPill(host: CardHost, cls = ''): string {
 }
 
 export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: boolean } = {}): void {
+  checkShirtLinks();
   const hero = loadHero();
   const p = host.progress();
   const c = host.choice();
@@ -2086,7 +2115,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            <a class="btn gold" href="${shopUrl(res.won ? 'end-won' : 'end')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, name, res.won ? 'end-won' : 'end')}
             ${hero?.portrait ? '<button class="btn link savepic">⬇ Save picture</button>' : '<button class="btn link make">✨ Make a hero portrait</button>'}
             ${hero?.source === 'live' && hero.designId ? '<button class="btn link report">Report picture</button>' : ''}
           </div>
@@ -2184,7 +2213,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            <a class="btn gold" href="${shopUrl('daily')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, name, 'daily')}
           </div>
         </div>
       </div>
@@ -2269,7 +2298,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            <a class="btn gold" href="${shopUrl(res.won ? 'boss-won' : 'boss')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, name, res.won ? 'boss-won' : 'boss')}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
           </div>
         </div>
@@ -2332,7 +2361,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
           </div>
           <div class="shop">
             <p>Put ${esc(displayName(hero, res.species))} on a shirt, sticker or poster.</p>
-            <a class="btn gold" href="${shopUrl('bonus-end')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, displayName(hero, res.species), 'bonus-end')}
           </div>
         </div>
       </div>
