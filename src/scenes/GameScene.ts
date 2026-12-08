@@ -979,6 +979,8 @@ export class GameScene extends Phaser.Scene {
     this.ringFuelM = 0;
     this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
     this.planSecrets();
+    // A fresh level always starts with the animations running (pausing stops them game-wide)
+    this.anims.resumeAll();
     this.warnSigns = [];
     this.warnSeen = new Set<string>();
     this.ride = undefined;
@@ -1281,6 +1283,8 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       document.removeEventListener('visibilitychange', autoPause);
       window.removeEventListener('blur', autoPause);
+      // Pausing stops the game-wide animation clock; never carry that into the next scene
+      this.anims.resumeAll();
     });
 
     // Touch and mouse are read straight from the page, in screen pixels.
@@ -4723,6 +4727,10 @@ export class GameScene extends Phaser.Scene {
       unfreeze();
       this.physics.resume();
       this.tweens.resumeAll();
+      // (the animation clock is shared by the whole game: left paused, the next
+      // level started with the pet frozen mid-stride until a pause and resume)
+      this.anims.resumeAll();
+      this.weather.forEach((w) => w.resume());
       this.endRun('Bonk!');
     };
     openSaveMe(this.cardHost(), { price: SAVE_ME.treats, video, seconds: SAVE_ME.seconds }, {
