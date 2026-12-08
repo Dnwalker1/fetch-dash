@@ -2,7 +2,7 @@
 // running with live settings in .env.local, and playwright in reach
 // (npm i --no-save playwright). Uses the computer's Edge or Chrome.
 //
-//   node tools/mypet/webtest/live.mjs <photo folder> <output folder> [max pets] [match-only]
+//   [MYPET_URL=http://localhost:5174] node tools/mypet/webtest/live.mjs <photo folder> <output folder> [max pets] [match-only]
 //
 // One fresh browser profile per photo (a new "phone"), age set to 18+.
 // Photos and results stay in the folders you give: never commit them.
@@ -28,7 +28,7 @@ for (const f of files) {
   await ctx.addInitScript(() => localStorage.setItem('fetch-dash-age', '18+'));
   const page = await ctx.newPage();
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.log(`  [${name}] ${m.type()}: ${m.text()}`));
-  await page.goto('http://localhost:5173/tools/mypet/webtest/live-test.html');
+  await page.goto(`${process.env.MYPET_URL ?? 'http://localhost:5173'}/tools/mypet/webtest/live-test.html`);
   await page.waitForFunction(() => window.runPet, null, { timeout: 60000 });
   const mime = /png$/i.test(f) ? 'image/png' : /webp$/i.test(f) ? 'image/webp' : 'image/jpeg';
   const photo = `data:${mime};base64,${readFileSync(join(photos, f)).toString('base64')}`;
