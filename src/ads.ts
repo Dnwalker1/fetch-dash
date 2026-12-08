@@ -88,7 +88,7 @@ let rewardPending: { id: number; cb: (earned: boolean) => void; timer: number } 
  * didn't answer. `placement` says what it's for (Save me, free treats,
  * double treats, a free start bonus), for the app's reports; every placement uses the same video.
  */
-export function showRewarded(cb: (earned: boolean) => void, placement: 'saveme' | 'treats' | 'double' | 'bonus' = 'saveme'): void {
+export function showRewarded(cb: (earned: boolean) => void, placement: 'saveme' | 'treats' | 'double' | 'bonus' | 'portrait' = 'saveme'): void {
   if (rewardPending) return;
   const id = ++seq;
   const end = (earned: boolean) => {

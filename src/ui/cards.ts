@@ -10,7 +10,7 @@ import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { allLetters, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
 import { feedbackUrl, versionLine } from './feedback';
-import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
+import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, earnVideoPortrait, fetchAllowance, type ServerAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
@@ -33,6 +33,8 @@ import {
   loadHero,
   markPetUsedUp,
   nameAck,
+  setVideoPortraits,
+  videoPortraits,
   petCounts,
   petKey,
   rememberPet,
@@ -45,7 +47,7 @@ import {
   type Hero,
   type LimitReason,
 } from '../hero/store';
-import { adBreak, addPrivacyButton } from '../ads';
+import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
 import {
   COUPON,
@@ -65,6 +67,7 @@ import {
   storeStatus,
   videoReady,
   watchForTreats,
+  watchForPortrait,
 } from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
 import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
@@ -339,7 +342,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       // An older server only counts one total; its refusals still show the pop-up.
       if (!a?.pets) return;
       const before = JSON.stringify(petCounts());
-      setServerPets(a.pets, a.portraitsUsed);
+      takeServerAllowance(a);
       if (JSON.stringify(petCounts()) === before) return;
       if (!document.querySelector('#ui .card.setup') || document.querySelector('#ui .limitpop')) return;
       // Keep a name typed while the count was on its way.
@@ -564,7 +567,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       if (!next) document.querySelector<HTMLInputElement>('#ui .card.setup .name')?.focus({ preventScroll: true });
     }),
   );
-  r.querySelector('.more')?.addEventListener('click', () => openLimitPopup('total', name));
+  r.querySelector('.more')?.addEventListener('click', () => openLimitPopup('total', name, redraw));
 
   r.querySelectorAll<HTMLButtonElement>('[data-species]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -770,7 +773,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelector('.go')?.addEventListener('click', () => {
     // This pet's free portraits are used (or 3 pets have theirs): explain where to go next
     const blocked = allowanceFor(typedName()).blocked;
-    if (blocked) return openLimitPopup(blocked, typedName());
+    if (blocked) return openLimitPopup(blocked, typedName(), redraw);
     void makeHero(host, { canGoBack: opts.canGoBack });
   });
   // The portrait letters the name, so it needs one before it can be made
@@ -932,7 +935,7 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
       hero = { name, portrait: await keepOnDevice(res.url), source: 'live', designId: res.designId };
       track('portrait_made');
       // The server's count already has this one in it
-      if (res.allowance?.pets) setServerPets(res.allowance.pets, res.allowance.portraitsUsed);
+      if (res.allowance?.pets) takeServerAllowance(res.allowance);
       else countPortrait(name || shown);
     } else {
       const img = await loadImage(photoUrl);
@@ -959,13 +962,12 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
     if (code === 'name_ack_needed') setNameAck(name || shown, false);
     if (limit) {
       // Pick up the server's count, so the card shows the same thing
-      const a = await fetchAllowance();
-      if (a?.pets) setServerPets(a.pets, a.portraitsUsed);
+      takeServerAllowance(await fetchAllowance());
     } else {
       lastError = err instanceof HeroError ? err.message : messageFor('failed');
     }
     openSetup(host, opts);
-    if (limit) openLimitPopup(limit, name || shown);
+    if (limit) openLimitPopup(limit, name || shown, () => openSetup(host, opts));
   }
 }
 
@@ -996,11 +998,18 @@ function keepHeroName(host: CardHost, name: string): void {
   saveHero({ ...(h ?? {}), name });
 }
 
+/** The server's count (it's the one that counts): per pet, and the extra portraits for videos. */
+function takeServerAllowance(a: ServerAllowance | undefined): void {
+  if (a?.pets) setServerPets(a.pets, a.portraitsUsed);
+  if (a?.video) setVideoPortraits(a.video);
+}
+
 /** "Chewy: 2 of 3 free portraits left · 7 of 9 in all" */
 function allowanceLine(name: string): string {
   const a = allowanceFor(name);
   const all = `${a.totalLeft} of ${TOTAL_PORTRAITS} in all`;
   const who = a.petName ? `<b>${esc(a.petName)}</b>` : 'This pet';
+  if (a.extra) return `${who}: 1 extra portrait, from a video 🎬`;
   if (a.blocked === 'pets') return `You've made portraits for ${MAX_PETS} pets. Pick one above to make more · ${all}`;
   if (a.blocked === 'pet') return `${who} has used ${PORTRAITS_PER_PET} of ${PORTRAITS_PER_PET} free portraits · ${all}`;
   if (a.isNew && petCounts().length) return `${name ? `New pet ${who}` : 'A new pet'}: ${a.petLeft} free portraits · ${all}`;
@@ -1019,7 +1028,7 @@ function isIos(): boolean {
  * all 9): says why, and how to keep designing in the Design Your Pet app or
  * on goodwookie.com.
  */
-export function openLimitPopup(reason: LimitReason, name: string): void {
+export function openLimitPopup(reason: LimitReason, name: string, onExtra?: () => void): void {
   document.querySelector('#ui .limitpop')?.remove();
   const pet = allowanceFor(name).petName || 'your pet';
   const others = petCounts()
@@ -1040,6 +1049,15 @@ export function openLimitPopup(reason: LimitReason, name: string): void {
     title = `You've used all your free hero portraits`;
     why = `Fetch Dash gives ${PORTRAITS_PER_PET} free portraits per pet, for up to ${MAX_PETS} pets. Your heroes stay in the game.`;
   }
+  // One extra portrait a week for watching a video (not for a 4th pet), once the server has it
+  const vp = videoPortraits();
+  const when = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { weekday: 'long' }) : 'next week');
+  const videoRow =
+    reason === 'pets' || !inAppStore() || !vp
+      ? ''
+      : vp.ready
+        ? `<div class="videoextra"><button class="btn primary watchextra"${rewardedReady() ? '' : ' disabled'}>🎬 Watch a video for 1 extra portrait</button><small>One a week.</small></div>`
+        : `<div class="videoextra"><small>You've had this week's extra portrait for a video. The next one is ready ${esc(when(vp.next))}.</small></div>`;
   const appUrl = isAndroid() ? DYP_PLAY : isIos() ? DYP_APP_STORE : DYP_PLAY;
   const appLabel = isAndroid() || isIos() ? '📱 Get the Design Your Pet app' : '📱 Design Your Pet on Google Play';
   const box = document.createElement('div');
@@ -1049,6 +1067,7 @@ export function openLimitPopup(reason: LimitReason, name: string): void {
   box.innerHTML = `<div class="box">
       <h2>${title}</h2>
       <p>${why}</p>
+      ${videoRow}
       <p class="keep">Keep designing ${reason === 'pet' ? esc(pet) : 'your pets'} in <b>Design Your Pet</b>: lots more art styles, up to 5 free designs every 24 hours, and you can put any design on a shirt, sticker or poster.</p>
       <div class="links">
         ${appUrl ? `<a class="btn primary" href="${appUrl}" target="_blank" rel="noopener">${appLabel}</a>` : ''}
@@ -1058,6 +1077,27 @@ export function openLimitPopup(reason: LimitReason, name: string): void {
     </div>`;
   const close = () => box.remove();
   box.querySelector('.close')!.addEventListener('click', close);
+  box.querySelector<HTMLButtonElement>('.watchextra')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    const row = b.parentElement!;
+    b.disabled = true;
+    watchForPortrait(async (earned) => {
+      if (!earned) {
+        row.innerHTML = '<small>The video was closed early, so no extra portrait this time.</small>';
+        return;
+      }
+      try {
+        takeServerAllowance(await earnVideoPortrait());
+        row.innerHTML = `<b>Extra portrait unlocked!</b> <small>Make it now, for ${esc(reason === 'pet' ? cap(pet) : 'any of your pets')}.</small>`;
+        b.remove();
+        box.querySelector('.close')!.textContent = 'Make my portrait';
+        box.querySelector('.close')!.addEventListener('click', () => onExtra?.());
+      } catch (err) {
+        row.innerHTML = `<small>${esc(err instanceof HeroError ? err.message : messageFor('network'))}</small>`;
+        takeServerAllowance(await fetchAllowance());
+      }
+    });
+  });
   box.addEventListener('click', (e) => {
     if (e.target === box) close();
   });

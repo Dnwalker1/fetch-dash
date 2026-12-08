@@ -994,3 +994,12 @@
 #ui .treats p.wnote { margin: 0 0 0.6em; padding: 0.4em 0.7em; background: var(--cream); border: 1px solid var(--aged); border-radius: 8px; }
 #ui .card.end .double { display: block; margin: 0.4em 0 0.2em; }
 #ui .treats .buy { flex: none; min-width: 6.5em; }
+
+/* Limit pop-up: an extra portrait for a video, one a week */
+.limitpop .videoextra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 0 4px;
+}

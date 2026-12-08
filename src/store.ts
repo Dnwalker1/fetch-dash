@@ -109,6 +109,14 @@ export function watchForBonus(cb: (earned: boolean) => void): void {
   }, 'bonus');
 }
 
+/** A video for an extra hero portrait (one a week; the server keeps the count). */
+export function watchForPortrait(cb: (earned: boolean) => void): void {
+  showRewarded((earned) => {
+    track('video_reward', { placement: 'portrait', earned });
+    cb(earned);
+  }, 'portrait');
+}
+
 /**
  * Watch a video on the run end card for bonus treats. Doubling the run's
  * treats was the first idea, but a run's 40-120 treats are worth 4-12 cents,

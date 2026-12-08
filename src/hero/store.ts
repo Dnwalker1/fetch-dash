@@ -125,11 +125,42 @@ export function setServerPets(pets: PetCount[], totalUsed?: number): void {
   writePets(next);
 }
 
+// Extra portraits for a video, one a week (Don, 8 Dec 2026). The server
+// keeps the count; this is its last answer, so the card and the pop-up know.
+const VIDEO_KEY = 'fetch-dash-video-portraits';
+
+export interface VideoPortraits {
+  left: number;
+  ready: boolean;
+  next?: string;
+}
+
+export function videoPortraits(): VideoPortraits | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIDEO_KEY) ?? 'null') as VideoPortraits | null;
+    return v && typeof v.left === 'number' && typeof v.ready === 'boolean' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setVideoPortraits(v: VideoPortraits): void {
+  try {
+    localStorage.setItem(VIDEO_KEY, JSON.stringify(v));
+  } catch {
+    // asked again next time
+  }
+}
+
 /** Counts one portrait that came out, for this pet. */
 export function countPortrait(name: string): void {
   const k = petKey(name);
   if (!k) return;
   const pets = readPets();
+  // past this pet's 3 or the 9, it was an extra one
+  const total = Object.values(pets).reduce((n, p) => n + Math.max(0, p.used), 0);
+  const v = videoPortraits();
+  if (v && v.left > 0 && ((pets[k]?.used ?? 0) >= PORTRAITS_PER_PET || total >= TOTAL_PORTRAITS)) setVideoPortraits({ ...v, left: v.left - 1 });
   pets[k] = { name: pets[k]?.name || name.trim(), used: Math.min(PORTRAITS_PER_PET, (pets[k]?.used ?? 0) + 1) };
   writePets(pets);
 }
@@ -159,6 +190,8 @@ export interface Allowance {
   petName: string;
   /** Set when this pet can't have another free portrait. */
   blocked?: LimitReason;
+  /** The next portrait is an extra one, earned with a video. */
+  extra?: boolean;
 }
 
 export function allowanceFor(name: string): Allowance {
@@ -173,6 +206,11 @@ export function allowanceFor(name: string): Allowance {
   if (totalLeft <= 0) blocked = 'total';
   else if (isNew && newPetsLeft <= 0) blocked = 'pets';
   else if (petLeft <= 0) blocked = 'pet';
+  // an extra portrait from a video goes past a pet's 3 or the 9 (never a 4th pet)
+  const extra = videoPortraits()?.left ?? 0;
+  if (extra > 0 && (blocked === 'pet' || blocked === 'total') && !(isNew && newPetsLeft <= 0)) {
+    return { petLeft: extra, totalLeft: Math.max(totalLeft, extra), newPetsLeft, isNew, petName: mine?.name ?? name.trim(), extra: true };
+  }
   return { petLeft: Math.min(petLeft, totalLeft), totalLeft, newPetsLeft, isNew, blocked, petName: mine?.name ?? name.trim() };
 }
 

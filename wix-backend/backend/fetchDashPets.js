@@ -65,13 +65,69 @@ function named(pets) {
  *   limit_pet  - this pet has had its 3
  * With no pet name (an upload, before the name is known) only the 9 counts.
  */
-export function portraitRefusal(pets, petName) {
-  if (used(pets) >= TOTAL_PORTRAITS) return 'limit_game';
+export function portraitRefusal(pets, petName, videoEarned = 0) {
   const k = petKey(petName);
-  if (!k) return null;
-  const mine = pets[k];
-  if (!mine) return named(pets).length >= MAX_PETS ? 'limit_pets' : null;
-  return mine.used >= PORTRAITS_PER_PET ? 'limit_pet' : null;
+  // a new pet when 3 have portraits: no extra portrait opens a 4th place
+  if (k && !pets[k] && named(pets).length >= MAX_PETS) return 'limit_pets';
+  let code = null;
+  if (used(pets) >= TOTAL_PORTRAITS) code = 'limit_game';
+  else if (k && pets[k] && pets[k].used >= PORTRAITS_PER_PET) code = 'limit_pet';
+  // an extra portrait earned with a video (one a week) covers either limit
+  return code && videoLeft(pets, videoEarned) > 0 ? null : code;
+}
+
+// ----------------------------------------------------------------------------
+// One extra portrait a week for watching a video (Don, 8 Dec 2026)
+// ----------------------------------------------------------------------------
+// FetchDashPlayers.videoPortraits holds the weeks (the Monday, UTC, as
+// "2026-12-07") the player earned one in, as JSON text. Each week's is kept
+// until used: an extra portrait goes past a pet's 3 or the 9, for one of the
+// player's 3 pets. The video itself can't be checked by the server, the same
+// as the game's other reward videos; once a week per phone is the cap.
+
+export const VIDEO_PORTRAITS_PER_WEEK = 1;
+
+/** The week a date is in: its Monday (UTC) as "2026-12-07". */
+export function weekOf(now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** The weeks on a FetchDashPlayers row (none if missing or unreadable). */
+export function readVideoWeeks(row) {
+  try {
+    const v = JSON.parse(String(row?.videoPortraits || '[]'));
+    return Array.isArray(v) ? v.filter((w) => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** Extra portraits already made: past a pet's 3, or past the 9, whichever is more. */
+function videoSpent(pets) {
+  const overPets = named(pets).reduce((n, [, p]) => n + Math.max(0, p.used - PORTRAITS_PER_PET), 0);
+  return Math.max(overPets, used(pets) - TOTAL_PORTRAITS);
+}
+
+/** Extra portraits earned and not used yet. */
+export function videoLeft(pets, earned) {
+  return Math.max(0, Number(earned || 0) - videoSpent(pets));
+}
+
+/** The weeks with this one added, or null if this week's is already earned. */
+export function earnVideoWeek(weeks, now = new Date()) {
+  const wk = weekOf(now);
+  if (weeks.includes(wk)) return null;
+  return [...weeks, wk].slice(-60);
+}
+
+/** When the next one can be earned: now, or next Monday 00:00 UTC. */
+function nextVideoAt(weeks, now = new Date()) {
+  if (!weeks.includes(weekOf(now))) return null;
+  const d = new Date(weekOf(now) + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d.toISOString();
 }
 
 export function refusalMessage(code, petName) {
@@ -82,9 +138,18 @@ export function refusalMessage(code, petName) {
 }
 
 /** The game's part of the allowance (GET /allowance, GET /designs/<id>). */
-export function allowanceFields(pets) {
+export function allowanceFields(pets, videoWeeks = null, now = new Date()) {
   const n = used(pets);
+  const video = Array.isArray(videoWeeks)
+    ? {
+        // extra portraits for a video: left to use, and whether this week's can be earned
+        videoPortraitsLeft: videoLeft(pets, videoWeeks.length),
+        videoPortraitReady: !videoWeeks.includes(weekOf(now)),
+        videoPortraitNext: nextVideoAt(videoWeeks, now)
+      }
+    : {};
   return {
+    ...video,
     portraitsUsed: n,
     portraitsLeft: Math.max(0, TOTAL_PORTRAITS - n),
     portraitsLimit: TOTAL_PORTRAITS,

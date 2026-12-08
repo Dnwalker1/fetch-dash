@@ -6,7 +6,7 @@ and the rest) live only on the Wix site, not in this public repo.
 
 | File | On the Wix site | What it does |
 | --- | --- | --- |
-| `backend/fetchDashPets.js` | `backend/fetchDashPets.js` | The free-portrait rule: 3 per pet name, up to 3 pets, 9 in all. Plain functions; no Wix imports. `appBackend.js` uses it to count and refuse (`limit_pet`, `limit_pets`, `limit_game`) and to build the game's allowance. |
+| `backend/fetchDashPets.js` | `backend/fetchDashPets.js` | The free-portrait rule: 3 per pet name, up to 3 pets, 9 in all. Plain functions; no Wix imports. `appBackend.js` uses it to count and refuse (`limit_pet`, `limit_pets`, `limit_game`) and to build the game's allowance. Since 8 Dec 2026 also one extra portrait a week for a reward video (`earnVideoWeek`, `videoLeft`; paste steps in project files, wix-backend-2026-12-08-video-portrait). |
 
 | `backend/fetchDashRetention.js` | `backend/fetchDashRetention.js` | How long a player's data is kept: 30 days after last seen, then just the count for a year. Plain functions; no Wix imports. |
 | `backend/fetchDashOpenAI.js` | `backend/fetchDashOpenAI.js` | Game portraits on OpenAI instead of Gemini. `aiDesign.web.js` gets a game design's key from `designKeyFor()`, and its `callGemini` hands those calls to `callOpenAIAsGemini()`. `testOpenAIPortrait(url)` tries one picture from the Code panel. Needs the `OPENAI_API_KEY` secret. |
