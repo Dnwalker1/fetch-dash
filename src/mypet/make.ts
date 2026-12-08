@@ -123,7 +123,7 @@ export async function makeMyPet(opts: { name: string; match: MatchResult; painte
   const card = await canvasBlob(toCanvas(byPose('ready')[0]), 'image/png');
   const fails: Record<string, string[]> = {};
   for (const c of cleaned) if (c.m.fails?.length) fails[`${c.pose}-${c.i}`] = c.m.fails;
-  const meta: MyPetMeta = { id: newPetId(), name: opts.name.trim().slice(0, 18), lookId: look.id, species: look.species, created: Date.now(), fails, stockBack };
+  const meta: MyPetMeta = { id: newPetId(), name: opts.name.trim().slice(0, 18), lookId: look.id, species: look.species, body: { ...look.choice }, created: Date.now(), fails, stockBack };
   await saveMyPet({ ...meta, strips, card });
   forgetLayers();
   await painter.done();

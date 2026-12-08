@@ -4,7 +4,7 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
 import { neckLayers, type NeckPick } from './neck';
 import { faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
-import { hasMyPet, isMyPetLayer, myPetLayer, myPetUrl } from '../mypet/frames';
+import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
 
 /**
  * The painted cat (see docs/painted-pets.md). It replaces the code-drawn cat
@@ -151,7 +151,8 @@ export function catBodyOf(pick: CatPick): CatBody {
 export function catLayersFor(pick: CatPick): CoatLayer[] {
   const { palette, catPattern, neck, face, back, myPet } = pickOf(pick);
   // a My Pet: its own painted pictures (coat, pattern, eyes in one), then the wardrobe on top
-  if (myPet && hasMyPet(myPet)) {
+  const m = myPetMeta(myPet);
+  if (m && myPet && m.species === 'cat' && m.body.palette === palette && (m.body.catPattern ?? 'none') === catPatternById(catPattern).id && catBodyById(m.body.catBody).id === catBodyOf(pick).id) {
     const dir = catBodyOf(pick).dir;
     return [{ layer: myPetLayer(myPet) }, ...backLayers(back, dir), ...neckLayers(neck, dir), ...faceLayers(face, dir)];
   }

@@ -14,6 +14,7 @@ import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, earnVideoPortrait, f
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
+import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, paintedWithSloth, slothFit } from '../art/rider';
@@ -354,6 +355,19 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const hero = loadHero();
   const c = host.choice();
   const hasPhoto = Boolean(photoFile);
+  // My Pet (mypetUi.ts): the photo match and painting the player's own pet
+  const mp: MyPetCtx = {
+    choice: () => host.choice(),
+    setChoice: (n) => host.setChoice(n),
+    back: () => openSetup(host, { canGoBack: opts.canGoBack, step: 4 }),
+    redraw: () => openSetup(host, { canGoBack: opts.canGoBack }),
+    show: (html) => show(html),
+    esc,
+    name: () => (document.querySelector<HTMLInputElement>('#ui .card.setup .name')?.value.trim() || loadHero()?.name || displayName(loadHero(), host.choice().species)),
+  };
+  checkMyPetServer(() => {
+    if (document.querySelector('#ui .card.setup') && !document.querySelector('#ui .limitpop')) mp.redraw();
+  });
   const name = hero?.name ?? '';
   const allow = allowanceFor(name);
   const pets = petCounts();
@@ -435,7 +449,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         .map((g) => `<div class="field">${g === 'ears' ? 'Ears' : 'Tail'} <div class="segs">${seg(`shape-${g}`, shapeOption(dog, g)!, breed.variants[g]!.map((o): [string, string] => [o, cap(o)]))}</div></div>`)
         .join('');
       pane = `<h2>Coat and markings</h2>
-        <div class="field">Coat <span class="coatname">${esc(breed.coats[dog.coat].label)}</span><div class="coats">${coats}</div></div>
+        <div class="field">Coat <span class="coatname">${esc(breed.coats[dog.coat].label)}</span><div class="coats">${coats}</div>${matchNote(c)}</div>
         ${shapes}
         <div class="field">Markings <span class="soon-tag">Coming soon</span><div class="segs">${['White chest', 'White socks', 'Face blaze', 'Spots'].map((m) => `<button class="seg" disabled>${m}</button>`).join('')}</div></div>`;
     } else if (c.species === 'cat') {
@@ -443,7 +457,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         .map((k) => `<button class="coattile${c.palette === k ? ' on' : ''}" data-palette="${k}"><img src="art/pets/${catBodyOf(c).dir}/card-${k}.webp" alt="" /><span>${PALETTES[k].label}</span></button>`)
         .join('');
       pane = `<h2>Coat and pattern</h2>
-        <div class="field">Coat <div class="coats">${coats}</div>${hasPhoto ? '<span class="note">Matched to your photo. Tap to change.</span>' : ''}</div>
+        <div class="field">Coat <div class="coats">${coats}</div>${myPetOn() ? matchNote(c) : hasPhoto ? '<span class="note">Matched to your photo. Tap to change.</span>' : ''}</div>
         ${looks.length ? `<div class="field">Look <div class="segs">${seg('look', look?.id ?? 'drawn', [['drawn', 'Drawn'], ...looks.map((l): [string, string] => [l.id, `\u{1F3A8} ${esc(l.label)}`])])}</div></div>` : ''}
         ${look ? '' : `<div class="field">Pattern <div class="segs">${seg('cat-pattern', catPatternById(c.catPattern).id, CAT_PATTERNS.map((m): [string, string] => [m.id, esc(m.label)]))}</div></div>`}`;
     } else {
@@ -499,6 +513,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
           <p class="lead">Add a photo and Design Your Pet paints ${esc(displayName(hero, c.species))} as an Arcade Hero, for the end cards and the shirt.</p>
           ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name)}` : ''}
           <p class="fine">Use a photo of just your pet${LIVE ? '' : '. This preview makes a stand-in portrait on your device; the real one comes from Design Your Pet'}.</p>
+          ${myPetBox(mp, hasPhoto)}
           ${LIVE ? `<p class="fine privacy">To have everything deleted from our server, email info@goodwookie.com with your game code <span class="code">${esc(gameCode())}</span>.</p>` : ''}
         </div>
       </div>`;
@@ -745,6 +760,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     try {
       const img = await loadImage(photoUrl);
       host.setChoice({ ...host.choice(), palette: matchPalette(img) });
+      // 18+ with My Pet on: goodwookie.com reads the photo and picks the closest body and coat
+      onPhotoChosen(mp, f);
     } catch {
       lastError = messageFor('bad_photo');
       photoFile = undefined;
@@ -759,6 +776,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     setupStep = 0;
     openHome(host);
   };
+  wireMyPetBox(r, mp);
   r.querySelectorAll('.save, .back').forEach((el) => el.addEventListener('click', finish));
   r.querySelector('.skip')?.addEventListener('click', () => {
     keepName();

@@ -1003,3 +1003,21 @@
   gap: 4px;
   margin: 10px 0 4px;
 }
+
+/* My Pet on the Photo step (mypetUi.ts) */
+#ui .mypet { margin: 0.6em 0 0.3em; padding: 0.55em 0.7em; border-radius: 12px; background: rgba(29, 43, 83, 0.07); border: 2px dashed rgba(29, 43, 83, 0.25); }
+#ui .mypet p { margin: 0 0 0.35em; }
+#ui .mypet .working { color: var(--rust); font-weight: bold; }
+#ui .mypet .btn { width: 100%; box-sizing: border-box; margin: 0.2em 0; }
+#ui .mypet small { display: block; opacity: 0.75; }
+#ui .mypet .error { margin: 0.2em 0; }
+#ui .mypets { margin-top: 0.4em; flex-wrap: wrap; }
+#ui .mpchip { display: inline-flex; align-items: center; gap: 2px; }
+#ui .mpchip.on .seg { outline: 3px solid var(--gold); }
+#ui .mpchip .x { border: 0; background: transparent; color: var(--rust); font-weight: bold; cursor: pointer; padding: 0 6px; min-height: 32px; }
+#ui .mypetmaking .bar { height: 10px; border-radius: 6px; background: rgba(29, 43, 83, 0.15); overflow: hidden; margin: 0.4em auto; width: 80%; }
+#ui .mypetmaking .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--rust)); transition: width 0.6s ease; }
+#ui .card.mypetdone { width: min(460px, 90vw); text-align: center; }
+/* the run strip is 8 frames of 189 x 112, shown at 1.25x */
+#ui .runstrip { width: 236px; height: 140px; margin: 0.3em auto; background-repeat: no-repeat; background-size: 1890px 140px; animation: mprun 0.5s steps(8) infinite; }
+@keyframes mprun { from { background-position: 0 0; } to { background-position: -1890px 0; } }

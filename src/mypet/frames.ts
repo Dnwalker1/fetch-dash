@@ -29,6 +29,8 @@ export interface MyPetMeta {
   /** the look it was painted on (rig.ts id, the same as tools/mypet/rig.json) */
   lookId: string;
   species: 'dog' | 'cat';
+  /** the matched look's body, coat, ears, tail (dogs) or body, palette, pattern (cats): the pet is drawn painted only on exactly these */
+  body: { breed?: string; coat?: string; ears?: string; tail?: string; palette?: string; catPattern?: string; catBody?: string };
   created: number;
   /** cells that missed a check, by `pose-i`; views from behind that missed fall back to the stock look */
   fails?: Record<string, string[]>;

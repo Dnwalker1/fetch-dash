@@ -3,7 +3,7 @@ import { artScale } from './paint';
 import { PALETTES, RUN_FRAMES, makePetTextures, petKey, type PetChoice } from './pets';
 import { makeSheetAnim, markTint, markingsFor, marksFor, queueSheet, sheetFor, sheetFrameUrls, sheetKeys, sheetNeckLayers, sheetReady, sheetUrl } from './sheets';
 import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, FEATURES, breedById, breedDir, breedFrameUrls, breedLayerUrl, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
-import { hasMyPet, myPetCardUrl } from '../mypet/frames';
+import { isMyPetLayer, myPetCardUrl } from '../mypet/frames';
 import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLayersFor, catPatternById, catReady, catUrl, makeCatAnim, queueCat } from './cats';
 
 /**
@@ -263,10 +263,10 @@ export function extraLookFor(scene: Phaser.Scene, c: PetChoice, look: PetLook): 
 
 /** The pet's painted card picture (fully painted, not tinted), or none for the code-drawn pet. */
 export function cardArtUrl(c: PetChoice): string | undefined {
-  // a My Pet: its own painted card, while its pictures are on this phone
-  const mine = hasMyPet(c.myPet) ? myPetCardUrl(c.myPet) : undefined;
-  if (mine) return mine;
+  // a My Pet: its own painted card, while its pictures are on this phone and it's on its own body and coat
   const dog = dogOf(c);
+  const base = dog ? layersFor(dog)[0] : c.species === 'cat' ? catLayersFor(c)[0] : undefined;
+  if (base && isMyPetLayer(base.layer)) return myPetCardUrl(c.myPet);
   if (dog) {
     const b = breedById(dog.breed);
     if (!b) return undefined;

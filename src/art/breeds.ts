@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { neckLayers, wearsNeck, type NeckPick } from './neck';
 import { faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
-import { hasMyPet, isMyPetLayer, myPetLayer, myPetUrl } from '../mypet/frames';
+import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
 
 /**
  * Playable breeds, painted in layers (Elon's breed drop, v1; see
@@ -620,12 +620,25 @@ export function paintedLayer(c: DogChoice): string | undefined {
   return set.has(name) ? `painted-${name}` : undefined;
 }
 
+/**
+ * True when this dog is a My Pet whose pictures are on this phone and whose
+ * body, coat, ears and tail are still the ones it was painted on (picking
+ * another coat in the maker shows the stock look again, until My Pet is picked).
+ */
+export function myPetFits(c: DogChoice): boolean {
+  const m = myPetMeta(c.myPet);
+  if (!m || m.species !== 'dog' || m.body.breed !== c.breed || m.body.coat !== c.coat) return false;
+  const b = breedById(c.breed);
+  if (!b) return false;
+  return (['ears', 'tail'] as const).every((g) => (m.body[g] ?? b.variants[g]?.[0]) === shapeOption(c, g));
+}
+
 /** Layers back to front, with tints. layers[0] is the base, the one that animates. */
 export function layersFor(c: DogChoice): CoatLayer[] {
   const b = breedById(c.breed)!;
   // a My Pet: its own painted pictures (coat, markings, ears, tail, eyes in one), then the wardrobe on top
-  if (c.myPet && hasMyPet(c.myPet)) {
-    const out = [L(myPetLayer(c.myPet)), ...backLayers(c.back, b.id)];
+  if (myPetFits(c)) {
+    const out = [L(myPetLayer(c.myPet!)), ...backLayers(c.back, b.id)];
     if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id));
     else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
     out.push(...faceLayers(c.face, b.id));
