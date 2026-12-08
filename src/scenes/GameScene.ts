@@ -302,6 +302,8 @@ const JUMP_FLOAT_MS = 200;
 const TREAT_HIT = 36;
 /** After a jump comes down, this long (s) to react before the next thing on the trail. */
 const LAND_REACT_S = 0.45;
+/** A run into the screen near the finish is cut to fit, down to this share of its length (8 December). */
+const HORIZON_MIN = 0.6;
 /**
  * Where a jump over an obstacle comes down: this share of the way along the
  * jump past the obstacle (a jump that went up a little late) plus `px`.
@@ -661,6 +663,8 @@ export class GameScene extends Phaser.Scene {
   private horizon?: HorizonRun;
   private nextHorizonAt = Infinity;
   private horizonAt = Infinity;
+  /** How long the coming run into the screen is (px), when it was cut to fit before the finish. */
+  private horizonLenPx?: number;
   // Night Woods: the dark, with the pet's light cut out of it
   private nightLight?: Img;
   // The Moon: the pet's space helmet
@@ -943,6 +947,7 @@ export class GameScene extends Phaser.Scene {
     this.nextSwimAt = this.level.swim ? this.level.swim.firstM * SCORE.pixelsPerMeter : Infinity;
     this.horizon = undefined;
     this.horizonAt = Infinity;
+    this.horizonLenPx = undefined;
     this.nextHorizonAt = this.level.horizon ? this.level.horizon.firstM * SCORE.pixelsPerMeter : Infinity;
     this.nightLight = undefined;
     this.helmet = undefined;
@@ -2246,7 +2251,10 @@ export class GameScene extends Phaser.Scene {
     }
     const hz = this.level.horizon;
     // (Burrow Run's dark run is in the tunnel: see above)
-    if (hz && !this.level.dig?.burrow && this.distancePx >= this.nextHorizonAt && remainingPx > hz.lengthM * SCORE.pixelsPerMeter + 2600) {
+    // (a run that would run into the finish is cut to fit, down to HORIZON_MIN of its length; shorter than that, the trail stays side-on)
+    const hzRoom = remainingPx - 2600 - GAME_WIDTH * 0.7;
+    if (hz && !this.level.dig?.burrow && this.distancePx >= this.nextHorizonAt && hzRoom >= hz.lengthM * SCORE.pixelsPerMeter * HORIZON_MIN) {
+      this.horizonLenPx = Math.min(hz.lengthM * SCORE.pixelsPerMeter, hzRoom);
       this.turnToHorizon();
       return;
     }
@@ -3428,7 +3436,7 @@ export class GameScene extends Phaser.Scene {
         boss: bossChase ? this.horizonBoss() : undefined,
       },
       // (a boss chase runs until the ball is caught)
-      bossChase ? 1e9 : hz.lengthM * SCORE.pixelsPerMeter,
+      bossChase ? 1e9 : (this.horizonLenPx ?? hz.lengthM * SCORE.pixelsPerMeter),
     );
     // what was on the side-on trail is left behind (its treats don't count)
     this.leaveTreatsBehind();
@@ -3442,6 +3450,7 @@ export class GameScene extends Phaser.Scene {
   private exitHorizon(): void {
     const h = this.horizon!;
     this.horizon = undefined;
+    this.horizonLenPx = undefined;
     h.destroy();
     const hz = this.level.horizon!;
     this.nextHorizonAt = this.distancePx + Phaser.Math.Between(hz.gapM[0], hz.gapM[1]) * SCORE.pixelsPerMeter;

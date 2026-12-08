@@ -141,7 +141,7 @@ export interface LevelDef {
    * meters, with `gapM` of side-on trail between. Obstacles come in three
    * lanes; `scenery` is what grows along the sides. (8 December, Don: the
    * levels flipped between the two too quickly. Side-on stretches between
-   * runs are now at least 180 m, about 12-20 s, and the long horizon levels
+   * runs are now at least 180 m (about 12-20 s; 300 m or more on the fast late levels), and the long horizon levels
    * have two long runs with one real side-on stretch between, sized to the
    * level's length: a run only starts if all of it fits before the finish.)
    */
@@ -901,7 +901,7 @@ const SPECS: LevelSpec[] = [
     horizon: {
       firstM: 60,
       lengthM: 760,
-      gapM: [240, 280],
+      gapM: [300, 340],
       obstacles: ['rock', 'cactus', 'tumbleweed'],
       scenery: 'canyon',
       extras: ['arch', 'roll', 'weave'],
@@ -1222,7 +1222,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'mouse',
     gawk: ['bird'],
-    horizon: { firstM: 60, lengthM: 640, gapM: [240, 280], obstacles: ['snowman', 'rock', 'sled'], scenery: 'snow', extras: ['weave'] },
+    horizon: { firstM: 60, lengthM: 600, gapM: [300, 340], obstacles: ['snowman', 'rock', 'sled'], scenery: 'snow', extras: ['weave'] },
     theme: {
       skyTop: 0x4a8ad8,
       skyBottom: 0xdcecfa,
@@ -1283,7 +1283,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'mouse',
     catChaser: 'mouse',
     gawk: ['bird'],
-    horizon: { firstM: 60, lengthM: 700, gapM: [240, 280], obstacles: ['rock', 'crate', 'barrel'], scenery: 'mine', dark: true, extras: ['arch'] },
+    horizon: { firstM: 60, lengthM: 700, gapM: [300, 340], obstacles: ['rock', 'crate', 'barrel'], scenery: 'mine', dark: true, extras: ['arch'] },
     theme: {
       skyTop: 0x6a8ac0,
       skyBottom: 0xe8c8a0,
@@ -1347,7 +1347,7 @@ const SPECS: LevelSpec[] = [
     gravity: 0.6,
     ball: 'moon-ball',
     arrive: 'Comet Run! Jumps float up here',
-    horizon: { firstM: 60, lengthM: 840, gapM: [240, 280], obstacles: ['ice-rock', 'ice-crater'], scenery: 'comet', extras: ['roll'] },
+    horizon: { firstM: 60, lengthM: 840, gapM: [300, 340], obstacles: ['ice-rock', 'ice-crater'], scenery: 'comet', extras: ['roll'] },
     theme: {
       skyTop: 0x060818,
       skyBottom: 0x1a2a5a,
