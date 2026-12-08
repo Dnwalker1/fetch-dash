@@ -866,10 +866,31 @@ function petPicture(c: PetChoice, cls = ''): string {
 }
 
 /**
- * Seats the sloth on the top of the pet's head in a card picture, the way
- * rider.ts does it in the game: the head is the highest point of the front
- * 40% of the body (pets face right). On a win he cheers, arms up (Elon's
- * cheer.webp has the same size and seat as side.webp).
+ * How the sloth sits on a big card picture (home screen, pet maker, cards).
+ * Seated on the very top of the head the way the small in-game pet carries
+ * him, his front paws hung over the eyes of a big standing pet (Don, 8 Dec:
+ * "awkward" on a Pug). On cards he lies further back, on the crown and the
+ * back of the neck like the logo, a little smaller, with his paws over the
+ * top of the head instead of the face.
+ */
+const CARD_SLOTH = {
+  /** how far back from the head's top he sits, as a share of his own width */
+  back: 0.2,
+  /** his size next to the in-game seat */
+  size: 0.86,
+  /** how far down into the fur he sinks, as a share of the pet's height (the in-game sink is 0.07-0.24) */
+  sink: 0.045,
+  /** the band (share of his width) that has to be all pet for him to lie on it */
+  band: 0.4,
+  /** ...and how much of that band */
+  fill: 0.92,
+};
+
+/**
+ * Seats the sloth on the pet's head in a card picture: the head is the
+ * highest point of the front 40% of the body (pets face right), and he lies
+ * a little behind that point, on the outline there (CARD_SLOTH). On a win he
+ * cheers, arms up (Elon's cheer.webp has the same size and seat as side.webp).
  */
 function seatSloths(r: HTMLElement, cheer = false): void {
   r.querySelectorAll<HTMLImageElement>('img.rider').forEach((sloth) => {
@@ -914,13 +935,31 @@ function seatSloths(r: HTMLElement, cheer = false): void {
       }
       if (top < 0 || bottom <= top) return;
       const petH = bottom - top;
-      const size = Number(sloth.dataset.size) || SLOTH.size.dog;
-      const sink = Number(sloth.dataset.sink) || SLOTH.sink;
+      const size = (Number(sloth.dataset.size) || SLOTH.size.dog) * CARD_SLOTH.size;
       const sh = petH * size;
       const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-      const y = top + petH * sink;
+      // back along the head, onto the outline there: the first row that's solid
+      // across a band as wide as his tummy (so a tall, narrow ear, a Corgi's
+      // or a Papillon's, is stood in front of, not sat on)
+      const sx = Math.max(0, Math.round(headX - CARD_SLOTH.back * sw));
+      const half = Math.max(2, Math.round(sw * CARD_SLOTH.band * 0.5));
+      let edge = top;
+      for (let y = top; y < top + petH * 0.5; y++) {
+        let n = 0;
+        let all = 0;
+        for (let x = sx - half; x <= sx + half; x++) {
+          if (x < 0 || x >= w) continue;
+          all++;
+          if (solid(x, y)) n++;
+        }
+        if (all && n / all >= CARD_SLOTH.fill) {
+          edge = y;
+          break;
+        }
+      }
+      const y = edge + petH * CARD_SLOTH.sink;
       sloth.style.width = `${(sw / w) * 100}%`;
-      sloth.style.left = `${((headX - SLOTH.seat.side.x * sw) / w) * 100}%`;
+      sloth.style.left = `${((sx - SLOTH.seat.side.x * sw) / w) * 100}%`;
       sloth.style.top = `${((y - SLOTH.seat.side.y * sh) / h) * 100}%`;
       sloth.style.visibility = '';
     };
@@ -1305,7 +1344,15 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="round awardsbtn" data-open="awards" aria-label="Awards">${ICON.trophy}</button>
         <button class="round settings" aria-label="Settings">${ICON.gear}</button>
       </div>
-      ${opts.reveal ? `<div class="meet"><b>Meet ${esc(cap(name))}!</b> Your hero is ready.${hero?.portrait ? ' <button class="link portrait">See the portrait</button>' : ''}</div>` : ''}
+      ${
+        opts.reveal
+          ? `<div class="meet" role="status">
+        ${hero?.portrait ? `<button class="thumb seeportrait" aria-label="See the portrait"><img src="${esc(hero.portrait)}" alt="" /></button>` : ''}
+        <div class="words"><b>Meet ${esc(cap(name))}!</b><span>Your hero is ready.</span>${hero?.portrait ? '<button class="link seeportrait">See the portrait</button>' : ''}</div>
+        <button class="shut" aria-label="Close">×</button>
+      </div>`
+          : ''
+      }
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1335,14 +1382,24 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
-  r.querySelector('.portrait')?.addEventListener('click', () => {
+  const meet = r.querySelector<HTMLElement>('.meet');
+  const shutMeet = () => {
+    if (!meet?.isConnected || meet.classList.contains('gone')) return;
+    meet.classList.add('gone');
+    setTimeout(() => meet.remove(), 300);
+  };
+  meet?.querySelector('.shut')?.addEventListener('click', shutMeet);
+  // (it steps aside on its own after a while)
+  if (meet) setTimeout(shutMeet, 15000);
+  r.querySelectorAll('.seeportrait').forEach((b) => b.addEventListener('click', () => {
     if (!hero?.portrait) return;
+    shutMeet();
     const big = document.createElement('button');
     big.className = 'bigportrait';
     big.innerHTML = `<img src="${esc(hero.portrait)}" alt="Hero portrait" /><span>Tap to close</span>`;
     big.addEventListener('click', () => big.remove());
     r.querySelector('.homescr')?.appendChild(big);
-  });
+  }));
   bindOpeners(r, host);
 }
 
