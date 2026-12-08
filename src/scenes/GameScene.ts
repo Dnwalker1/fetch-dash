@@ -8,7 +8,7 @@ import { paintCritters } from '../art/critters';
 import { paintCritters2 } from '../art/critters2';
 import { denFiles, paintDen, paintProps2 } from '../art/props2';
 import { artScale, outlined, resized, resOf } from '../art/paint';
-import { ALWAYS_ART, artBox, artFromFile, markArt, queueArt } from '../art/artFiles';
+import { ALWAYS_ART, artBox, artFromFile, ledgeArtKeys, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
 import { LEDGE_H, ledgeTexture, pillarTexture } from '../art/ledges';
@@ -7135,6 +7135,8 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
     ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', 'hz-lamp', 'hz-shop', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
     // (the worlds' runs into the screen line the trail with the level's own props)
     ...(l.horizon?.scenery === 'snow' ? ['tree-snow'] : l.horizon?.scenery === 'mine' ? ['rock'] : l.horizon?.scenery === 'comet' ? ['ice-rock'] : []),
+    // (Elon's painted ground strip, verge piece and ledges, where listed in artFiles.ts)
+    `ground-${l.art}`, `near-${l.art}`, ...(l.climb ? ledgeArtKeys(l.climb.style) : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
     ...(l.rocket ? ['rocket-pack', l.rocket.rock, ...(l.rocket.rocks ?? []), 'boost-ring-back', 'boost-ring-front'] : []),

@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
+import { artFromFile } from './artFiles';
 import { blade, blob, css, fillOut, lin, paint, seeded, shade, type Ctx } from './paint';
 
 /**
  * Ledges for the climbing sections: stone shelves the pet can jump up onto
  * and run along, each held up by a rock pillar behind the trail. Painted in
- * code for now; a painted file with the same key (see artFiles.ts) would
- * replace them.
+ * code unless Elon's painted pieces are listed in artFiles.ts (LEVEL_ART):
+ * a left end, a middle that repeats and a right end, put together at each
+ * width, and the pillar.
  */
 export type LedgeStyle = 'rock' | 'sandstone' | 'brick';
 
@@ -21,6 +23,8 @@ const LOOK: Record<LedgeStyle, { stone: number; top: number; topDark: number; se
 /** A shelf of stone `w` game px wide. Widths are rounded so a few textures cover every ledge. */
 export function ledgeTexture(scene: Phaser.Scene, style: LedgeStyle, w: number): string {
   const width = Math.max(80, Math.round(w / 20) * 20);
+  const pieces = [`ledge-${style}-left`, `ledge-${style}-mid`, `ledge-${style}-right`];
+  if (pieces.every((k) => artFromFile(k) && scene.textures.exists(k))) return paintedLedge(scene, style, width, pieces);
   const key = `ledge-${style}-${width}`;
   const L = LOOK[style];
   paint(scene, key, width, LEDGE_H + 8, (c) => {
@@ -84,6 +88,33 @@ export function pillarTexture(scene: Phaser.Scene, style: LedgeStyle): string {
   paint(scene, key, w, h, (c: Ctx) => {
     blob(c, [[12, 0], [32, 0], [36, h * 0.4], [40, h - 4], [w / 2, h], [4, h - 4], [8, h * 0.4]]);
     fillOut(c, lin(c, 0, 0, w, 0, [[0, shade(L.stone, 0.05)], [0.4, shade(L.stone, -0.1)], [1, shade(L.stone, -0.45)]]), shade(L.stone, -0.6), 1.4);
+  });
+  return key;
+}
+
+/**
+ * A ledge put together from painted pieces: the left end, as many middles as
+ * fit (the last one cut to length) and the right end. The pieces' top is the
+ * ledge's top, 4 px down the texture like the code-painted ones.
+ */
+function paintedLedge(scene: Phaser.Scene, style: LedgeStyle, width: number, [left, mid, right]: string[]): string {
+  const key = `ledge-${style}-${width}-art`;
+  const img = (k: string) => scene.textures.get(k).getSourceImage() as HTMLImageElement;
+  const [l, m, r] = [img(left), img(mid), img(right)];
+  // file pixels per game pixel: the pieces are LEDGE_H thick
+  const f = m.height / LEDGE_H;
+  const size = (i: HTMLImageElement) => ({ w: i.width / f, h: i.height / f });
+  const [lw, mw, rw] = [size(l).w, size(m).w, size(r).w];
+  const h = Math.max(size(l).h, size(m).h, size(r).h);
+  paint(scene, key, width, h + 4, (c) => {
+    const ends = Math.min(width, lw + rw);
+    const scaleEnds = ends / (lw + rw); // a very short ledge squeezes its ends
+    for (let x = lw * scaleEnds; x < width - rw * scaleEnds; x += mw) {
+      const part = Math.min(mw, width - rw * scaleEnds - x);
+      c.drawImage(m, 0, 0, part * f, m.height, x, 4, part, m.height / f);
+    }
+    c.drawImage(l, 0, 4, lw * scaleEnds, l.height / f);
+    c.drawImage(r, width - rw * scaleEnds, 4, rw * scaleEnds, r.height / f);
   });
   return key;
 }
