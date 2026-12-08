@@ -109,16 +109,17 @@ const HORIZON_ART: string[] = [...TILES, ...[...LOOKS.filter((l) => l !== 'burro
  *                              tall, the top you stand on 4 px down (ledges.ts)
  *   ledge-pillar-<style>       the pillar under a ledge, 44 x 300, tiling top to bottom
  *   ground-<level art>         the trail strip, 1024 x 216 (2048 x 432), repeating
- *                              left to right, ground line 36 px down (not painted yet)
+ *                              left to right, ground line 36 px down
  *
  * (<style> is rock, sandstone or brick.) Batch 7 (Elon, 7 Dec 2026): the ledges
- * and 26 verge pieces.
+ * and 26 verge pieces. Ground strips (Elon, 8 Dec 2026): all 35 levels.
  */
 const LEVEL_ART: string[] = [
   'ledge-rock-l', 'ledge-rock-m0', 'ledge-rock-m1', 'ledge-rock-m2', 'ledge-rock-r', 'ledge-pillar-rock',
   'ledge-sandstone-l', 'ledge-sandstone-m0', 'ledge-sandstone-m1', 'ledge-sandstone-m2', 'ledge-sandstone-r', 'ledge-pillar-sandstone',
   'ledge-brick-l', 'ledge-brick-m0', 'ledge-brick-r', 'ledge-pillar-brick',
   ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 24, 25, 26, 28, 29, 30, 31, 35].map((n) => `near-${n}`),
+  ...Array.from({ length: 35 }, (_, i) => `ground-${i + 1}`),
 ];
 /** A climbing style's pieces and pillar (the ones in the art list). */
 export const ledgeArtKeys = (style: string): string[] =>
