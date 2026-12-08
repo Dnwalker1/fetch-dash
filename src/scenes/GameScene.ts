@@ -6458,7 +6458,7 @@ export class GameScene extends Phaser.Scene {
       this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
     }
     if (this.level.underwater) this.hint('reef-swim', this.say('Swim over or under them: hold to swim up, let go to sink', 'Swim over or under them: hold Space to swim up'));
-    else this.hint('rocket-steer', this.say('Slide your finger to steer round the rocks. Hold still to hover, let go to glide down', 'Steer round the rocks with the arrow keys. Let go to glide down'));
+    else this.hint('rocket-steer', this.say('Slide your finger to steer round the rocks. Let go to glide', 'Arrow keys steer round the rocks. Let go to glide'));
   }
 
   /** The end of a whole-level flight: far enough before the ball to land and run to it. */
