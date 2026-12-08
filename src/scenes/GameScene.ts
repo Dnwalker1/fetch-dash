@@ -3522,9 +3522,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const drop = paintedWithSloth(this.choice) ? HELMET.chewyDrop * this.helmetBaseH : 0;
-    let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+    const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
     const dy = (o.y + drop - sp.originY * sp.frame.realHeight) * sp.scaleY;
-    if (sp.flipX) dx = -dx;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
     const tall = HELMET.size[this.choice.species === 'cat' ? 'cat' : 'dog'] * this.helmetBaseH * Math.abs(sp.scaleY);
@@ -5910,12 +5909,11 @@ export class GameScene extends Phaser.Scene {
     if (pose !== 'side' && !this.textures.exists(SLOTH[pose])) pose = 'side'; // not loaded: fall back
     const seat = SLOTH.seat[pose];
     if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
-    let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+    const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
     let dy = (o.y + slothFit(this.choice).sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
     // with a space helmet on, it sits up on top of the helmet
     const hm = this.helmet?.visible ? this.helmet : undefined;
     if (hm) dy -= HELMET.slothLift * hm.displayHeight;
-    if (sp.flipX) dx = -dx;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
     const size = slothFit(this.choice).size;
@@ -5993,8 +5991,8 @@ export class GameScene extends Phaser.Scene {
       // the top of the sloth's head, from whichever of his pictures is showing
       const pose = (Object.keys(TOPPER.slothCrown) as SlothPose[]).find((p) => s.texture.key === SLOTH[p]) ?? 'side';
       const crown = TOPPER.slothCrown[pose];
-      let ox = (crown.x - s.originX) * s.displayWidth;
-      if (s.flipX) ox = -ox;
+      // (a flipped picture is mirrored inside its own frame, so the crown is at 1 - x)
+      const ox = ((s.flipX ? 1 - crown.x : crown.x) - s.originX) * s.displayWidth;
       const oy = (crown.y - s.originY) * s.displayHeight + TOPPER.slothSink * baseH * Math.abs(sp.scaleY);
       x = s.x + ox * c - oy * n;
       y = s.y + ox * n + oy * c;
@@ -6002,10 +6000,9 @@ export class GameScene extends Phaser.Scene {
       const o = crownTop(this, key, sp.frame.name, back, baseH) ?? headTop(this, key, sp.frame.name, back);
       if (!o) return hide();
       const sink = onPainted ? TOPPER.paintedSlothSink : TOPPER.sink[back ? 'back' : 'side'];
-      let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+      const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
       const dy = (o.y + sink * baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
-      if (sp.flipX) dx = -dx;
-      x = sp.x + dx * c - dy * n;
+        x = sp.x + dx * c - dy * n;
       y = sp.y + dx * n + dy * c;
     }
     const seat = TOPPER.seat[view];
