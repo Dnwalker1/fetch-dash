@@ -124,6 +124,23 @@ interface Greet {
  */
 const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
 /**
+ * Steering the rocket pack (8 December, Don: "more stable, with more
+ * directional control, not only rise and fall"). A finger held down holds
+ * the pet where it is (a hover); sliding the finger moves the pet the same
+ * way, up, down, forward and back, by `gain` times as far (anywhere on the
+ * screen, so the thumb never covers the pet). Let go and it glides down
+ * gently. On a keyboard: Up or Space flies up, Down dives, Left and Right
+ * move back and forward, nothing held glides down.
+ *   gain      how far the pet moves for each pixel the finger slides
+ *   follow    how quickly the pet catches up with where the finger puts it (per second)
+ *   maxVy/maxVx  its top speed up and down, and back and forth (px/s)
+ *   ease      how quickly it gets up to a speed (px/s/s), so nothing is twitchy
+ *   glide     how fast it sinks with nothing held (px/s); the old free fall reached 460
+ *   back/ahead  how far behind and in front of its usual place it can fly (px)
+ *   home      how fast it drifts back to its usual place with nothing held (px/s)
+ */
+const STEER = { gain: 1.5, follow: 7, maxVy: 480, maxVx: 380, ease: 2600, glide: 150, back: 70, ahead: 300, home: 40 };
+/**
  * Boost rings while flying the rocket pack (1 December, from the runner ads):
  * a glowing hoop at the end of some treat trails. Fly through it for more
  * fuel, a burst of speed that knocks rocks away, and a few treats.
@@ -285,6 +302,18 @@ const JUMP_FLOAT_MS = 200;
 const TREAT_HIT = 36;
 /** After a jump comes down, this long (s) to react before the next thing on the trail. */
 const LAND_REACT_S = 0.45;
+/**
+ * Where a jump over an obstacle comes down: this share of the way along the
+ * jump past the obstacle (a jump that went up a little late) plus `px`.
+ */
+const LAND_AFTER = { share: 0.75, px: 60 };
+/**
+ * What comes after a rock or a crater on a low-gravity level (8 December):
+ * the share of treat rows that arc over it, sit on the ground past the
+ * landing, or hang high past the landing (the rest); and the share of power
+ * bones up along the jump (the rest go on the ground past the landing).
+ */
+const AFTER_ROCK = { over: 0.45, ground: 0.3, powerUp: 0.5 };
 /** At the finish the pet slows from a run to a stop over this long (s). */
 const FINISH_STOP_S = 0.8;
 /** No distraction for this long (ms) after a run into the screen or a tunnel ends. */
@@ -752,6 +781,8 @@ export class GameScene extends Phaser.Scene {
 
   private distraction?: Distraction;
   private returning = false;
+  /** Sideways speed while steering the rocket pack (px/s): see steerRocket. */
+  private rocketVx = 0;
   // A jump or slide pressed while the pet was turned around; done right after the call-back
   private pendingMove?: { kind: 'jump' | 'slide'; at: number };
   private downKey?: Phaser.Input.Keyboard.Key;
@@ -766,6 +797,10 @@ export class GameScene extends Phaser.Scene {
   private layers: { tile: Phaser.GameObjects.TileSprite; factor: number }[] = [];
 
   private pointerStart?: { x: number; y: number; handled: boolean };
+  /** Steering the rocket pack with a finger: where the finger last was (screen px), and where it puts the pet (game px). */
+  private steer?: { x: number; y: number; tx: number; ty: number };
+  private leftKey?: Phaser.Input.Keyboard.Key;
+  private rightKey?: Phaser.Input.Keyboard.Key;
 
   constructor() {
     super('game');
@@ -1208,6 +1243,8 @@ export class GameScene extends Phaser.Scene {
     keys?.on('keyup-SPACE', () => (this.spaceDown = false));
     this.downKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN, false);
     this.upKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.UP, false);
+    this.leftKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT, false);
+    this.rightKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT, false);
     keys?.on('keydown-DOWN', (e: KeyboardEvent) => {
       if (cardsOpen()) return;
       // Holding the key fires it over and over. Those repeats only keep a
@@ -1256,6 +1293,7 @@ export class GameScene extends Phaser.Scene {
       // (with a rocket pack on, a finger down is the rocket: no tap or swipe when it lifts)
       if (this.rocket && this.state === 'playing') {
         start.handled = true;
+        this.steer = { x, y, tx: this.pet.x, ty: this.petBody.center.y };
         return;
       }
       if (this.state === 'playing' && !this.paused) {
@@ -1272,6 +1310,20 @@ export class GameScene extends Phaser.Scene {
     };
     const move = (x: number, y: number) => {
       const s = this.pointerStart;
+      // (with the rocket pack on, sliding the finger steers: see updateRocket)
+      if (s && this.steer) {
+        // (a pack picked up with the finger already down starts steering from here)
+        if (Number.isNaN(this.steer.x)) {
+          this.steer.x = x;
+          this.steer.y = y;
+        }
+        const k = STEER.gain * this.scale.displayScale.y;
+        this.steer.tx += (x - this.steer.x) * k;
+        this.steer.ty += (y - this.steer.y) * k;
+        this.steer.x = x;
+        this.steer.y = y;
+        return;
+      }
       if (!s || s.handled) return;
       const dy = y - s.y;
       const dx = x - s.x;
@@ -1289,6 +1341,7 @@ export class GameScene extends Phaser.Scene {
     const up = () => {
       const s = this.pointerStart;
       this.pointerStart = undefined;
+      this.steer = undefined;
       this.holdTimer?.remove();
       this.setBrake(false);
       if (s && !s.handled) this.onTap();
@@ -2032,14 +2085,23 @@ export class GameScene extends Phaser.Scene {
         const species = this.choice.species;
         this.endRun(CHASERS[species === 'cat' ? this.level.catChaser : this.level.dogChaser].ranOff);
       }
+    } else if (this.rocket) {
+      // (steering the rocket pack: see steerRocket)
+      this.petBody.setVelocityX(this.rocketVx);
     } else if (this.returning) {
-      if (this.pet.x < PET.homeX - 4) {
-        this.petBody.setVelocityX(260);
+      // back to its place: from behind after a chase, or from in front after flying ahead with the rocket pack
+      const d = PET.homeX - this.pet.x;
+      if (Math.abs(d) > 4) {
+        this.petBody.setVelocityX(Math.sign(d) * 260);
       } else {
         this.petBody.setVelocityX(0);
         this.pet.x = PET.homeX;
         this.returning = false;
       }
+    } else if (Math.abs(this.pet.x - PET.homeX) > 4) {
+      // (anything that left it out of place, such as a rocket pack that came off, walks it back)
+      this.returning = true;
+      this.petBody.setVelocityX(0);
     } else {
       this.petBody.setVelocityX(0);
     }
@@ -2266,7 +2328,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.placeObstacle(x, kind);
     }
-    if (this.powerDue()) this.spawnPowerBone(x + 240, this.groundAt(x + 240) - 36);
+    if (this.powerDue()) this.spawnPowerAfter(x, kind);
     else if (Math.random() < SPAWN.treatChance || this.lettersDue.length) this.spawnTreats(x, kind);
 
     // Gaps grow with speed so the game stays fair as it speeds up
@@ -2435,12 +2497,62 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Treats on the Moon. A floaty jump carries the pet a long way, so the
-   * usual rows (on the ground just past the obstacle, or high up after it)
-   * fell where the pet was still in the air, or needed a second, perfectly
-   * timed jump. Here they go where the pet already is: in an arc along the
-   * jump over the obstacle (a little under the top, so a full jump and a
-   * short hop both get them), or along the ground under something to slide under.
+   * The jump over an obstacle at x, at today's speed: how long it's in the
+   * air (s), how far it carries (px), and how far past x a jump that went up
+   * a little late comes down, plus a moment to get going again.
+   */
+  private jumpOver(x: number): { air: number; carry: number; landX: number } {
+    const g = this.physics.world.gravity.y;
+    const lift = this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1;
+    const air = (2 * -PET.jumpVelocity * lift) / g;
+    const carry = Math.max(150, this.speed) * air;
+    return { air, carry, landX: x + carry * LAND_AFTER.share + LAND_AFTER.px };
+  }
+
+  /** Nothing new on the trail until the pet has had room to land after `endX` (px from the screen's left) and react. */
+  private keepClearTo(endX: number): void {
+    const { air } = this.jumpOver(endX);
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + endX + Math.max(150, this.speed) * air * 0.6 - this.baseSpeed * (air + LAND_REACT_S));
+  }
+
+  /**
+   * A power bone after the obstacle at x. It used to sit on the ground 240 px
+   * past it, where the pet was still in the air from jumping it (on the Moon
+   * always, and on fast levels too: Don, 8 Dec). Now it's either up along the
+   * jump over the obstacle, or on the ground past where that jump comes down.
+   */
+  private spawnPowerAfter(x: number, kind: ObstacleKind): void {
+    const { landX } = this.jumpOver(x);
+    if (!OBSTACLES[kind].slide && Math.random() < AFTER_ROCK.powerUp) {
+      const y = this.arcY(x, x + Phaser.Math.Between(-20, 20), 0.8);
+      this.spawnPowerBone(x, y);
+      return;
+    }
+    const bx = Math.max(x + 240, landX + 40);
+    this.spawnPowerBone(bx, this.groundAt(bx) - 36);
+    this.keepClearTo(bx + 30);
+  }
+
+  /** The height (y) at tx of a full jump that peaks over x, a share `top` of the way up, through the middle of the pet. */
+  private arcY(x: number, tx: number, top: number): number {
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity * (this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1);
+    const peak = ((v * v) / (2 * g)) * top;
+    const dt = (tx - x) / Math.max(150, this.speed);
+    return this.groundAt(x) - (peak - (g * dt * dt) / 2) - this.petH * 0.45;
+  }
+
+  /**
+   * Treats on the Moon. A floaty jump carries the pet a long way, so treats
+   * just past an obstacle fall where it's still in the air (Don, 8 Dec: "very
+   * hard to land on"). They go where the pet can be, mixed up so a run isn't
+   * the same arc every time (AFTER_ROCK):
+   *   over   an arc along the jump over the obstacle (a little under the top,
+   *          so a full jump and a short hop both get them)
+   *   ground a low line on the ground past where the jump comes down
+   *   high   a line at jump height past the landing: land, then jump again
+   * or along the ground under something to slide under. The trail stays clear
+   * until after the ones past the landing.
    */
   private spawnFloatTreats(x: number, kind: ObstacleKind): void {
     const made: Img[] = [];
@@ -2452,18 +2564,36 @@ export class GameScene extends Phaser.Scene {
       this.letterInto(made[3]);
       return;
     }
-    const g = this.physics.world.gravity.y;
-    const v = -PET.jumpVelocity * 1.2 * Math.sqrt(this.level.gravity ?? 1);
-    const peak = ((v * v) / (2 * g)) * 0.85;
-    const speed = Math.max(150, this.speed);
-    const gy = this.groundAt(x);
-    for (let i = 0; i < 4; i++) {
-      const tx = x + (i - 1.5) * 70;
-      const dt = (tx - x) / speed;
-      made.push(this.addTreat(tx, gy - (peak - (g * dt * dt) / 2) - this.petH * 0.45));
+    const roll = Math.random();
+    const { landX } = this.jumpOver(x);
+    if (roll < AFTER_ROCK.over) {
+      for (let i = 0; i < 4; i++) {
+        const tx = x + (i - 1.5) * 70;
+        made.push(this.addTreat(tx, this.arcY(x, tx, 0.85)));
+      }
+      // a letter that's due rides along, near the top of the arc
+      this.letterInto(made[2]);
+      return;
     }
-    // a letter that's due rides along, near the top of the arc
+    if (roll < AFTER_ROCK.over + AFTER_ROCK.ground) {
+      for (let i = 0; i < 4; i++) {
+        const tx = landX + i * 48;
+        made.push(this.addTreat(tx, this.groundAt(tx) - 30));
+      }
+      this.letterInto(made[3]);
+      this.keepClearTo(landX + 3 * 48 + 30);
+      return;
+    }
+    // high, past the landing: a jump from the flat gets them (centred on a jump taken at its first treat)
+    const { carry } = this.jumpOver(landX);
+    const mid = landX + 60 + carry * 0.5;
+    for (let i = 0; i < 4; i++) {
+      const tx = mid + (i - 1.5) * 60;
+      made.push(this.addTreat(tx, this.arcY(mid, tx, 0.8)));
+    }
     this.letterInto(made[2]);
+    this.keepClearTo(mid + carry * 0.5);
+    this.hint('high-treats', this.say('Jump for the high treats!', 'Hold Space to jump higher for the high treats!'));
   }
 
   /**
@@ -6126,6 +6256,8 @@ export class GameScene extends Phaser.Scene {
     fuel.add(this.add.rectangle(36, 8, 104, 6, 0xffffff, 0.3).setOrigin(0, 0.5));
     const bar = this.add.rectangle(36, 8, 104, 6, 0xff8a3d).setOrigin(0, 0.5);
     fuel.add(bar);
+    this.rocketVx = 0;
+    this.steer = undefined;
     this.rocket = { endAt: endless ? Infinity : Math.min(this.flightCap(), this.distancePx + rk.lengthM * SCORE.pixelsPerMeter), pack, flames, out: false, fuel, bar };
     const sea = !!this.level.underwater;
     fuel.setVisible(!endless && !sea);
@@ -6139,7 +6271,7 @@ export class GameScene extends Phaser.Scene {
     sfx.ding();
     this.petSound(1);
     if (sea) this.toast(this.say('Hold your finger down to swim up, let go to sink', 'Hold Space to swim up, let go to sink'), '#fff8e8');
-    else if (!endless) this.toast(this.say('Rocket pack! Hold your finger down to fly up', 'Rocket pack! Hold Space to fly up'), '#fff8e8');
+    else if (!endless) this.toast(this.say('Rocket pack! Hold your finger down and slide it to steer', 'Rocket pack! Arrow keys steer, Space flies up'), '#fff8e8');
     this.nextSpawnIn = 520;
     this.followRocket(false);
   }
@@ -6155,11 +6287,15 @@ export class GameScene extends Phaser.Scene {
     const r = this.rocket;
     if (!r) return;
     const b = this.petBody;
-    const hold = !r.out && (this.spaceDown || !!this.upKey?.isDown || !!this.pointerStart);
     const sea = !!this.level.underwater;
-    const k = sea ? SWIM_FLIGHT : ROCKET;
-    if (hold) b.setVelocityY(Math.max(k.maxUp, b.velocity.y - (this.physics.world.gravity.y + k.lift) * dt));
-    else if (b.velocity.y > k.maxFall) b.setVelocityY(k.maxFall);
+    let hold: boolean;
+    if (sea) {
+      // (under the sea it's still hold to swim up, let go to sink)
+      hold = !r.out && (this.spaceDown || !!this.upKey?.isDown || !!this.pointerStart);
+      const k = SWIM_FLIGHT;
+      if (hold) b.setVelocityY(Math.max(k.maxUp, b.velocity.y - (this.physics.world.gravity.y + k.lift) * dt));
+      else if (b.velocity.y > k.maxFall) b.setVelocityY(k.maxFall);
+    } else hold = this.steerRocket(r, dt);
     if (sea && hold && this.time.now >= this.bubbleAt) {
       this.bubbleAt = this.time.now + SWIM_FLIGHT.bubbleMs;
       const sp = this.petSprite;
@@ -6180,6 +6316,60 @@ export class GameScene extends Phaser.Scene {
       this.toast(this.level.underwater ? 'Down to the sand for the ball!' : landing && this.level.rocket?.whole ? 'Coming in to land for the ball!' : 'Out of fuel! Coming in to land', '#fff8e8');
     }
     if (r.out && this.grounded) this.dropPack();
+  }
+
+  /**
+   * The pack's steering (STEER), each frame: the speed it wants, reached
+   * smoothly. True while it's pushing up (long flames).
+   */
+  private steerRocket(r: NonNullable<GameScene['rocket']>, dt: number): boolean {
+    const b = this.petBody;
+    // (the saucer's chase keeps the pet in its place, and an empty pack just comes down)
+    const sideways = r.endAt !== Infinity && !r.out;
+    const minX = PET.homeX - STEER.back;
+    const maxX = Math.min(GAME_WIDTH - 180, PET.homeX + STEER.ahead);
+    const minY = ROCKET.topY;
+    const maxY = this.groundAt(this.pet.x) - this.petH / 2;
+    let wantY: number;
+    let wantX = 0;
+    // (the finger was already down when the pack went on: it holds where it is until the finger slides)
+    if (this.pointerStart && !this.steer) this.steer = { x: NaN, y: NaN, tx: this.pet.x, ty: b.center.y };
+    const f = this.steer;
+    if (r.out) {
+      // out of fuel: it falls as it used to
+      if (b.velocity.y > ROCKET.maxFall) b.setVelocityY(ROCKET.maxFall);
+      this.rocketVx = this.homeDrift();
+      return false;
+    }
+    if (f && this.pointerStart) {
+      f.tx = Phaser.Math.Clamp(f.tx, minX, maxX);
+      f.ty = Phaser.Math.Clamp(f.ty, minY, maxY);
+      wantY = Phaser.Math.Clamp((f.ty - b.center.y) * STEER.follow, -STEER.maxVy, STEER.maxVy);
+      if (sideways) wantX = Phaser.Math.Clamp((f.tx - this.pet.x) * STEER.follow, -STEER.maxVx, STEER.maxVx);
+    } else {
+      const up = this.spaceDown || !!this.upKey?.isDown;
+      const down = !!this.downKey?.isDown;
+      wantY = up ? -STEER.maxVy : down ? STEER.maxVy : STEER.glide;
+      const lr = (this.rightKey?.isDown ? 1 : 0) - (this.leftKey?.isDown ? 1 : 0);
+      if (sideways) wantX = lr ? lr * STEER.maxVx : this.homeDrift(STEER.home);
+    }
+    if (!sideways) wantX = this.homeDrift();
+    // (and never past the edges it can fly to)
+    if (this.pet.x <= minX && wantX < 0) wantX = 0;
+    if (this.pet.x >= maxX && wantX > 0) wantX = 0;
+    // ease toward it (and hold off the level's gravity while it does)
+    const g = this.physics.world.gravity.y * dt;
+    const vy = b.velocity.y;
+    b.setVelocityY(vy + Phaser.Math.Clamp(wantY - vy, -STEER.ease * dt, STEER.ease * dt) - g);
+    const vx = this.rocketVx;
+    this.rocketVx = vx + Phaser.Math.Clamp(wantX - vx, -STEER.ease * dt, STEER.ease * dt);
+    return wantY < -40;
+  }
+
+  /** Back toward the pet's usual place, at `speed` (px/s), or still once it's there. */
+  private homeDrift(speed = STEER.home): number {
+    const d = PET.homeX - this.pet.x;
+    return Math.abs(d) < 3 ? 0 : Math.sign(d) * Math.min(speed, Math.abs(d) * 4);
   }
 
   /** The pack on the pet's back, and its flames (long while flying up, a flicker otherwise). */
@@ -6233,31 +6423,33 @@ export class GameScene extends Phaser.Scene {
     // treats along the part of the sky away from the rock
     const mid = (top + bottom) / 2;
     const ty = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 120)) : Phaser.Math.Between(Math.min(bottom, ry + 120), bottom);
+    // (the trail starts a little way past the rock, never tight behind it, so there's room to steer across)
+    const lead = Phaser.Math.Between(120, 230) * Math.max(1, scale * 0.85);
     // (some trails end in a boost ring: a straight line of treats leading into it)
     this.skyTrails++;
     if (rk.whole && !this.level.underwater && this.skyTrails % FLIGHT.cellEvery === 0) {
       // a fuel cell at the end of the trail
-      for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ty);
-      this.addFuelCell(x + 70 + 4 * 42 + 30, ty);
+      for (let i = 0; i < 4; i++) this.addTreat(x + lead + i * 42, ty);
+      this.addFuelCell(x + lead + 4 * 42 + 30, ty);
     } else if (this.skyTrails > 1 && Math.random() < RING.share) {
       // (not so high it crowds the score, nor so low it brushes the ground)
       const ringY = Phaser.Math.Clamp(ty, top + 90, bottom - 50);
-      for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ringY);
-      this.addRing(x + 70 + 4 * 42 + 40, ringY);
+      for (let i = 0; i < 4; i++) this.addTreat(x + lead + i * 42, ringY);
+      this.addRing(x + lead + 4 * 42 + 40, ringY);
     } else {
-      for (let i = 0; i < 6; i++) this.addTreat(x + 70 + i * 42, ty + Math.sin(i * 0.9) * 22);
+      for (let i = 0; i < 6; i++) this.addTreat(x + lead + i * 42, ty + Math.sin(i * 0.9) * 22);
     }
     // now and then a second rock a little later, at another height
     // (a second rock only on later packs, and never so close it can't be flown round)
     if (this.distancePx > 1600 * SCORE.pixelsPerMeter / 4 && Math.random() < 0.3) {
       const ry2 = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 170)) : Phaser.Math.Between(Math.min(bottom, ry + 170), bottom);
-      rock(x + 380 * scale, ry2);
+      rock(x + Math.max(380 * scale, lead + 6 * 42 + 110), ry2);
       this.nextSpawnIn = Phaser.Math.Between(820, 940) * scale;
     } else {
       this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
     }
     if (this.level.underwater) this.hint('reef-swim', this.say('Swim over or under them: hold to swim up, let go to sink', 'Swim over or under them: hold Space to swim up'));
-    else this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+    else this.hint('rocket-steer', this.say('Slide your finger to steer round the rocks. Hold still to hover, let go to glide down', 'Steer round the rocks with the arrow keys. Let go to glide down'));
   }
 
   /** The end of a whole-level flight: far enough before the ball to land and run to it. */
@@ -6667,7 +6859,7 @@ export class GameScene extends Phaser.Scene {
       // the saucer's chase: the rocket pack goes on at once, and never runs out
       if (b.def.view === 'rocket') {
         this.startRocket(true);
-        this.hint('boss-rocket', this.say('Hold your finger down to fly up, let go to come down', 'Hold Space to fly up, let go to come down'));
+        this.hint('boss-rocket2', this.say('Hold your finger down and slide it up or down to fly', 'Up or Space flies up, Down dives, let go to glide'));
       }
       this.bossRound(b.def.view === 'rocket' ? 2200 : 1700);
       this.time.delayedCall(350, () => this.bossTaunt());
@@ -6855,7 +7047,7 @@ export class GameScene extends Phaser.Scene {
   /** The hint for the first thrown thing of each kind: what to do about it in this chase. */
   private bossHint(kind: BossThrow): void {
     const def = this.boss!.def;
-    if (def.view === 'rocket') this.hint('boss-dodge-rocket', this.say('Fly over it, or let go and drop under it!', 'Hold Space to fly over it, or let go to drop under it!'));
+    if (def.view === 'rocket') this.hint('boss-dodge-rocket2', this.say('Slide up over it, or down under it!', 'Fly up over it, or press Down to dive under it!'));
     else if (def.view === 'swim' && kind === 'fly') this.hint('boss-dive', this.say(`Swipe down to dive under ${def.flyName}!`, `Press ↓ to dive under ${def.flyName}!`));
     else if (def.view === 'swim') this.hint('boss-hop', this.say('Tap to hop over it!', 'Press Space to hop over it!'));
     else if (kind === 'fly') this.hint('boss-fly', this.say(`Swipe down to slide under ${def.flyName}!`, `Press ↓ to slide under ${def.flyName}!`));
