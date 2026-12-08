@@ -139,6 +139,7 @@ Repaint every sprite in image 1 so it is clearly this exact {species}, seen from
 Rules, for every sprite:
 - Keep each sprite's exact outline, pose, size and position in its box. Each sprite must fill the same area as in image 1: do not shrink, move, resize, redraw or add legs, ears or tails. Only the colors and fur inside each outline change.
 - The markings must sit on the same body parts in every sprite.
+- Legs and paws are the same colors as the pet's own legs and paws in images 2 and 3. Do not darken them into dark socks or boots unless the pet really has them.
 - Same soft painted style as images 1 and 3: light from the upper left, outlines a darker shade of the fur (never black outlines).
 - Keep the background fully transparent everywhere outside the sprites. No glow, no halo, no vignette, no shadows, no ground, no text, no frames, no collars or logos.
 - Do not put a person, any text or anything else in the picture.`;
