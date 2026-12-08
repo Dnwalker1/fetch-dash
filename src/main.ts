@@ -7,11 +7,17 @@ import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_SIDE_PX } from './config';
 import { startGames } from './awards';
 import { loadProgress } from './levels';
 import { startAnalytics } from './analytics';
+import { loadMyPets } from './mypet/frames';
 
 // The cards keep clear of the phone's camera hole too (cards.css)
 document.documentElement.style.setProperty('--fd-safe-x', `${SAFE_SIDE_PX}px`);
 
-const game = new Phaser.Game({
+// The player's painted pets (My Pet) are read from the phone's storage first, so their pictures are ready to load
+let started = false;
+const start = () => {
+  if (started) return;
+  started = true;
+  const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   // Drawn at RENDER_SCALE times the world size; GameScene zooms its camera to match
@@ -38,6 +44,13 @@ const game = new Phaser.Game({
   // and ?bonus=frisbee (rain, firefly, snowdig, flirt, spacefetch) one of the others.
   scene: new URLSearchParams(location.search).has('bonus') ? [BonusScene, GameScene, MiniScene, SkyScene] : [GameScene, BonusScene, MiniScene, SkyScene],
 });
+  // Handy for debugging and automated checks during development only.
+  if (import.meta.env.DEV) {
+    (window as unknown as { __game: Phaser.Game }).__game = game;
+  }
+};
+setTimeout(start, 1500); // never hold the game up on slow storage
+loadMyPets().finally(start);
 
 // Achievements and leaderboards: say hello to the phone app's Play Games / Game Center (awards.ts)
 startGames(loadProgress());
@@ -45,7 +58,3 @@ startGames(loadProgress());
 // Game statistics and crash reports in the phone app (analytics.ts)
 startAnalytics();
 
-// Handy for debugging and automated checks during development only.
-if (import.meta.env.DEV) {
-  (window as unknown as { __game: Phaser.Game }).__game = game;
-}

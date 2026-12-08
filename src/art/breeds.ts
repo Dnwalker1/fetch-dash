@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { neckLayers, wearsNeck, type NeckPick } from './neck';
 import { faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
+import { hasMyPet, isMyPetLayer, myPetLayer, myPetUrl } from '../mypet/frames';
 
 /**
  * Playable breeds, painted in layers (Elon's breed drop, v1; see
@@ -72,6 +73,8 @@ export interface DogChoice {
   face?: FacePick;
   /** the Wardrobe back item (the hero cape; see cape.ts), copied in the same way */
   back?: BackPick;
+  /** a My Pet painted on this body (see mypet/frames.ts), copied in from the PetChoice the same way */
+  myPet?: string;
 }
 
 export interface Breed {
@@ -620,6 +623,14 @@ export function paintedLayer(c: DogChoice): string | undefined {
 /** Layers back to front, with tints. layers[0] is the base, the one that animates. */
 export function layersFor(c: DogChoice): CoatLayer[] {
   const b = breedById(c.breed)!;
+  // a My Pet: its own painted pictures (coat, markings, ears, tail, eyes in one), then the wardrobe on top
+  if (c.myPet && hasMyPet(c.myPet)) {
+    const out = [L(myPetLayer(c.myPet)), ...backLayers(c.back, b.id)];
+    if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id));
+    else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
+    out.push(...faceLayers(c.face, b.id));
+    return out;
+  }
   const painted = paintedLayer(c);
   const body = (b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers;
   // a repainted look is one untinted picture with the ears, tail and eyes already in it
@@ -658,6 +669,11 @@ export function breedDir(b: BreedId): string {
   return `art/pets/${b}/`;
 }
 
+/** The picture for one of a dog's layers in a pose (a My Pet's own layer comes from the phone's storage). */
+export function breedLayerUrl(b: BreedId, layer: string, pose: string): string {
+  return isMyPetLayer(layer) ? myPetUrl(layer, pose) : `${breedDir(b)}${layer}-${pose}.webp`;
+}
+
 /** The chip color for a coat. */
 export function coatSwatch(b: Breed, coat: string): number {
   return b.coats[coat]?.layers[0].tint ?? BLACK_SWATCH;
@@ -680,7 +696,7 @@ export function queueBreed(scene: Phaser.Scene, c: DogChoice): boolean {
     for (const st of ['run', 'jump', 'slide'] as const) {
       const k = breedKey(c.breed, layer, st);
       if (scene.textures.exists(k)) continue;
-      const url = `${breedDir(c.breed)}${layer}-${st}.webp`;
+      const url = breedLayerUrl(c.breed, layer, st);
       if (st === 'run') scene.load.spritesheet(k, url, { frameWidth: CELL.frameWidth, frameHeight: CELL.frameHeight });
       else scene.load.image(k, url);
       queued = true;

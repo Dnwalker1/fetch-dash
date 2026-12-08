@@ -144,10 +144,11 @@ function idQuery(): string {
   return q.toString();
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function call(path: string, init?: RequestInit): Promise<Json> {
+/** One call to the goodwookie.com backend with the game's headers (also used by mypet/api.ts). */
+export async function call(path: string, init?: RequestInit): Promise<Json> {
   let res: Response;
   try {
     res = await fetch(`${BASE}/_functions${path}`, {
