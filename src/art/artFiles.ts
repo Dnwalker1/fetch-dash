@@ -100,24 +100,31 @@ const TILES = [
 ];
 const HORIZON_ART: string[] = [...TILES, ...[...LOOKS.filter((l) => l !== 'burrow'), 'woods'].map((l) => `hz-near-${l}`)];
 /**
- * Each level's own pieces, in public/art/level/ (art-still-in-code list, 7 Dec
- * 2026): add a key here when Elon's file is in the folder; anything not
- * listed stays painted in code.
+ * Each level's own pieces (art-still-in-code list, 7 Dec 2026), in
+ * public/art/props/ like the other props; a key not listed stays painted in
+ * code:
  *
- *   ground-<level art>         the trail strip, 1024 x 216 game px (2048 x 432),
- *                              repeating left to right, ground line 36 px down
- *   near-<level art>           the close-up verge piece, 110 x 200 (220 x 400)
- *   ledge-<style>-left / -mid / -right   a climbing ledge, 30 game px thick
- *                              (60 at 2x), flat top; -mid repeats sideways
- *   ledge-pillar-<style>       the pillar under a ledge, about 40 px wide
+ *   near-<level art>           the close-up verge piece, 110 x 200 (220 x 400 file)
+ *   ledge-<style>-l / -m0.. / -r   a climbing ledge's ends and middles, 40 game px
+ *                              tall, the top you stand on 4 px down (ledges.ts)
+ *   ledge-pillar-<style>       the pillar under a ledge, 44 x 300, tiling top to bottom
+ *   ground-<level art>         the trail strip, 1024 x 216 (2048 x 432), repeating
+ *                              left to right, ground line 36 px down (not painted yet)
  *
- * (<style> is rock, sandstone or brick.)
+ * (<style> is rock, sandstone or brick.) Batch 7 (Elon, 7 Dec 2026): the ledges
+ * and 26 verge pieces.
  */
-const LEVEL_ART: string[] = [];
-/** The ledge pieces for a climbing style, and its pillar. */
-export const ledgeArtKeys = (style: string): string[] => [`ledge-${style}-left`, `ledge-${style}-mid`, `ledge-${style}-right`, `ledge-pillar-${style}`];
+const LEVEL_ART: string[] = [
+  'ledge-rock-l', 'ledge-rock-m0', 'ledge-rock-m1', 'ledge-rock-m2', 'ledge-rock-r', 'ledge-pillar-rock',
+  'ledge-sandstone-l', 'ledge-sandstone-m0', 'ledge-sandstone-m1', 'ledge-sandstone-m2', 'ledge-sandstone-r', 'ledge-pillar-sandstone',
+  'ledge-brick-l', 'ledge-brick-m0', 'ledge-brick-r', 'ledge-pillar-brick',
+  ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 24, 25, 26, 28, 29, 30, 31, 35].map((n) => `near-${n}`),
+];
+/** A climbing style's pieces and pillar (the ones in the art list). */
+export const ledgeArtKeys = (style: string): string[] =>
+  ['l', 'm0', 'm1', 'm2', 'r', 'pillar'].map((p) => (p === 'pillar' ? `ledge-pillar-${style}` : `ledge-${style}-${p}`)).filter((k) => LEVEL_ART.includes(k));
 const FILES = new Map<string, string>([
-  ...LEVEL_ART.map((k): [string, string] => [k, 'level']),
+  ...LEVEL_ART.map((k): [string, string] => [k, 'props']),
   ...PROPS.map((k): [string, string] => [k, 'props']),
   ...HORIZON_ART.map((k): [string, string] => [k, 'horizon']),
   ...CRITTERS.map((k): [string, string] => [k, 'critters']),

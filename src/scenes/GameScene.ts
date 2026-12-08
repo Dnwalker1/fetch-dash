@@ -11,7 +11,7 @@ import { artScale, outlined, resized, resOf } from '../art/paint';
 import { ALWAYS_ART, artBox, artFromFile, ledgeArtKeys, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
-import { LEDGE_H, ledgeTexture, pillarTexture } from '../art/ledges';
+import { LEDGE_H, ledgeTexture, pillarIsArt, pillarTexture } from '../art/ledges';
 import { TUNNEL_CEILING, paintDigSpot, paintRoots, paintTunnel } from '../art/tunnel';
 import { makeLevelArt } from '../art/levelArt';
 import { makeLevelArt2 } from '../art/levelArt2';
@@ -69,7 +69,7 @@ interface Distraction {
 /** A stone shelf in a climbing section. Its picture's left edge is at img.x; `top` is where the pet stands. */
 interface Ledge {
   img: Img;
-  pillars: Img[];
+  pillars: (Img | Phaser.GameObjects.TileSprite)[];
   w: number;
   top: number;
 }
@@ -2920,8 +2920,13 @@ export class GameScene extends Phaser.Scene {
       const pillars = (w > 300 ? [0.25, 0.75] : [0.5]).map((f) => {
         const px = st.x + w * f;
         const pk = pillarTexture(this, c.style);
+        const ph = this.groundAt(px) - (top + LEDGE_H - 8) + 6;
+        // Elon's painted pillar tiles top to bottom, so it's shown at its height, not stretched
+        if (pillarIsArt(this, c.style)) {
+          return this.add.tileSprite(px, top + LEDGE_H - 8, 44, ph, pk).setOrigin(0.5, 0).setTileScale(artScale(this, pk)).setDepth(0.94);
+        }
         const p = this.art(this.add.image(px, top + LEDGE_H - 8, pk).setOrigin(0.5, 0).setDepth(0.94));
-        p.displayHeight = this.groundAt(px) - (top + LEDGE_H - 8) + 6;
+        p.displayHeight = ph;
         return p;
       });
       this.ledges.push({ img, pillars, w, top });
@@ -3684,7 +3689,10 @@ export class GameScene extends Phaser.Scene {
         p.x -= dx;
         // stand the pillar on the ground under it, over the hills too
         const top = l.top + LEDGE_H - 8;
-        p.displayHeight = this.groundAt(p.x) - top + 6;
+        const h = this.groundAt(p.x) - top + 6;
+        // (a painted pillar tiles: it grows, a code-painted one stretches)
+        if (p instanceof Phaser.GameObjects.TileSprite) p.setSize(p.width, h);
+        else p.displayHeight = h;
       }
       if (l.img.x + l.w > -40) return true;
       l.img.destroy();
@@ -7136,7 +7144,7 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
     // (the worlds' runs into the screen line the trail with the level's own props)
     ...(l.horizon?.scenery === 'snow' ? ['tree-snow'] : l.horizon?.scenery === 'mine' ? ['rock'] : l.horizon?.scenery === 'comet' ? ['ice-rock'] : []),
     // (Elon's painted ground strip, verge piece and ledges, where listed in artFiles.ts)
-    `ground-${l.art}`, `near-${l.art}`, ...(l.climb ? ledgeArtKeys(l.climb.style) : []),
+    `ground-${l.art}`, ...(l.dark ? [] : [`near-${l.art}`]), ...(l.climb ? ledgeArtKeys(l.climb.style) : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
     ...(l.rocket ? ['rocket-pack', l.rocket.rock, ...(l.rocket.rocks ?? []), 'boost-ring-back', 'boost-ring-front'] : []),

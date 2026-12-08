@@ -5,9 +5,9 @@ import { blade, blob, css, fillOut, lin, paint, seeded, shade, type Ctx } from '
 /**
  * Ledges for the climbing sections: stone shelves the pet can jump up onto
  * and run along, each held up by a rock pillar behind the trail. Painted in
- * code unless Elon's painted pieces are listed in artFiles.ts (LEVEL_ART):
- * a left end, a middle that repeats and a right end, put together at each
- * width, and the pillar.
+ * code unless Elon's painted pieces (batch 7) are in the art list
+ * (artFiles.ts): a left end, middles that repeat and a right end, put
+ * together at each width, and the pillar.
  */
 export type LedgeStyle = 'rock' | 'sandstone' | 'brick';
 
@@ -23,8 +23,10 @@ const LOOK: Record<LedgeStyle, { stone: number; top: number; topDark: number; se
 /** A shelf of stone `w` game px wide. Widths are rounded so a few textures cover every ledge. */
 export function ledgeTexture(scene: Phaser.Scene, style: LedgeStyle, w: number): string {
   const width = Math.max(80, Math.round(w / 20) * 20);
-  const pieces = [`ledge-${style}-left`, `ledge-${style}-mid`, `ledge-${style}-right`];
-  if (pieces.every((k) => artFromFile(k) && scene.textures.exists(k))) return paintedLedge(scene, style, width, pieces);
+  // Elon's painted pieces (batch 7), when they're in the art list and loaded
+  const has = (k: string) => artFromFile(k) && scene.textures.exists(k);
+  const mids = [0, 1, 2].map((i) => `ledge-${style}-m${i}`).filter(has);
+  if (has(`ledge-${style}-l`) && has(`ledge-${style}-r`) && mids.length) return paintedLedge(scene, style, width, mids);
   const key = `ledge-${style}-${width}`;
   const L = LOOK[style];
   paint(scene, key, width, LEDGE_H + 8, (c) => {
@@ -93,28 +95,33 @@ export function pillarTexture(scene: Phaser.Scene, style: LedgeStyle): string {
 }
 
 /**
- * A ledge put together from painted pieces: the left end, as many middles as
- * fit (the last one cut to length) and the right end. The pieces' top is the
- * ledge's top, 4 px down the texture like the code-painted ones.
+ * A ledge put together from Elon's painted pieces (batch 7, 2x files, 40 game
+ * px tall with the top you stand on 4 px down, like the code-painted ones):
+ * the left end, whole middles in turn (stretched a little so the ledge keeps
+ * its width; cutting one wouldn't meet the right end) and the right end.
  */
-function paintedLedge(scene: Phaser.Scene, style: LedgeStyle, width: number, [left, mid, right]: string[]): string {
+function paintedLedge(scene: Phaser.Scene, style: LedgeStyle, width: number, mids: string[]): string {
   const key = `ledge-${style}-${width}-art`;
   const img = (k: string) => scene.textures.get(k).getSourceImage() as HTMLImageElement;
-  const [l, m, r] = [img(left), img(mid), img(right)];
-  // file pixels per game pixel: the pieces are LEDGE_H thick
-  const f = m.height / LEDGE_H;
-  const size = (i: HTMLImageElement) => ({ w: i.width / f, h: i.height / f });
-  const [lw, mw, rw] = [size(l).w, size(m).w, size(r).w];
-  const h = Math.max(size(l).h, size(m).h, size(r).h);
-  paint(scene, key, width, h + 4, (c) => {
-    const ends = Math.min(width, lw + rw);
-    const scaleEnds = ends / (lw + rw); // a very short ledge squeezes its ends
-    for (let x = lw * scaleEnds; x < width - rw * scaleEnds; x += mw) {
-      const part = Math.min(mw, width - rw * scaleEnds - x);
-      c.drawImage(m, 0, 0, part * f, m.height, x, 4, part, m.height / f);
-    }
-    c.drawImage(l, 0, 4, lw * scaleEnds, l.height / f);
-    c.drawImage(r, width - rw * scaleEnds, 4, rw * scaleEnds, r.height / f);
+  const l = img(`ledge-${style}-l`);
+  const r = img(`ledge-${style}-r`);
+  const f = 2; // file pixels per game pixel
+  const lw = l.width / f;
+  const rw = r.width / f;
+  const mw0 = img(mids[0]).width / f;
+  const h = Math.max(l.height, r.height, ...mids.map((m) => img(m).height)) / f;
+  const n = Math.max(0, Math.round((width - lw - rw) / mw0));
+  const mw = n ? (width - lw - rw) / n : 0;
+  const squeeze = n ? 1 : width / (lw + rw);
+  paint(scene, key, width, h, (c) => {
+    for (let i = 0; i < n; i++) c.drawImage(img(mids[(i + n) % mids.length]), lw + i * mw, 0, mw + 0.5, img(mids[0]).height / f);
+    c.drawImage(l, 0, 0, lw * squeeze, l.height / f);
+    c.drawImage(r, width - rw * squeeze, 0, rw * squeeze, r.height / f);
   });
   return key;
+}
+
+/** The painted pillar's file (batch 7), which tiles top to bottom: shown at its height, not stretched. */
+export function pillarIsArt(scene: Phaser.Scene, style: LedgeStyle): boolean {
+  return artFromFile(`ledge-pillar-${style}`) && scene.textures.exists(`ledge-pillar-${style}`);
 }
