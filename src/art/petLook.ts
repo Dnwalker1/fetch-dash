@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { artScale } from './paint';
 import { PALETTES, RUN_FRAMES, makePetTextures, petKey, type PetChoice } from './pets';
 import { makeSheetAnim, markTint, markingsFor, marksFor, queueSheet, sheetFor, sheetFrameUrls, sheetKeys, sheetNeckLayers, sheetReady, sheetUrl } from './sheets';
-import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, FEATURES, breedById, breedDir, breedFrameUrls, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
+import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, FEATURES, breedById, breedDir, breedFrameUrls, breedLayerUrl, breedKey, breedReady, dogKey, layersFor, makeBreedAnim, queueBreed, shapeOption } from './breeds';
+import { isMyPetLayer, myPetCardUrl } from '../mypet/frames';
 import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLayersFor, catPatternById, catReady, catUrl, makeCatAnim, queueCat } from './cats';
 
 /**
@@ -13,7 +14,7 @@ import { CAT_FIT, CAT_ORIGIN_X, CAT_RES, catBodyOf, catFrameUrls, catKey, catLay
 function dogOf(c: PetChoice): PetChoice['dog'] {
   if (c.species !== 'dog' || !c.dog) return undefined;
   // the Wardrobe neck, face and back items are saved on the choice; the breed layers need them to draw them
-  return c.neck || c.face || c.back ? { ...c.dog, neck: c.neck, face: c.face, back: c.back } : c.dog;
+  return c.neck || c.face || c.back || c.myPet ? { ...c.dog, neck: c.neck, face: c.face, back: c.back, myPet: c.myPet } : c.dog;
 }
 
 /** The textures the pet is drawn with right now (a painted sheet, or the code-drawn pet). */
@@ -154,7 +155,7 @@ function poseLayers(c: PetChoice): { key: (p: Pose) => string; url: (p: Pose) =>
   const dog = dogOf(c);
   if (dog) {
     const b = dog.breed;
-    return layersFor(dog).map((l) => ({ key: (p) => `pet-${b}-${l.layer}-${p}`, url: (p) => `${breedDir(b)}${l.layer}-${p}.webp` }));
+    return layersFor(dog).map((l) => ({ key: (p) => `pet-${b}-${l.layer}-${p}`, url: (p) => breedLayerUrl(b, l.layer, p) }));
   }
   const sheet = sheetFor(c);
   if (sheet) {
@@ -262,7 +263,10 @@ export function extraLookFor(scene: Phaser.Scene, c: PetChoice, look: PetLook): 
 
 /** The pet's painted card picture (fully painted, not tinted), or none for the code-drawn pet. */
 export function cardArtUrl(c: PetChoice): string | undefined {
+  // a My Pet: its own painted card, while its pictures are on this phone and it's on its own body and coat
   const dog = dogOf(c);
+  const base = dog ? layersFor(dog)[0] : c.species === 'cat' ? catLayersFor(c)[0] : undefined;
+  if (base && isMyPetLayer(base.layer)) return myPetCardUrl(c.myPet);
   if (dog) {
     const b = breedById(dog.breed);
     if (!b) return undefined;
@@ -308,7 +312,7 @@ export function petFrameUrls(scene: Phaser.Scene, c: PetChoice, cache: Map<strin
   const marks = sheet ? marksFor(sheet, c) : [];
   const painted = sheet && sheetReady(scene, sheet, marks);
   if (!painted && !sheet && c.species === 'cat' && catReady(scene, c)) {
-    const ck = `cat|${c.palette}|${catPatternById(c.catPattern).id}|${catBodyOf(c).id}|${c.neck ? `${c.neck.id}:${c.neck.color ?? ''}` : ''}|${c.face?.id ?? ''}|${c.back ? `${c.back.id}:${c.back.color ?? ''}` : ''}`;
+    const ck = `cat|${c.myPet ?? ''}|${c.palette}|${catPatternById(c.catPattern).id}|${catBodyOf(c).id}|${c.neck ? `${c.neck.id}:${c.neck.color ?? ''}` : ''}|${c.face?.id ?? ''}|${c.back ? `${c.back.id}:${c.back.color ?? ''}` : ''}`;
     const hit = cache.get(ck);
     if (hit) return hit;
     const frames = catFrameUrls(scene, c);
