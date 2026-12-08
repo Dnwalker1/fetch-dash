@@ -8,7 +8,7 @@ import { BANDANAS, FEATURES, breedById, coatSwatch, shapeOption, type BreedId, t
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
-import { allLetters, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
+import { allLetters, LETTER_REPLAY_CHEST, replayChestOpen, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
 import { feedbackUrl, versionLine } from './feedback';
 import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, earnVideoPortrait, fetchAllowance, type ServerAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
@@ -177,7 +177,7 @@ function starRow(n: number): string {
 /** The F-E-T-C-H letters found on a level, for the trail map. */
 function letterLine(p: Progress, id: number): string {
   const got = p.letters[id] ?? '';
-  if (allLetters(p, id)) return 'All of F-E-T-C-H found!';
+  if (allLetters(p, id)) return replayChestOpen(id) ? `F-E-T-C-H found · all 5 again today: +${LETTER_REPLAY_CHEST} treats` : 'F-E-T-C-H found · replay chest won today';
   return `Letters ${[...LETTERS].map((c) => (got.includes(c) ? c : '_')).join(' ')}`;
 }
 
