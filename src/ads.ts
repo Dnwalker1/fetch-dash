@@ -9,6 +9,12 @@
 // The app decides whether an ad is due (at most one every few minutes, none
 // in the first runs of a session) and where it's needed shows a "Privacy
 // choices" button, so players can change their ad consent.
+//
+// While a full-screen ad is up (between runs or a "watch a video" reward),
+// the game's music and sound effects are held, and come back when it closes
+// (8 Dec 2026: Don heard the music playing on under the rewarded video).
+
+import { adSilence } from './audio/music';
 
 interface AdStatus {
   privacy: boolean;
@@ -69,6 +75,7 @@ export function adBreak(next: () => void): void {
     if (pending?.id !== id) return;
     window.clearTimeout(pending.timer);
     pending = undefined;
+    adSilence(false);
     next();
   };
   pending = { id, finish, timer: window.setTimeout(finish, NO_ANSWER_MS) };
@@ -95,6 +102,7 @@ export function showRewarded(cb: (earned: boolean) => void, placement: 'saveme' 
     if (rewardPending?.id !== id) return;
     window.clearTimeout(rewardPending.timer);
     rewardPending = undefined;
+    adSilence(false);
     cb(earned);
   };
   rewardPending = { id, cb: end, timer: window.setTimeout(() => end(false), NO_ANSWER_MS) };
@@ -119,15 +127,17 @@ w.__fetchDashAds = {
     addPrivacyButton(document.querySelector('#ui .card.home .headbtns'));
   },
   showing(id) {
-    // a video ad is up: wait for it to close
+    // a video ad is up: hush the game and wait for it to close
     if (rewardPending?.id === id) {
+      adSilence(true);
       window.clearTimeout(rewardPending.timer);
       const end = rewardPending.cb;
       rewardPending.timer = window.setTimeout(() => end(false), AD_MAX_MS);
       return;
     }
-    // The ad is up: wait for it to close
+    // The ad is up: hush the game and wait for it to close
     if (pending?.id !== id) return;
+    adSilence(true);
     window.clearTimeout(pending.timer);
     pending.timer = window.setTimeout(pending.finish, AD_MAX_MS);
   },

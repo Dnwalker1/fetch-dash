@@ -10,6 +10,8 @@ const MUTE_KEY = 'fetch-dash-muted';
 let ctx: AudioContext | undefined;
 let master: GainNode | undefined;
 let muted = loadMuted();
+/** A full-screen ad is up (src/ads.ts): every sound stays off until it closes. */
+let adHold = false;
 
 function loadMuted(): boolean {
   try {
@@ -25,7 +27,7 @@ export function isMuted(): boolean {
 
 export function setMuted(m: boolean): void {
   muted = m;
-  if (master) master.gain.value = m ? 0 : 0.6;
+  if (master && !adHold) master.gain.value = m ? 0 : 0.6;
   try {
     localStorage.setItem(MUTE_KEY, m ? '1' : '0');
   } catch {
@@ -39,10 +41,28 @@ export function unlock(): void {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.6;
+    master.gain.value = muted || adHold ? 0 : 0.6;
     master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state === 'suspended' && !adHold) void ctx.resume();
+}
+
+/**
+ * A full-screen ad (between runs, or a "watch a video" reward) opened or
+ * closed. The app shows the ad natively on top of the game, so the page
+ * never hears about it and its sound would play on under the ad. While the
+ * ad is up, every sound is silenced and the sound clock stops; when it
+ * closes, sound comes back as the speaker button left it.
+ */
+export function holdSoundForAd(on: boolean): void {
+  if (adHold === on) return;
+  adHold = on;
+  if (!ctx || !master) return;
+  const g = on || muted ? 0 : 0.6;
+  master.gain.cancelScheduledValues(ctx.currentTime);
+  master.gain.value = g;
+  if (on) void ctx.suspend().catch(() => undefined);
+  else if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
 }
 
 /** The shared sound output, once unlock() has made it (music.ts plays through it, so the speaker button mutes music too). */
