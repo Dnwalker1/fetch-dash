@@ -24,6 +24,42 @@ export interface Hero {
   /** 'live' = Design Your Pet made it; 'demo' = the stand-in made on the device. */
   source?: 'live' | 'demo';
   designId?: string;
+  /** When the server made it (ISO). The server keeps it SHIRT_LINK_DAYS. */
+  madeAt?: string;
+  /** Made after the "my pet's name, personal use only" tick: never offered on a shirt. */
+  personalUse?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Shirt links (8 Dec 2026): the end card opens the player's own portrait on
+// goodwookie.com, once the server says the Design Your Pet page can do it.
+
+const SHIRT_KEY = 'fetch-dash-shirt-links';
+export const SHIRT_LINK_DAYS = 7;
+
+export function shirtLinksOn(): boolean {
+  try {
+    return localStorage.getItem(SHIRT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setShirtLinks(on: boolean): void {
+  try {
+    localStorage.setItem(SHIRT_KEY, on ? '1' : '0');
+  } catch {
+    // asked again next time
+  }
+}
+
+/** The design to open on a shirt, when there is one the server still has. */
+export function shirtDesignId(h: Hero | null, now = Date.now()): string | undefined {
+  if (!h || h.source !== 'live' || !h.designId || h.personalUse || !h.madeAt) return undefined;
+  const age = now - new Date(h.madeAt).getTime();
+  // a little short of the server's 7 days, so the link never opens to "expired"
+  if (!(age >= 0) || age > SHIRT_LINK_DAYS * 864e5 - 6 * 36e5) return undefined;
+  return h.designId;
 }
 
 const HERO_KEY = 'fetch-dash-hero';
@@ -125,11 +161,42 @@ export function setServerPets(pets: PetCount[], totalUsed?: number): void {
   writePets(next);
 }
 
+// Extra portraits for a video, one a week (Don, 8 Dec 2026). The server
+// keeps the count; this is its last answer, so the card and the pop-up know.
+const VIDEO_KEY = 'fetch-dash-video-portraits';
+
+export interface VideoPortraits {
+  left: number;
+  ready: boolean;
+  next?: string;
+}
+
+export function videoPortraits(): VideoPortraits | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIDEO_KEY) ?? 'null') as VideoPortraits | null;
+    return v && typeof v.left === 'number' && typeof v.ready === 'boolean' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setVideoPortraits(v: VideoPortraits): void {
+  try {
+    localStorage.setItem(VIDEO_KEY, JSON.stringify(v));
+  } catch {
+    // asked again next time
+  }
+}
+
 /** Counts one portrait that came out, for this pet. */
 export function countPortrait(name: string): void {
   const k = petKey(name);
   if (!k) return;
   const pets = readPets();
+  // past this pet's 3 or the 9, it was an extra one
+  const total = Object.values(pets).reduce((n, p) => n + Math.max(0, p.used), 0);
+  const v = videoPortraits();
+  if (v && v.left > 0 && ((pets[k]?.used ?? 0) >= PORTRAITS_PER_PET || total >= TOTAL_PORTRAITS)) setVideoPortraits({ ...v, left: v.left - 1 });
   pets[k] = { name: pets[k]?.name || name.trim(), used: Math.min(PORTRAITS_PER_PET, (pets[k]?.used ?? 0) + 1) };
   writePets(pets);
 }
@@ -159,6 +226,8 @@ export interface Allowance {
   petName: string;
   /** Set when this pet can't have another free portrait. */
   blocked?: LimitReason;
+  /** The next portrait is an extra one, earned with a video. */
+  extra?: boolean;
 }
 
 export function allowanceFor(name: string): Allowance {
@@ -173,6 +242,11 @@ export function allowanceFor(name: string): Allowance {
   if (totalLeft <= 0) blocked = 'total';
   else if (isNew && newPetsLeft <= 0) blocked = 'pets';
   else if (petLeft <= 0) blocked = 'pet';
+  // an extra portrait from a video goes past a pet's 3 or the 9 (never a 4th pet)
+  const extra = videoPortraits()?.left ?? 0;
+  if (extra > 0 && (blocked === 'pet' || blocked === 'total') && !(isNew && newPetsLeft <= 0)) {
+    return { petLeft: extra, totalLeft: Math.max(totalLeft, extra), newPetsLeft, isNew, petName: mine?.name ?? name.trim(), extra: true };
+  }
   return { petLeft: Math.min(petLeft, totalLeft), totalLeft, newPetsLeft, isNew, blocked, petName: mine?.name ?? name.trim() };
 }
 

@@ -760,20 +760,46 @@
   flex: none; width: 88%; border-radius: 999px; font-size: calc(10 * var(--u)); padding: 0.32em 0; letter-spacing: 0.03em;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); animation: breathe 1.8s ease-in-out 0.6s infinite;
 }
-#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 46%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
+#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 54%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
 #ui .homescr .tile { display: flex; flex-direction: column; align-items: center; gap: calc(1 * var(--u)); background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
 #ui .homescr .tile i {
   width: 82%; aspect-ratio: 1; border-radius: 50%; border: calc(0.8 * var(--u)) solid var(--gold);
   background: radial-gradient(circle at 40% 35%, #fffdf6, #f3e7c9); display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 #ui .homescr .tile i svg { width: 58%; height: 58%; }
+#ui .homescr .tile i { position: relative; }
+#ui .homescr .tile i .badge { position: absolute; top: -8%; right: -8%; min-width: 1.5em; height: 1.5em; border-radius: 999px; background: #d8452f; color: #fff; font: bold calc(3 * var(--u))/1.5em Arial, sans-serif; font-style: normal; text-align: center; border: 2px solid #fff; }
+#ui .hc-body .mhead { font-size: 1.05em; margin: 0.6em 0 0.1em; color: var(--navy); }
+#ui .hc-body .mhead small { font-weight: normal; color: var(--slate); font-size: 0.8em; margin-left: 0.4em; }
+#ui .hc-body .mreward { color: #b8860b; font-weight: bold; white-space: nowrap; }
+#ui .hc-body .mdone { color: #2f8a3c; font-weight: bold; white-space: nowrap; }
 #ui .homescr .tile span { background: rgba(22, 32, 42, 0.88); color: var(--cream); border-radius: 999px; padding: 0.1em 0.7em; font-size: calc(2.9 * var(--u)); font-weight: bold; white-space: nowrap; }
 #ui .homescr .tile:hover i { filter: brightness(1.05); transform: translateY(-2px); }
+/* "Meet <pet>! Your hero is ready": a note between the logo and the treat
+   counter, over everything else on the home screen (it used to sit under the
+   level ribbon, and its link picked up the big portrait frame's style) */
 #ui .homescr .meet {
-  position: absolute; left: 50%; top: 4%; transform: translateX(-50%); background: var(--paper); border: 2px solid var(--gold); border-radius: 14px;
-  padding: 0.4em 1em; color: var(--navy); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); white-space: nowrap; animation: pop 0.4s ease-out;
+  position: absolute; left: 54%; top: 3.5%; transform: translateX(-50%); z-index: 6; max-width: 40%;
+  display: flex; align-items: center; gap: calc(2.4 * var(--u));
+  background: var(--paper); border: 2px solid var(--gold); border-radius: calc(3.4 * var(--u));
+  padding: calc(1.6 * var(--u)) calc(5.5 * var(--u)) calc(1.6 * var(--u)) calc(1.6 * var(--u));
+  color: var(--navy); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); font-size: calc(3.3 * var(--u)); line-height: 1.25;
+  animation: pop 0.4s ease-out; transition: opacity 0.3s, transform 0.3s;
 }
-#ui .homescr .meet .link { background: none; border: none; color: var(--rust); font: inherit; font-weight: bold; text-decoration: underline; cursor: pointer; }
+#ui .homescr .meet.gone { opacity: 0; transform: translateX(-50%) translateY(-20%); pointer-events: none; }
+#ui .homescr .meet:not(:has(.thumb)) { padding-left: calc(3.4 * var(--u)); }
+#ui .homescr .meet .thumb {
+  flex: none; width: calc(13 * var(--u)); height: calc(13 * var(--u)); padding: 0; border: 2px solid var(--gold); border-radius: calc(2 * var(--u));
+  overflow: hidden; cursor: pointer; background: var(--navy); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+#ui .homescr .meet .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#ui .homescr .meet .words { display: flex; flex-direction: column; align-items: flex-start; gap: calc(0.3 * var(--u)); min-width: 0; }
+#ui .homescr .meet .words b { font-size: 1.15em; }
+#ui .homescr .meet .link { background: none; border: none; padding: 0; color: var(--rust); font: inherit; font-weight: bold; text-decoration: underline; cursor: pointer; }
+#ui .homescr .meet .shut {
+  position: absolute; top: calc(0.8 * var(--u)); right: calc(1 * var(--u)); width: calc(4.6 * var(--u)); height: calc(4.6 * var(--u));
+  border: none; background: none; color: var(--slate); font: bold calc(4.2 * var(--u))/1 Arial, sans-serif; cursor: pointer; padding: 0;
+}
 #ui .homescr .homeerr { position: absolute; left: 3%; right: 52%; top: 30%; font-size: calc(3 * var(--u)); }
 #ui .homescr .bigportrait { border-radius: 0; }
 
@@ -988,3 +1014,30 @@
 #ui .treats p.wnote { margin: 0 0 0.6em; padding: 0.4em 0.7em; background: var(--cream); border: 1px solid var(--aged); border-radius: 8px; }
 #ui .card.end .double { display: block; margin: 0.4em 0 0.2em; }
 #ui .treats .buy { flex: none; min-width: 6.5em; }
+
+/* Limit pop-up: an extra portrait for a video, one a week */
+.limitpop .videoextra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 0 4px;
+}
+
+/* My Pet on the Photo step (mypetUi.ts) */
+#ui .mypet { margin: 0.6em 0 0.3em; padding: 0.55em 0.7em; border-radius: 12px; background: rgba(29, 43, 83, 0.07); border: 2px dashed rgba(29, 43, 83, 0.25); }
+#ui .mypet p { margin: 0 0 0.35em; }
+#ui .mypet .working { color: var(--rust); font-weight: bold; }
+#ui .mypet .btn { width: 100%; box-sizing: border-box; margin: 0.2em 0; }
+#ui .mypet small { display: block; opacity: 0.75; }
+#ui .mypet .error { margin: 0.2em 0; }
+#ui .mypets { margin-top: 0.4em; flex-wrap: wrap; }
+#ui .mpchip { display: inline-flex; align-items: center; gap: 2px; }
+#ui .mpchip.on .seg { outline: 3px solid var(--gold); }
+#ui .mpchip .x { border: 0; background: transparent; color: var(--rust); font-weight: bold; cursor: pointer; padding: 0 6px; min-height: 32px; }
+#ui .mypetmaking .bar { height: 10px; border-radius: 6px; background: rgba(29, 43, 83, 0.15); overflow: hidden; margin: 0.4em auto; width: 80%; }
+#ui .mypetmaking .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--rust)); transition: width 0.6s ease; }
+#ui .card.mypetdone { width: min(460px, 90vw); text-align: center; }
+/* the run strip is 8 frames of 189 x 112, shown at 1.25x */
+#ui .runstrip { width: 236px; height: 140px; margin: 0.3em auto; background-repeat: no-repeat; background-size: 1890px 140px; animation: mprun 0.5s steps(8) infinite; }
+@keyframes mprun { from { background-position: 0 0; } to { background-position: -1890px 0; } }

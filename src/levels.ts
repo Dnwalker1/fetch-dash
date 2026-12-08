@@ -139,7 +139,11 @@ export interface LevelDef {
   /**
    * Runs into the screen: the trail turns toward the horizon for `lengthM`
    * meters, with `gapM` of side-on trail between. Obstacles come in three
-   * lanes; `scenery` is what grows along the sides.
+   * lanes; `scenery` is what grows along the sides. (8 December, Don: the
+   * levels flipped between the two too quickly. Side-on stretches between
+   * runs are now at least 180 m (about 12-20 s; 300 m or more on the fast late levels), and the long horizon levels
+   * have two long runs with one real side-on stretch between, sized to the
+   * level's length: a run only starts if all of it fits before the finish.)
    */
   horizon?: {
     firstM: number;
@@ -643,7 +647,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'bird',
     gawk: ['butterfly', 'bird', 'den'],
-    horizon: { firstM: 70, lengthM: 190, gapM: [70, 100], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow', extras: ['ducks'], zones: [{ from: 0.5, kind: 'forest' }] },
+    horizon: { firstM: 70, lengthM: 230, gapM: [180, 210], obstacles: ['rock', 'log', 'stump'], scenery: 'meadow', extras: ['ducks'], zones: [{ from: 0.5, kind: 'forest' }] },
     boost: { springs: true, everyM: [120, 160], gold: true },
     theme: {
       skyTop: 0x8fd3ff,
@@ -674,7 +678,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'chicken',
     catChaser: 'mouse',
     gawk: ['crow', 'bird', 'den'],
-    horizon: { firstM: 60, lengthM: 220, gapM: [70, 110], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers', zones: [{ from: 0.35, to: 0.7, kind: 'boardwalk' }] },
+    horizon: { firstM: 60, lengthM: 380, gapM: [200, 240], obstacles: ['haybale', 'rock', 'pumpkin'], scenery: 'sunflowers', zones: [{ from: 0.35, to: 0.7, kind: 'boardwalk' }] },
     boost: { strips: true, everyM: [120, 160] },
     theme: {
       skyTop: 0x7fb6e0,
@@ -895,9 +899,9 @@ const SPECS: LevelSpec[] = [
     catChaser: 'lizard',
     gawk: ['hawk'],
     horizon: {
-      firstM: 40,
-      lengthM: 640,
-      gapM: [40, 60],
+      firstM: 60,
+      lengthM: 760,
+      gapM: [300, 340],
       obstacles: ['rock', 'cactus', 'tumbleweed'],
       scenery: 'canyon',
       extras: ['arch', 'roll', 'weave'],
@@ -1218,7 +1222,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'rabbit',
     catChaser: 'mouse',
     gawk: ['bird'],
-    horizon: { firstM: 40, lengthM: 620, gapM: [40, 60], obstacles: ['snowman', 'rock', 'sled'], scenery: 'snow', extras: ['weave'] },
+    horizon: { firstM: 60, lengthM: 600, gapM: [300, 340], obstacles: ['snowman', 'rock', 'sled'], scenery: 'snow', extras: ['weave'] },
     theme: {
       skyTop: 0x4a8ad8,
       skyBottom: 0xdcecfa,
@@ -1279,7 +1283,7 @@ const SPECS: LevelSpec[] = [
     dogChaser: 'mouse',
     catChaser: 'mouse',
     gawk: ['bird'],
-    horizon: { firstM: 40, lengthM: 600, gapM: [40, 60], obstacles: ['rock', 'crate', 'barrel'], scenery: 'mine', dark: true, extras: ['arch'] },
+    horizon: { firstM: 60, lengthM: 700, gapM: [300, 340], obstacles: ['rock', 'crate', 'barrel'], scenery: 'mine', dark: true, extras: ['arch'] },
     theme: {
       skyTop: 0x6a8ac0,
       skyBottom: 0xe8c8a0,
@@ -1343,7 +1347,7 @@ const SPECS: LevelSpec[] = [
     gravity: 0.6,
     ball: 'moon-ball',
     arrive: 'Comet Run! Jumps float up here',
-    horizon: { firstM: 40, lengthM: 620, gapM: [40, 60], obstacles: ['ice-rock', 'ice-crater'], scenery: 'comet', extras: ['roll'] },
+    horizon: { firstM: 60, lengthM: 840, gapM: [300, 340], obstacles: ['ice-rock', 'ice-crater'], scenery: 'comet', extras: ['roll'] },
     theme: {
       skyTop: 0x060818,
       skyBottom: 0x1a2a5a,

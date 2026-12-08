@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Theme } from '../levels';
+import { artFromFile } from './artFiles';
 import { blade, circle, css, ellipse, grain, leaf, lin, mix, paint, rad, rrect, seeded, shade, type Ctx } from './paint';
 
 /**
@@ -632,10 +633,11 @@ export function paintGround(scene: Phaser.Scene, levelId: number, t: Theme): str
     else if (t.tufts === 'floor') paintFloor(c, t);
     else paintGrass(c, t);
   });
-  if (tex) {
-    // columns in canvas pixels (the canvas is painted at the render scale)
-    const res = (tex.customData as { res?: number }).res ?? 1;
-    for (let i = 0; i < W / GROUND_COL; i++) tex.add(i, 0, i * GROUND_COL * res, 0, GROUND_COL * res, H * res);
+  // columns in texture pixels (the canvas is painted at the render scale; a painted file is 2x)
+  const t2 = tex ?? (artFromFile(key) && scene.textures.exists(key) ? scene.textures.get(key) : null);
+  if (t2 && !t2.has('0')) {
+    const res = (t2.customData as { res?: number }).res ?? t2.getSourceImage().width / W;
+    for (let i = 0; i < W / GROUND_COL; i++) t2.add(i, 0, i * GROUND_COL * res, 0, GROUND_COL * res, H * res);
   }
   return key;
 }

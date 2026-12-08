@@ -26,14 +26,35 @@ export const REMOVE_ADS = 'fd_remove_ads';
 /**
  * Where a store's ID differs from the game's. On the App Store, Remove ads is
  * fd_remove_ads2: the first fd_remove_ads was deleted (6 Dec 2026) and Apple
- * never lets a deleted product ID be used again. Both are on the no_ads
+ * never lets a deleted product ID be used again. Both are on the Remove ads
  * entitlement in RevenueCat, which is what turns ads off.
  */
 const STORE_IDS: Record<string, string> = Platform.OS === 'ios' ? { [REMOVE_ADS]: 'fd_remove_ads2' } : {};
 const storeId = (gameId: string) => STORE_IDS[gameId] ?? gameId;
 const gameId = (store: string) => Object.keys(STORE_IDS).find((k) => STORE_IDS[k] === store) ?? store;
-/** The RevenueCat entitlement that Remove ads unlocks. */
-export const NO_ADS_ENTITLEMENT = 'no_ads';
+/**
+ * The RevenueCat entitlement that Remove ads unlocks. The project's is named
+ * fetch_dash_revenue (Don, 8 Dec 2026); no_ads is the name in the setup notes,
+ * kept so either works.
+ */
+export const NO_ADS_ENTITLEMENTS = ['fetch_dash_revenue', 'no_ads'];
+
+/** Remove ads product IDs in either store. */
+const REMOVE_ADS_IDS = [REMOVE_ADS, 'fd_remove_ads2'];
+
+/**
+ * Remove ads is owned when its entitlement is active, or, as a backstop
+ * if the product isn't attached to the entitlement in RevenueCat (7 Dec 2026:
+ * a Play purchase went through but the row still said $2.99), when the
+ * customer has bought the Remove ads product itself. It's one-time, so once
+ * bought it stays; a refund takes it out of RevenueCat's list.
+ */
+function ownsRemoveAds(info: CustomerInfo): boolean {
+  if (NO_ADS_ENTITLEMENTS.some((e) => info.entitlements.active[e])) return true;
+  const ids = [...info.allPurchasedProductIdentifiers, ...info.nonSubscriptionTransactions.map((t) => t.productIdentifier)];
+  // Play can report an ID with a ":base-plan" part
+  return ids.some((id) => REMOVE_ADS_IDS.includes(id.split(':')[0]));
+}
 
 const KEY = Platform.select({
   android: process.env.EXPO_PUBLIC_RC_ANDROID_KEY,
@@ -138,7 +159,7 @@ class Store {
    * earlier purchase counts as known, so a reinstall doesn't hand packs out again.
    */
   private async takeInfo(info: CustomerInfo): Promise<void> {
-    const noAds = !!info.entitlements.active[NO_ADS_ENTITLEMENT];
+    const noAds = ownsRemoveAds(info);
     if (noAds !== this.status.removeAds) this.set({ removeAds: noAds });
     const packs = info.nonSubscriptionTransactions
       .filter((t) => t.productIdentifier in PACKS)
@@ -160,6 +181,16 @@ class Store {
       // known again from RevenueCat next launch
     }
     if (add.length) this.sendGrants();
+  }
+
+  /** The store says Remove ads is bought: turn ads off and remember it. */
+  private async noAdsOwned(): Promise<void> {
+    this.set({ removeAds: true });
+    try {
+      await SecureStore.setItemAsync(NO_ADS_KEY, '1');
+    } catch {
+      // known again from RevenueCat next launch
+    }
   }
 
   private async savePending(): Promise<void> {
@@ -210,10 +241,21 @@ class Store {
       // the pack's grant goes out from takeInfo, with any other new purchase
       const { customerInfo } = await Purchases.purchaseStoreProduct(product);
       await this.takeInfo(customerInfo);
+      // the store took the money: Remove ads is on, even before RevenueCat's info says so
+      if (productId === REMOVE_ADS && !this.status.removeAds) await this.noAdsOwned();
       done('ok');
     } catch (e) {
       const code = (e as { code?: string }).code;
-      if ((e as { userCancelled?: boolean }).userCancelled || code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) done('cancelled');
+      if (code === PURCHASES_ERROR_CODE.PRODUCT_ALREADY_PURCHASED_ERROR && productId === REMOVE_ADS) {
+        // "You already own this item": bought before (another phone, or the row didn't update)
+        try {
+          await this.takeInfo(await Purchases.restorePurchases());
+        } catch {
+          // the store said it's owned; that's enough
+        }
+        if (!this.status.removeAds) await this.noAdsOwned();
+        done('ok');
+      } else if ((e as { userCancelled?: boolean }).userCancelled || code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) done('cancelled');
       else if (code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR) done('pending');
       else done('failed');
     } finally {

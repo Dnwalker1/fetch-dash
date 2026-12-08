@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { connectStore } from '../store';
+import { connectStore, freeBonusLeft, watchForBonus } from '../store';
+import { GHOST_STEP_MS, ghostAt, loadGhost, offerGhost, runTime, type Ghost } from '../ghost';
 import { track } from '../analytics';
 import { makeTextures } from '../art/textures';
 import { paintProps } from '../art/props';
@@ -7,10 +8,10 @@ import { paintCritters } from '../art/critters';
 import { paintCritters2 } from '../art/critters2';
 import { denFiles, paintDen, paintProps2 } from '../art/props2';
 import { artScale, outlined, resized, resOf } from '../art/paint';
-import { ALWAYS_ART, artBox, artFromFile, markArt, queueArt } from '../art/artFiles';
+import { ALWAYS_ART, artBox, artFromFile, ledgeArtKeys, markArt, queueArt } from '../art/artFiles';
 import { GROUND_COL, GROUND_TILE, GROUND_TOP, paintGround } from '../art/ground';
 import { FG_H, FG_SPEED, paintForeground } from '../art/foreground';
-import { LEDGE_H, ledgeTexture, pillarTexture } from '../art/ledges';
+import { LEDGE_H, ledgeTexture, pillarIsArt, pillarTexture } from '../art/ledges';
 import { TUNNEL_CEILING, paintDigSpot, paintRoots, paintTunnel } from '../art/tunnel';
 import { makeLevelArt } from '../art/levelArt';
 import { makeLevelArt2 } from '../art/levelArt2';
@@ -68,7 +69,7 @@ interface Distraction {
 /** A stone shelf in a climbing section. Its picture's left edge is at img.x; `top` is where the pet stands. */
 interface Ledge {
   img: Img;
-  pillars: Img[];
+  pillars: (Img | Phaser.GameObjects.TileSprite)[];
   w: number;
   top: number;
 }
@@ -122,6 +123,23 @@ interface Greet {
  * `lift` is the push up (px/s/s) on top of cancelling the level's gravity.
  */
 const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
+/**
+ * Steering the rocket pack (8 December, Don: "more stable, with more
+ * directional control, not only rise and fall"). A finger held down holds
+ * the pet where it is (a hover); sliding the finger moves the pet the same
+ * way, up, down, forward and back, by `gain` times as far (anywhere on the
+ * screen, so the thumb never covers the pet). Let go and it glides down
+ * gently. On a keyboard: Up or Space flies up, Down dives, Left and Right
+ * move back and forward, nothing held glides down.
+ *   gain      how far the pet moves for each pixel the finger slides
+ *   follow    how quickly the pet catches up with where the finger puts it (per second)
+ *   maxVy/maxVx  its top speed up and down, and back and forth (px/s)
+ *   ease      how quickly it gets up to a speed (px/s/s), so nothing is twitchy
+ *   glide     how fast it sinks with nothing held (px/s); the old free fall reached 460
+ *   back/ahead  how far behind and in front of its usual place it can fly (px)
+ *   home      how fast it drifts back to its usual place with nothing held (px/s)
+ */
+const STEER = { gain: 1.5, follow: 7, maxVy: 480, maxVx: 380, ease: 2600, glide: 150, back: 70, ahead: 300, home: 40 };
 /**
  * Boost rings while flying the rocket pack (1 December, from the runner ads):
  * a glowing hoop at the end of some treat trails. Fly through it for more
@@ -284,6 +302,20 @@ const JUMP_FLOAT_MS = 200;
 const TREAT_HIT = 36;
 /** After a jump comes down, this long (s) to react before the next thing on the trail. */
 const LAND_REACT_S = 0.45;
+/** A run into the screen near the finish is cut to fit, down to this share of its length (8 December). */
+const HORIZON_MIN = 0.6;
+/**
+ * Where a jump over an obstacle comes down: this share of the way along the
+ * jump past the obstacle (a jump that went up a little late) plus `px`.
+ */
+const LAND_AFTER = { share: 0.75, px: 60 };
+/**
+ * What comes after a rock or a crater on a low-gravity level (8 December):
+ * the share of treat rows that arc over it, sit on the ground past the
+ * landing, or hang high past the landing (the rest); and the share of power
+ * bones up along the jump (the rest go on the ground past the landing).
+ */
+const AFTER_ROCK = { over: 0.45, ground: 0.3, powerUp: 0.5 };
 /** At the finish the pet slows from a run to a stop over this long (s). */
 const FINISH_STOP_S = 0.8;
 /** No distraction for this long (ms) after a run into the screen or a tunnel ends. */
@@ -326,6 +358,8 @@ type SniffPrize = { kind: 'letter'; ch: string } | { kind: 'gold' } | { kind: 'p
 
 /** The title screen shows once per launch, not each time the scene restarts. */
 let titleShown = false;
+/** The level whose last run was lost (a retry there can start with a free bonus for a video) */
+let lostOn: number | undefined;
 
 /** Bumps a run can take: the first ones make the pet stumble, the last one ends the run. */
 const PAWS = 3;
@@ -629,6 +663,8 @@ export class GameScene extends Phaser.Scene {
   private horizon?: HorizonRun;
   private nextHorizonAt = Infinity;
   private horizonAt = Infinity;
+  /** How long the coming run into the screen is (px), when it was cut to fit before the finish. */
+  private horizonLenPx?: number;
   // Night Woods: the dark, with the pet's light cut out of it
   private nightLight?: Img;
   // The Moon: the pet's space helmet
@@ -654,6 +690,11 @@ export class GameScene extends Phaser.Scene {
   private runPowers = 0;
   /** a bonus picked on the "Tap to run" screen, paid for from the treat jar */
   private boost?: PowerKind;
+  /** the start bonus was paid for with a video, not treats */
+  private boostFree = false;
+  /** Ghost run (ghost.ts): this run as it is recorded, and the best run racing alongside */
+  private ghostRec?: { ms: number; d: number[]; h: number[] };
+  private ghost?: { run: Ghost; sprite: Phaser.GameObjects.Sprite; label: Phaser.GameObjects.Text };
   private boostUi?: Phaser.GameObjects.Container;
 
   // Secrets: the F-E-T-C-H letters and the sniff spots
@@ -744,6 +785,8 @@ export class GameScene extends Phaser.Scene {
 
   private distraction?: Distraction;
   private returning = false;
+  /** Sideways speed while steering the rocket pack (px/s): see steerRocket. */
+  private rocketVx = 0;
   // A jump or slide pressed while the pet was turned around; done right after the call-back
   private pendingMove?: { kind: 'jump' | 'slide'; at: number };
   private downKey?: Phaser.Input.Keyboard.Key;
@@ -758,6 +801,10 @@ export class GameScene extends Phaser.Scene {
   private layers: { tile: Phaser.GameObjects.TileSprite; factor: number }[] = [];
 
   private pointerStart?: { x: number; y: number; handled: boolean };
+  /** Steering the rocket pack with a finger: where the finger last was (screen px), and where it puts the pet (game px). */
+  private steer?: { x: number; y: number; tx: number; ty: number };
+  private leftKey?: Phaser.Input.Keyboard.Key;
+  private rightKey?: Phaser.Input.Keyboard.Key;
 
   constructor() {
     super('game');
@@ -900,6 +947,7 @@ export class GameScene extends Phaser.Scene {
     this.nextSwimAt = this.level.swim ? this.level.swim.firstM * SCORE.pixelsPerMeter : Infinity;
     this.horizon = undefined;
     this.horizonAt = Infinity;
+    this.horizonLenPx = undefined;
     this.nextHorizonAt = this.level.horizon ? this.level.horizon.firstM * SCORE.pixelsPerMeter : Infinity;
     this.nightLight = undefined;
     this.helmet = undefined;
@@ -1200,6 +1248,8 @@ export class GameScene extends Phaser.Scene {
     keys?.on('keyup-SPACE', () => (this.spaceDown = false));
     this.downKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN, false);
     this.upKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.UP, false);
+    this.leftKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT, false);
+    this.rightKey = keys?.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT, false);
     keys?.on('keydown-DOWN', (e: KeyboardEvent) => {
       if (cardsOpen()) return;
       // Holding the key fires it over and over. Those repeats only keep a
@@ -1248,6 +1298,7 @@ export class GameScene extends Phaser.Scene {
       // (with a rocket pack on, a finger down is the rocket: no tap or swipe when it lifts)
       if (this.rocket && this.state === 'playing') {
         start.handled = true;
+        this.steer = { x, y, tx: this.pet.x, ty: this.petBody.center.y };
         return;
       }
       if (this.state === 'playing' && !this.paused) {
@@ -1264,6 +1315,20 @@ export class GameScene extends Phaser.Scene {
     };
     const move = (x: number, y: number) => {
       const s = this.pointerStart;
+      // (with the rocket pack on, sliding the finger steers: see updateRocket)
+      if (s && this.steer) {
+        // (a pack picked up with the finger already down starts steering from here)
+        if (Number.isNaN(this.steer.x)) {
+          this.steer.x = x;
+          this.steer.y = y;
+        }
+        const k = STEER.gain * this.scale.displayScale.y;
+        this.steer.tx += (x - this.steer.x) * k;
+        this.steer.ty += (y - this.steer.y) * k;
+        this.steer.x = x;
+        this.steer.y = y;
+        return;
+      }
       if (!s || s.handled) return;
       const dy = y - s.y;
       const dx = x - s.x;
@@ -1281,6 +1346,7 @@ export class GameScene extends Phaser.Scene {
     const up = () => {
       const s = this.pointerStart;
       this.pointerStart = undefined;
+      this.steer = undefined;
       this.holdTimer?.remove();
       this.setBrake(false);
       if (s && !s.handled) this.onTap();
@@ -1559,12 +1625,17 @@ export class GameScene extends Phaser.Scene {
     }
     // a bonus bought on the start screen comes on once the pet is off and running
     const boost = this.boost;
+    const free = this.boostFree;
     this.boost = undefined;
-    if (boost && !this.tut && this.progress.bonusTreats >= POWERS[boost].price) {
-      this.progress.bonusTreats -= POWERS[boost].price;
-      saveProgress(this.progress);
+    this.boostFree = false;
+    if (boost && !this.tut && (free || this.progress.bonusTreats >= POWERS[boost].price)) {
+      if (!free) {
+        this.progress.bonusTreats -= POWERS[boost].price;
+        saveProgress(this.progress);
+      }
       this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
     }
+    this.startGhost();
     this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
     this.chalHud.forEach((h) => h.setVisible(!this.tut));
     // each level has its own tune; a boss chase has its boss's take on the chase tune
@@ -1629,6 +1700,8 @@ export class GameScene extends Phaser.Scene {
       powers: this.runPowers,
     } as const;
     queueMicrotask(() => recordRun(this.progress, run));
+    if (!this.boss && !this.daily) lostOn = won ? undefined : this.level.id;
+    this.endGhost(won);
 
     if (this.boss) {
       this.endBoss(reason, won, finished);
@@ -1849,6 +1922,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.state !== 'playing' || this.paused) return;
+    this.updateGhost(deltaMs);
     if (this.skyDue && this.petBody.bottom < -30) {
       this.goSky();
       return;
@@ -2016,14 +2090,23 @@ export class GameScene extends Phaser.Scene {
         const species = this.choice.species;
         this.endRun(CHASERS[species === 'cat' ? this.level.catChaser : this.level.dogChaser].ranOff);
       }
+    } else if (this.rocket) {
+      // (steering the rocket pack: see steerRocket)
+      this.petBody.setVelocityX(this.rocketVx);
     } else if (this.returning) {
-      if (this.pet.x < PET.homeX - 4) {
-        this.petBody.setVelocityX(260);
+      // back to its place: from behind after a chase, or from in front after flying ahead with the rocket pack
+      const d = PET.homeX - this.pet.x;
+      if (Math.abs(d) > 4) {
+        this.petBody.setVelocityX(Math.sign(d) * 260);
       } else {
         this.petBody.setVelocityX(0);
         this.pet.x = PET.homeX;
         this.returning = false;
       }
+    } else if (Math.abs(this.pet.x - PET.homeX) > 4) {
+      // (anything that left it out of place, such as a rocket pack that came off, walks it back)
+      this.returning = true;
+      this.petBody.setVelocityX(0);
     } else {
       this.petBody.setVelocityX(0);
     }
@@ -2168,7 +2251,10 @@ export class GameScene extends Phaser.Scene {
     }
     const hz = this.level.horizon;
     // (Burrow Run's dark run is in the tunnel: see above)
-    if (hz && !this.level.dig?.burrow && this.distancePx >= this.nextHorizonAt && remainingPx > hz.lengthM * SCORE.pixelsPerMeter + 2600) {
+    // (a run that would run into the finish is cut to fit, down to HORIZON_MIN of its length; shorter than that, the trail stays side-on)
+    const hzRoom = remainingPx - 2600 - GAME_WIDTH * 0.7;
+    if (hz && !this.level.dig?.burrow && this.distancePx >= this.nextHorizonAt && hzRoom >= hz.lengthM * SCORE.pixelsPerMeter * HORIZON_MIN) {
+      this.horizonLenPx = Math.min(hz.lengthM * SCORE.pixelsPerMeter, hzRoom);
       this.turnToHorizon();
       return;
     }
@@ -2250,7 +2336,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.placeObstacle(x, kind);
     }
-    if (this.powerDue()) this.spawnPowerBone(x + 240, this.groundAt(x + 240) - 36);
+    if (this.powerDue()) this.spawnPowerAfter(x, kind);
     else if (Math.random() < SPAWN.treatChance || this.lettersDue.length) this.spawnTreats(x, kind);
 
     // Gaps grow with speed so the game stays fair as it speeds up
@@ -2419,12 +2505,62 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Treats on the Moon. A floaty jump carries the pet a long way, so the
-   * usual rows (on the ground just past the obstacle, or high up after it)
-   * fell where the pet was still in the air, or needed a second, perfectly
-   * timed jump. Here they go where the pet already is: in an arc along the
-   * jump over the obstacle (a little under the top, so a full jump and a
-   * short hop both get them), or along the ground under something to slide under.
+   * The jump over an obstacle at x, at today's speed: how long it's in the
+   * air (s), how far it carries (px), and how far past x a jump that went up
+   * a little late comes down, plus a moment to get going again.
+   */
+  private jumpOver(x: number): { air: number; carry: number; landX: number } {
+    const g = this.physics.world.gravity.y;
+    const lift = this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1;
+    const air = (2 * -PET.jumpVelocity * lift) / g;
+    const carry = Math.max(150, this.speed) * air;
+    return { air, carry, landX: x + carry * LAND_AFTER.share + LAND_AFTER.px };
+  }
+
+  /** Nothing new on the trail until the pet has had room to land after `endX` (px from the screen's left) and react. */
+  private keepClearTo(endX: number): void {
+    const { air } = this.jumpOver(endX);
+    this.lastObstacleEnd = Math.max(this.lastObstacleEnd, this.distancePx + endX + Math.max(150, this.speed) * air * 0.6 - this.baseSpeed * (air + LAND_REACT_S));
+  }
+
+  /**
+   * A power bone after the obstacle at x. It used to sit on the ground 240 px
+   * past it, where the pet was still in the air from jumping it (on the Moon
+   * always, and on fast levels too: Don, 8 Dec). Now it's either up along the
+   * jump over the obstacle, or on the ground past where that jump comes down.
+   */
+  private spawnPowerAfter(x: number, kind: ObstacleKind): void {
+    const { landX } = this.jumpOver(x);
+    if (!OBSTACLES[kind].slide && Math.random() < AFTER_ROCK.powerUp) {
+      const y = this.arcY(x, x + Phaser.Math.Between(-20, 20), 0.8);
+      this.spawnPowerBone(x, y);
+      return;
+    }
+    const bx = Math.max(x + 240, landX + 40);
+    this.spawnPowerBone(bx, this.groundAt(bx) - 36);
+    this.keepClearTo(bx + 30);
+  }
+
+  /** The height (y) at tx of a full jump that peaks over x, a share `top` of the way up, through the middle of the pet. */
+  private arcY(x: number, tx: number, top: number): number {
+    const g = this.physics.world.gravity.y;
+    const v = -PET.jumpVelocity * (this.level.gravity ? 1.2 * Math.sqrt(this.level.gravity) : 1);
+    const peak = ((v * v) / (2 * g)) * top;
+    const dt = (tx - x) / Math.max(150, this.speed);
+    return this.groundAt(x) - (peak - (g * dt * dt) / 2) - this.petH * 0.45;
+  }
+
+  /**
+   * Treats on the Moon. A floaty jump carries the pet a long way, so treats
+   * just past an obstacle fall where it's still in the air (Don, 8 Dec: "very
+   * hard to land on"). They go where the pet can be, mixed up so a run isn't
+   * the same arc every time (AFTER_ROCK):
+   *   over   an arc along the jump over the obstacle (a little under the top,
+   *          so a full jump and a short hop both get them)
+   *   ground a low line on the ground past where the jump comes down
+   *   high   a line at jump height past the landing: land, then jump again
+   * or along the ground under something to slide under. The trail stays clear
+   * until after the ones past the landing.
    */
   private spawnFloatTreats(x: number, kind: ObstacleKind): void {
     const made: Img[] = [];
@@ -2436,18 +2572,36 @@ export class GameScene extends Phaser.Scene {
       this.letterInto(made[3]);
       return;
     }
-    const g = this.physics.world.gravity.y;
-    const v = -PET.jumpVelocity * 1.2 * Math.sqrt(this.level.gravity ?? 1);
-    const peak = ((v * v) / (2 * g)) * 0.85;
-    const speed = Math.max(150, this.speed);
-    const gy = this.groundAt(x);
-    for (let i = 0; i < 4; i++) {
-      const tx = x + (i - 1.5) * 70;
-      const dt = (tx - x) / speed;
-      made.push(this.addTreat(tx, gy - (peak - (g * dt * dt) / 2) - this.petH * 0.45));
+    const roll = Math.random();
+    const { landX } = this.jumpOver(x);
+    if (roll < AFTER_ROCK.over) {
+      for (let i = 0; i < 4; i++) {
+        const tx = x + (i - 1.5) * 70;
+        made.push(this.addTreat(tx, this.arcY(x, tx, 0.85)));
+      }
+      // a letter that's due rides along, near the top of the arc
+      this.letterInto(made[2]);
+      return;
     }
-    // a letter that's due rides along, near the top of the arc
+    if (roll < AFTER_ROCK.over + AFTER_ROCK.ground) {
+      for (let i = 0; i < 4; i++) {
+        const tx = landX + i * 48;
+        made.push(this.addTreat(tx, this.groundAt(tx) - 30));
+      }
+      this.letterInto(made[3]);
+      this.keepClearTo(landX + 3 * 48 + 30);
+      return;
+    }
+    // high, past the landing: a jump from the flat gets them (centred on a jump taken at its first treat)
+    const { carry } = this.jumpOver(landX);
+    const mid = landX + 60 + carry * 0.5;
+    for (let i = 0; i < 4; i++) {
+      const tx = mid + (i - 1.5) * 60;
+      made.push(this.addTreat(tx, this.arcY(mid, tx, 0.8)));
+    }
     this.letterInto(made[2]);
+    this.keepClearTo(mid + carry * 0.5);
+    this.hint('high-treats', this.say('Jump for the high treats!', 'Hold Space to jump higher for the high treats!'));
   }
 
   /**
@@ -2904,8 +3058,13 @@ export class GameScene extends Phaser.Scene {
       const pillars = (w > 300 ? [0.25, 0.75] : [0.5]).map((f) => {
         const px = st.x + w * f;
         const pk = pillarTexture(this, c.style);
+        const ph = this.groundAt(px) - (top + LEDGE_H - 8) + 6;
+        // Elon's painted pillar tiles top to bottom, so it's shown at its height, not stretched
+        if (pillarIsArt(this, c.style)) {
+          return this.add.tileSprite(px, top + LEDGE_H - 8, 44, ph, pk).setOrigin(0.5, 0).setTileScale(artScale(this, pk)).setDepth(0.94);
+        }
         const p = this.art(this.add.image(px, top + LEDGE_H - 8, pk).setOrigin(0.5, 0).setDepth(0.94));
-        p.displayHeight = this.groundAt(px) - (top + LEDGE_H - 8) + 6;
+        p.displayHeight = ph;
         return p;
       });
       this.ledges.push({ img, pillars, w, top });
@@ -3277,7 +3436,7 @@ export class GameScene extends Phaser.Scene {
         boss: bossChase ? this.horizonBoss() : undefined,
       },
       // (a boss chase runs until the ball is caught)
-      bossChase ? 1e9 : hz.lengthM * SCORE.pixelsPerMeter,
+      bossChase ? 1e9 : (this.horizonLenPx ?? hz.lengthM * SCORE.pixelsPerMeter),
     );
     // what was on the side-on trail is left behind (its treats don't count)
     this.leaveTreatsBehind();
@@ -3291,6 +3450,7 @@ export class GameScene extends Phaser.Scene {
   private exitHorizon(): void {
     const h = this.horizon!;
     this.horizon = undefined;
+    this.horizonLenPx = undefined;
     h.destroy();
     const hz = this.level.horizon!;
     this.nextHorizonAt = this.distancePx + Phaser.Math.Between(hz.gapM[0], hz.gapM[1]) * SCORE.pixelsPerMeter;
@@ -3362,9 +3522,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const drop = paintedWithSloth(this.choice) ? HELMET.chewyDrop * this.helmetBaseH : 0;
-    let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+    const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
     const dy = (o.y + drop - sp.originY * sp.frame.realHeight) * sp.scaleY;
-    if (sp.flipX) dx = -dx;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
     const tall = HELMET.size[this.choice.species === 'cat' ? 'cat' : 'dog'] * this.helmetBaseH * Math.abs(sp.scaleY);
@@ -3668,7 +3827,10 @@ export class GameScene extends Phaser.Scene {
         p.x -= dx;
         // stand the pillar on the ground under it, over the hills too
         const top = l.top + LEDGE_H - 8;
-        p.displayHeight = this.groundAt(p.x) - top + 6;
+        const h = this.groundAt(p.x) - top + 6;
+        // (a painted pillar tiles: it grows, a code-painted one stretches)
+        if (p instanceof Phaser.GameObjects.TileSprite) p.setSize(p.width, h);
+        else p.displayHeight = h;
       }
       if (l.img.x + l.w > -40) return true;
       l.img.destroy();
@@ -4002,14 +4164,104 @@ export class GameScene extends Phaser.Scene {
           this.toast(`${def.name} needs ${def.price} treats in the jar`, color);
           return;
         }
+        if (this.boostFree) {
+          this.toast(`Your free ${POWERS[this.boost!].name} comes on when you start`, color);
+          return;
+        }
         this.boost = this.boost === kind ? undefined : kind;
         refresh();
         if (this.boost) this.toast(`${def.name} comes on when you start`, color);
       });
     });
-    if (this.boost && jar < POWERS[this.boost].price) this.boost = undefined;
+    if (this.boost && !this.boostFree && jar < POWERS[this.boost].price) this.boost = undefined;
     refresh();
+    // Retrying a level just lost: a free bonus for a short video (a few a day, phone app only)
+    if (lostOn === this.level.id && !this.boostFree && rewardedReady() && freeBonusLeft()) {
+      const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold', color: '#16202a', resolution: RENDER_SCALE };
+      const bg = this.add.rectangle(0, 48, 300, 34, 0xffe9a8, 0.96).setStrokeStyle(2, 0xc79a3e).setInteractive({ useHandCursor: true });
+      const label = this.add.text(0, 48, '🎬 Watch a video for a free bonus', { ...font, fontSize: '15px' }).setOrigin(0.5);
+      c.add([bg, label]);
+      bg.on('pointerdown', () => {
+        this.uiTap = true;
+        bg.disableInteractive();
+        watchForBonus((earned) => {
+          if (!earned || this.state !== 'ready') {
+            bg.setInteractive({ useHandCursor: true });
+            return;
+          }
+          const kind = Phaser.Utils.Array.GetRandom([...POWER_KINDS]);
+          this.boost = kind;
+          this.boostFree = true;
+          refresh();
+          bg.destroy();
+          label.destroy();
+          this.toast(`Free ${POWERS[kind].name}! It comes on when you start`, color);
+        });
+      });
+    }
     this.boostUi = c;
+  }
+
+  // ---------- Ghost run: race your own best (ghost.ts) ----------
+
+  /** A level run (not the tutorial, a boss chase or the Daily Trail) records itself, and races the best one so far. */
+  private startGhost(): void {
+    this.ghost?.sprite.destroy();
+    this.ghost?.label.destroy();
+    this.ghost = undefined;
+    this.ghostRec = undefined;
+    if (this.tut || this.boss || this.daily) return;
+    this.ghostRec = { ms: 0, d: [], h: [] };
+    const run = loadGhost(this.level.id);
+    if (!run) return;
+    const sprite = this.add.sprite(-200, 0, this.petSprite.texture.key, this.petSprite.frame.name).setOrigin(this.petSprite.originX, 1).setAlpha(0.38).setTint(0xcfe8ff).setDepth(1.95).setVisible(false);
+    const label = this.add
+      .text(-200, 0, `Best ${runTime(run.ms)}`, { fontFamily: 'Arial, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', resolution: RENDER_SCALE })
+      .setOrigin(0.5, 1)
+      .setAlpha(0.8)
+      .setShadow(0, 1, 'rgba(0,0,0,0.5)', 2)
+      .setDepth(1.96)
+      .setVisible(false);
+    this.ghost = { run, sprite, label };
+  }
+
+  /** Each frame of a run: a sample every GHOST_STEP_MS, and the ghost moved to where the best run was at this time. */
+  private updateGhost(deltaMs: number): void {
+    const rec = this.ghostRec;
+    if (!rec) return;
+    rec.ms += deltaMs;
+    const air = Math.max(0, this.groundAt(this.pet.x) - (this.pet.y + this.pet.height / 2));
+    while (rec.d.length * GHOST_STEP_MS <= rec.ms) {
+      rec.d.push(Math.round(this.distancePx));
+      rec.h.push(Math.round(air));
+    }
+    const g = this.ghost;
+    if (!g) return;
+    const at = ghostAt(g.run, rec.ms);
+    const x = at ? PET.homeX + (at.d - this.distancePx) : NaN;
+    // only on the plain trail: in the 3D horizon runs, the rocket pack or the sky it would be in the wrong place
+    const show = !!at && x > -80 && x < GAME_WIDTH + 80 && !this.horizon && !this.rocket && !this.inSky && Math.abs(x - this.pet.x) > 6;
+    g.sprite.setVisible(show);
+    g.label.setVisible(show);
+    if (!show || !at) return;
+    const sp = this.petSprite;
+    if (g.sprite.texture.key !== sp.texture.key || g.sprite.frame.name !== sp.frame.name) g.sprite.setTexture(sp.texture.key, sp.frame.name);
+    const y = this.groundAt(x) - at.h;
+    g.sprite.setPosition(x, y).setScale(sp.scaleX, sp.scaleY).setFlipX(false);
+    g.label.setPosition(x, y - sp.displayHeight - 4);
+  }
+
+  /** At the end of a run: a faster finish becomes the level's ghost. */
+  private endGhost(won: boolean): void {
+    const rec = this.ghostRec;
+    this.ghostRec = undefined;
+    this.ghost?.sprite.setVisible(false);
+    this.ghost?.label.setVisible(false);
+    if (!rec || !won || rec.d.length < 20) return;
+    const had = this.ghost?.run;
+    if (offerGhost(this.level.id, { ms: Math.round(rec.ms), d: rec.d, h: rec.h }) && had) {
+      this.toast(`New best time ${runTime(rec.ms)}! (${((had.ms - rec.ms) / 1000).toFixed(1)} s faster than your ghost)`, this.darkSky ? '#fff8e8' : '#1d2b1f');
+    }
   }
 
   // ---------- Secrets: the F-E-T-C-H letters and sniff spots ----------
@@ -5657,12 +5909,11 @@ export class GameScene extends Phaser.Scene {
     if (pose !== 'side' && !this.textures.exists(SLOTH[pose])) pose = 'side'; // not loaded: fall back
     const seat = SLOTH.seat[pose];
     if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
-    let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+    const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
     let dy = (o.y + slothFit(this.choice).sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
     // with a space helmet on, it sits up on top of the helmet
     const hm = this.helmet?.visible ? this.helmet : undefined;
     if (hm) dy -= HELMET.slothLift * hm.displayHeight;
-    if (sp.flipX) dx = -dx;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
     const size = slothFit(this.choice).size;
@@ -5740,8 +5991,8 @@ export class GameScene extends Phaser.Scene {
       // the top of the sloth's head, from whichever of his pictures is showing
       const pose = (Object.keys(TOPPER.slothCrown) as SlothPose[]).find((p) => s.texture.key === SLOTH[p]) ?? 'side';
       const crown = TOPPER.slothCrown[pose];
-      let ox = (crown.x - s.originX) * s.displayWidth;
-      if (s.flipX) ox = -ox;
+      // (a flipped picture is mirrored inside its own frame, so the crown is at 1 - x)
+      const ox = ((s.flipX ? 1 - crown.x : crown.x) - s.originX) * s.displayWidth;
       const oy = (crown.y - s.originY) * s.displayHeight + TOPPER.slothSink * baseH * Math.abs(sp.scaleY);
       x = s.x + ox * c - oy * n;
       y = s.y + ox * n + oy * c;
@@ -5749,10 +6000,9 @@ export class GameScene extends Phaser.Scene {
       const o = crownTop(this, key, sp.frame.name, back, baseH) ?? headTop(this, key, sp.frame.name, back);
       if (!o) return hide();
       const sink = onPainted ? TOPPER.paintedSlothSink : TOPPER.sink[back ? 'back' : 'side'];
-      let dx = (o.x - sp.originX * sp.frame.realWidth) * sp.scaleX;
+      const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
       const dy = (o.y + sink * baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
-      if (sp.flipX) dx = -dx;
-      x = sp.x + dx * c - dy * n;
+        x = sp.x + dx * c - dy * n;
       y = sp.y + dx * n + dy * c;
     }
     const seat = TOPPER.seat[view];
@@ -6012,6 +6262,8 @@ export class GameScene extends Phaser.Scene {
     fuel.add(this.add.rectangle(36, 8, 104, 6, 0xffffff, 0.3).setOrigin(0, 0.5));
     const bar = this.add.rectangle(36, 8, 104, 6, 0xff8a3d).setOrigin(0, 0.5);
     fuel.add(bar);
+    this.rocketVx = 0;
+    this.steer = undefined;
     this.rocket = { endAt: endless ? Infinity : Math.min(this.flightCap(), this.distancePx + rk.lengthM * SCORE.pixelsPerMeter), pack, flames, out: false, fuel, bar };
     const sea = !!this.level.underwater;
     fuel.setVisible(!endless && !sea);
@@ -6025,7 +6277,7 @@ export class GameScene extends Phaser.Scene {
     sfx.ding();
     this.petSound(1);
     if (sea) this.toast(this.say('Hold your finger down to swim up, let go to sink', 'Hold Space to swim up, let go to sink'), '#fff8e8');
-    else if (!endless) this.toast(this.say('Rocket pack! Hold your finger down to fly up', 'Rocket pack! Hold Space to fly up'), '#fff8e8');
+    else if (!endless) this.toast(this.say('Rocket pack! Hold your finger down and slide it to steer', 'Rocket pack! Arrow keys steer, Space flies up'), '#fff8e8');
     this.nextSpawnIn = 520;
     this.followRocket(false);
   }
@@ -6041,11 +6293,15 @@ export class GameScene extends Phaser.Scene {
     const r = this.rocket;
     if (!r) return;
     const b = this.petBody;
-    const hold = !r.out && (this.spaceDown || !!this.upKey?.isDown || !!this.pointerStart);
     const sea = !!this.level.underwater;
-    const k = sea ? SWIM_FLIGHT : ROCKET;
-    if (hold) b.setVelocityY(Math.max(k.maxUp, b.velocity.y - (this.physics.world.gravity.y + k.lift) * dt));
-    else if (b.velocity.y > k.maxFall) b.setVelocityY(k.maxFall);
+    let hold: boolean;
+    if (sea) {
+      // (under the sea it's still hold to swim up, let go to sink)
+      hold = !r.out && (this.spaceDown || !!this.upKey?.isDown || !!this.pointerStart);
+      const k = SWIM_FLIGHT;
+      if (hold) b.setVelocityY(Math.max(k.maxUp, b.velocity.y - (this.physics.world.gravity.y + k.lift) * dt));
+      else if (b.velocity.y > k.maxFall) b.setVelocityY(k.maxFall);
+    } else hold = this.steerRocket(r, dt);
     if (sea && hold && this.time.now >= this.bubbleAt) {
       this.bubbleAt = this.time.now + SWIM_FLIGHT.bubbleMs;
       const sp = this.petSprite;
@@ -6066,6 +6322,60 @@ export class GameScene extends Phaser.Scene {
       this.toast(this.level.underwater ? 'Down to the sand for the ball!' : landing && this.level.rocket?.whole ? 'Coming in to land for the ball!' : 'Out of fuel! Coming in to land', '#fff8e8');
     }
     if (r.out && this.grounded) this.dropPack();
+  }
+
+  /**
+   * The pack's steering (STEER), each frame: the speed it wants, reached
+   * smoothly. True while it's pushing up (long flames).
+   */
+  private steerRocket(r: NonNullable<GameScene['rocket']>, dt: number): boolean {
+    const b = this.petBody;
+    // (the saucer's chase keeps the pet in its place, and an empty pack just comes down)
+    const sideways = r.endAt !== Infinity && !r.out;
+    const minX = PET.homeX - STEER.back;
+    const maxX = Math.min(GAME_WIDTH - 180, PET.homeX + STEER.ahead);
+    const minY = ROCKET.topY;
+    const maxY = this.groundAt(this.pet.x) - this.petH / 2;
+    let wantY: number;
+    let wantX = 0;
+    // (the finger was already down when the pack went on: it holds where it is until the finger slides)
+    if (this.pointerStart && !this.steer) this.steer = { x: NaN, y: NaN, tx: this.pet.x, ty: b.center.y };
+    const f = this.steer;
+    if (r.out) {
+      // out of fuel: it falls as it used to
+      if (b.velocity.y > ROCKET.maxFall) b.setVelocityY(ROCKET.maxFall);
+      this.rocketVx = this.homeDrift();
+      return false;
+    }
+    if (f && this.pointerStart) {
+      f.tx = Phaser.Math.Clamp(f.tx, minX, maxX);
+      f.ty = Phaser.Math.Clamp(f.ty, minY, maxY);
+      wantY = Phaser.Math.Clamp((f.ty - b.center.y) * STEER.follow, -STEER.maxVy, STEER.maxVy);
+      if (sideways) wantX = Phaser.Math.Clamp((f.tx - this.pet.x) * STEER.follow, -STEER.maxVx, STEER.maxVx);
+    } else {
+      const up = this.spaceDown || !!this.upKey?.isDown;
+      const down = !!this.downKey?.isDown;
+      wantY = up ? -STEER.maxVy : down ? STEER.maxVy : STEER.glide;
+      const lr = (this.rightKey?.isDown ? 1 : 0) - (this.leftKey?.isDown ? 1 : 0);
+      if (sideways) wantX = lr ? lr * STEER.maxVx : this.homeDrift(STEER.home);
+    }
+    if (!sideways) wantX = this.homeDrift();
+    // (and never past the edges it can fly to)
+    if (this.pet.x <= minX && wantX < 0) wantX = 0;
+    if (this.pet.x >= maxX && wantX > 0) wantX = 0;
+    // ease toward it (and hold off the level's gravity while it does)
+    const g = this.physics.world.gravity.y * dt;
+    const vy = b.velocity.y;
+    b.setVelocityY(vy + Phaser.Math.Clamp(wantY - vy, -STEER.ease * dt, STEER.ease * dt) - g);
+    const vx = this.rocketVx;
+    this.rocketVx = vx + Phaser.Math.Clamp(wantX - vx, -STEER.ease * dt, STEER.ease * dt);
+    return wantY < -40;
+  }
+
+  /** Back toward the pet's usual place, at `speed` (px/s), or still once it's there. */
+  private homeDrift(speed = STEER.home): number {
+    const d = PET.homeX - this.pet.x;
+    return Math.abs(d) < 3 ? 0 : Math.sign(d) * Math.min(speed, Math.abs(d) * 4);
   }
 
   /** The pack on the pet's back, and its flames (long while flying up, a flicker otherwise). */
@@ -6119,31 +6429,33 @@ export class GameScene extends Phaser.Scene {
     // treats along the part of the sky away from the rock
     const mid = (top + bottom) / 2;
     const ty = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 120)) : Phaser.Math.Between(Math.min(bottom, ry + 120), bottom);
+    // (the trail starts a little way past the rock, never tight behind it, so there's room to steer across)
+    const lead = Phaser.Math.Between(120, 230) * Math.max(1, scale * 0.85);
     // (some trails end in a boost ring: a straight line of treats leading into it)
     this.skyTrails++;
     if (rk.whole && !this.level.underwater && this.skyTrails % FLIGHT.cellEvery === 0) {
       // a fuel cell at the end of the trail
-      for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ty);
-      this.addFuelCell(x + 70 + 4 * 42 + 30, ty);
+      for (let i = 0; i < 4; i++) this.addTreat(x + lead + i * 42, ty);
+      this.addFuelCell(x + lead + 4 * 42 + 30, ty);
     } else if (this.skyTrails > 1 && Math.random() < RING.share) {
       // (not so high it crowds the score, nor so low it brushes the ground)
       const ringY = Phaser.Math.Clamp(ty, top + 90, bottom - 50);
-      for (let i = 0; i < 4; i++) this.addTreat(x + 70 + i * 42, ringY);
-      this.addRing(x + 70 + 4 * 42 + 40, ringY);
+      for (let i = 0; i < 4; i++) this.addTreat(x + lead + i * 42, ringY);
+      this.addRing(x + lead + 4 * 42 + 40, ringY);
     } else {
-      for (let i = 0; i < 6; i++) this.addTreat(x + 70 + i * 42, ty + Math.sin(i * 0.9) * 22);
+      for (let i = 0; i < 6; i++) this.addTreat(x + lead + i * 42, ty + Math.sin(i * 0.9) * 22);
     }
     // now and then a second rock a little later, at another height
     // (a second rock only on later packs, and never so close it can't be flown round)
     if (this.distancePx > 1600 * SCORE.pixelsPerMeter / 4 && Math.random() < 0.3) {
       const ry2 = ry > mid ? Phaser.Math.Between(top, Math.max(top, ry - 170)) : Phaser.Math.Between(Math.min(bottom, ry + 170), bottom);
-      rock(x + 380 * scale, ry2);
+      rock(x + Math.max(380 * scale, lead + 6 * 42 + 110), ry2);
       this.nextSpawnIn = Phaser.Math.Between(820, 940) * scale;
     } else {
       this.nextSpawnIn = Phaser.Math.Between(560, 700) * scale;
     }
     if (this.level.underwater) this.hint('reef-swim', this.say('Swim over or under them: hold to swim up, let go to sink', 'Swim over or under them: hold Space to swim up'));
-    else this.hint('rocket-rock', this.say('Fly over or under the rocks: hold to go up, let go to come down', 'Fly over or under the rocks: hold Space to go up'));
+    else this.hint('rocket-steer', this.say('Slide your finger to steer round the rocks. Let go to glide', 'Arrow keys steer round the rocks. Let go to glide'));
   }
 
   /** The end of a whole-level flight: far enough before the ball to land and run to it. */
@@ -6553,7 +6865,7 @@ export class GameScene extends Phaser.Scene {
       // the saucer's chase: the rocket pack goes on at once, and never runs out
       if (b.def.view === 'rocket') {
         this.startRocket(true);
-        this.hint('boss-rocket', this.say('Hold your finger down to fly up, let go to come down', 'Hold Space to fly up, let go to come down'));
+        this.hint('boss-rocket2', this.say('Hold your finger down and slide it up or down to fly', 'Up or Space flies up, Down dives, let go to glide'));
       }
       this.bossRound(b.def.view === 'rocket' ? 2200 : 1700);
       this.time.delayedCall(350, () => this.bossTaunt());
@@ -6741,7 +7053,7 @@ export class GameScene extends Phaser.Scene {
   /** The hint for the first thrown thing of each kind: what to do about it in this chase. */
   private bossHint(kind: BossThrow): void {
     const def = this.boss!.def;
-    if (def.view === 'rocket') this.hint('boss-dodge-rocket', this.say('Fly over it, or let go and drop under it!', 'Hold Space to fly over it, or let go to drop under it!'));
+    if (def.view === 'rocket') this.hint('boss-dodge-rocket2', this.say('Slide up over it, or down under it!', 'Fly up over it, or press Down to dive under it!'));
     else if (def.view === 'swim' && kind === 'fly') this.hint('boss-dive', this.say(`Swipe down to dive under ${def.flyName}!`, `Press ↓ to dive under ${def.flyName}!`));
     else if (def.view === 'swim') this.hint('boss-hop', this.say('Tap to hop over it!', 'Press Space to hop over it!'));
     else if (kind === 'fly') this.hint('boss-fly', this.say(`Swipe down to slide under ${def.flyName}!`, `Press ↓ to slide under ${def.flyName}!`));
@@ -7029,6 +7341,8 @@ function queueLevel(scene: Phaser.Scene, l: LevelDef, pet: PetChoice, swimChase 
     ...(l.horizon ? ['hz-bush', 'hz-flowers', 'hz-tree', 'hz-sunflower', 'hz-post', 'hz-ramp', 'hz-lamp', 'hz-shop', `hz-near-${l.horizon.scenery}`, `hz-ground-${l.horizon.scenery}`, `hz-road-${l.horizon.scenery}`] : []),
     // (the worlds' runs into the screen line the trail with the level's own props)
     ...(l.horizon?.scenery === 'snow' ? ['tree-snow'] : l.horizon?.scenery === 'mine' ? ['rock'] : l.horizon?.scenery === 'comet' ? ['ice-rock'] : []),
+    // (Elon's painted ground strip, verge piece and ledges, where listed in artFiles.ts)
+    `ground-${l.art}`, ...(l.dark ? [] : [`near-${l.art}`]), ...(l.climb ? ledgeArtKeys(l.climb.style) : []),
     ...(l.theme.weather === 'fireflies' ? ['firefly'] : []),
     ...(l.gravity ? ['helmet'] : []),
     ...(l.rocket ? ['rocket-pack', l.rocket.rock, ...(l.rocket.rocks ?? []), 'boost-ring-back', 'boost-ring-front'] : []),

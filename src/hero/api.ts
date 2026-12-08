@@ -144,10 +144,11 @@ function idQuery(): string {
   return q.toString();
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function call(path: string, init?: RequestInit): Promise<Json> {
+/** One call to the goodwookie.com backend with the game's headers (also used by mypet/api.ts). */
+export async function call(path: string, init?: RequestInit): Promise<Json> {
   let res: Response;
   try {
     res = await fetch(`${BASE}/_functions${path}`, {
@@ -213,6 +214,19 @@ export interface ServerAllowance {
   portraitsLeft?: number;
   /** Used in all, including any without a pet name. */
   portraitsUsed?: number;
+  /** Extra portraits for a video (one a week, 8 Dec 2026), from a server that has them. */
+  video?: VideoAllowance;
+  /** The Design Your Pet page opens a game portrait from ?design=<id> (8 Dec 2026). */
+  shirtLinks?: boolean;
+}
+
+export interface VideoAllowance {
+  /** earned and not used yet */
+  left: number;
+  /** this week's can still be earned */
+  ready: boolean;
+  /** ISO time the next one can be earned, when this week's is taken */
+  next?: string;
 }
 
 /** The server's count of free portraits, or undefined if it can't be reached. */
@@ -232,6 +246,10 @@ function allowanceFrom(body: Json): ServerAllowance | undefined {
   const out: ServerAllowance = {};
   if (typeof a.portraitsLeft === 'number') out.portraitsLeft = a.portraitsLeft;
   if (typeof a.portraitsUsed === 'number') out.portraitsUsed = a.portraitsUsed;
+  if (typeof a.videoPortraitsLeft === 'number' && typeof a.videoPortraitReady === 'boolean') {
+    out.video = { left: a.videoPortraitsLeft, ready: a.videoPortraitReady, next: typeof a.videoPortraitNext === 'string' ? a.videoPortraitNext : undefined };
+  }
+  if (typeof a.shirtLinks === 'boolean') out.shirtLinks = a.shirtLinks;
   if (Array.isArray(a.pets)) {
     out.pets = (a.pets as Json[])
       .filter((p) => p && typeof p.name === 'string' && typeof p.used === 'number')
@@ -344,6 +362,19 @@ export interface CouponAnswer {
   again: boolean;
   /** ISO date the next coupon can be had */
   next?: string;
+}
+
+/**
+ * After a watched video: asks goodwookie.com for this week's extra portrait
+ * (wix-backend video-portrait paste). Returns the new allowance.
+ */
+export async function earnVideoPortrait(): Promise<ServerAllowance | undefined> {
+  const d = await call('/fetchDashVideoPortrait', { method: 'POST', body: JSON.stringify({}) });
+  if (d.ok !== true) {
+    const code = typeof d.code === 'string' ? d.code : 'failed';
+    throw new HeroError(code, typeof d.message === 'string' ? d.message : messageFor('failed'));
+  }
+  return allowanceFrom(d);
 }
 
 /** Asks goodwookie.com for this month's treat coupon (wix-backend/backend/fetchDashCoupon.js). */

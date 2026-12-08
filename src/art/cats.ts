@@ -4,6 +4,7 @@ import { BREED_FIT, BREED_ORIGIN_X, BREED_RES, CELL, type CoatLayer } from './br
 import { neckLayers, type NeckPick } from './neck';
 import { faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
+import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
 
 /**
  * The painted cat (see docs/painted-pets.md). It replaces the code-drawn cat
@@ -61,7 +62,7 @@ export const CAT_RES = BREED_RES;
 export const CAT_ORIGIN_X = BREED_ORIGIN_X;
 
 /** What the cat functions need from the player's choice. A plain palette name still works (the default body, no pattern). */
-export type CatPick = string | { palette: string; catPattern?: string; catBody?: string; neck?: NeckPick; face?: FacePick; back?: BackPick };
+export type CatPick = string | { palette: string; catPattern?: string; catBody?: string; neck?: NeckPick; face?: FacePick; back?: BackPick; myPet?: string };
 
 export interface CatPattern {
   id: string;
@@ -126,7 +127,7 @@ function mix(a: number, b: number, t: number): number {
   return out;
 }
 
-function pickOf(pick: CatPick): { palette: string; catPattern?: string; catBody?: string; neck?: NeckPick; face?: FacePick; back?: BackPick } {
+function pickOf(pick: CatPick): { palette: string; catPattern?: string; catBody?: string; neck?: NeckPick; face?: FacePick; back?: BackPick; myPet?: string } {
   return typeof pick === 'string' ? { palette: pick } : pick;
 }
 
@@ -148,7 +149,13 @@ export function catBodyOf(pick: CatPick): CatBody {
  * catLayersFor('grey') is the plain cat, as before.
  */
 export function catLayersFor(pick: CatPick): CoatLayer[] {
-  const { palette, catPattern, neck, face, back } = pickOf(pick);
+  const { palette, catPattern, neck, face, back, myPet } = pickOf(pick);
+  // a My Pet: its own painted pictures (coat, pattern, eyes in one), then the wardrobe on top
+  const m = myPetMeta(myPet);
+  if (m && myPet && m.species === 'cat' && m.body.palette === palette && (m.body.catPattern ?? 'none') === catPatternById(catPattern).id && catBodyById(m.body.catBody).id === catBodyOf(pick).id) {
+    const dir = catBodyOf(pick).dir;
+    return [{ layer: myPetLayer(myPet) }, ...backLayers(back, dir), ...neckLayers(neck, dir), ...faceLayers(face, dir)];
+  }
   const p = PALETTES[palette as keyof typeof PALETTES] ?? PALETTES.grey;
   const pattern = catPatternById(catPattern).id;
   const out: CoatLayer[] = [isDark(p.fur) ? { layer: 'coat-black' } : { layer: 'coat', tint: p.fur }];
@@ -178,6 +185,7 @@ export function catKey(layer: string, st: string, pick: CatPick = 'grey'): strin
 
 /** File for a layer in a state, relative to public/. */
 export function catUrl(layer: string, st: string, pick: CatPick = 'grey'): string {
+  if (isMyPetLayer(layer)) return myPetUrl(layer, st);
   return `art/pets/${catBodyOf(pick).dir}/${layer}-${st}.webp`;
 }
 

@@ -1,5 +1,6 @@
 import { CHALLENGE_TREATS, challengeLine, challengesFor } from '../challenges';
 import './cards.css';
+import { ding } from '../audio/sfx';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl, petCardUrl } from '../art/petLook';
@@ -9,10 +10,11 @@ import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { allLetters, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
 import { feedbackUrl, versionLine } from './feedback';
-import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, fetchAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
+import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, earnVideoPortrait, fetchAllowance, type ServerAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
+import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, paintedWithSloth, slothFit } from '../art/rider';
@@ -32,6 +34,11 @@ import {
   loadHero,
   markPetUsedUp,
   nameAck,
+  setShirtLinks,
+  setVideoPortraits,
+  shirtDesignId,
+  shirtLinksOn,
+  videoPortraits,
   petCounts,
   petKey,
   rememberPet,
@@ -44,7 +51,7 @@ import {
   type Hero,
   type LimitReason,
 } from '../hero/store';
-import { adBreak, addPrivacyButton } from '../ads';
+import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
 import {
   COUPON,
@@ -64,8 +71,10 @@ import {
   storeStatus,
   videoReady,
   watchForTreats,
+  watchForPortrait,
 } from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
+import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 
 /**
@@ -174,6 +183,14 @@ function letterLine(p: Progress, id: number): string {
 
 const SHOP = 'https://www.goodwookie.com/design-your-pet';
 const shopUrl = (where: string) => `${SHOP}?utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}`;
+/** The end cards' shop button: the player's own portrait on a shirt when the
+ * server still has it (w3, 8 Dec 2026), the Design Your Pet page otherwise. */
+function shopButton(hero: Hero | null, name: string, where: string): string {
+  const id = shirtLinksOn() ? shirtDesignId(hero) : undefined;
+  if (!id) return `<a class="btn gold" href="${shopUrl(where)}" target="_blank" rel="noopener">Shop Design Your Pet →</a>`;
+  const href = `${SHOP}?design=${encodeURIComponent(id)}&utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}-portrait`;
+  return `<a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">Put ${esc(name)} on a shirt →</a>`;
+}
 /** The Design Your Pet app in the stores. */
 const DYP_PLAY = 'https://play.google.com/store/apps/details?id=com.goodwookie.designyourpet&referrer=utm_source%3Dfetch-dash%26utm_medium%3Dgame';
 const DYP_APP_STORE = 'https://apps.apple.com/us/app/design-your-pet-by-goodwookie/id6828224743';
@@ -337,7 +354,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       // An older server only counts one total; its refusals still show the pop-up.
       if (!a?.pets) return;
       const before = JSON.stringify(petCounts());
-      setServerPets(a.pets, a.portraitsUsed);
+      takeServerAllowance(a);
       if (JSON.stringify(petCounts()) === before) return;
       if (!document.querySelector('#ui .card.setup') || document.querySelector('#ui .limitpop')) return;
       // Keep a name typed while the count was on its way.
@@ -349,6 +366,19 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const hero = loadHero();
   const c = host.choice();
   const hasPhoto = Boolean(photoFile);
+  // My Pet (mypetUi.ts): the photo match and painting the player's own pet
+  const mp: MyPetCtx = {
+    choice: () => host.choice(),
+    setChoice: (n) => host.setChoice(n),
+    back: () => openSetup(host, { canGoBack: opts.canGoBack, step: 4 }),
+    redraw: () => openSetup(host, { canGoBack: opts.canGoBack }),
+    show: (html) => show(html),
+    esc,
+    name: () => (document.querySelector<HTMLInputElement>('#ui .card.setup .name')?.value.trim() || loadHero()?.name || displayName(loadHero(), host.choice().species)),
+  };
+  checkMyPetServer(() => {
+    if (document.querySelector('#ui .card.setup') && !document.querySelector('#ui .limitpop')) mp.redraw();
+  });
   const name = hero?.name ?? '';
   const allow = allowanceFor(name);
   const pets = petCounts();
@@ -430,7 +460,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         .map((g) => `<div class="field">${g === 'ears' ? 'Ears' : 'Tail'} <div class="segs">${seg(`shape-${g}`, shapeOption(dog, g)!, breed.variants[g]!.map((o): [string, string] => [o, cap(o)]))}</div></div>`)
         .join('');
       pane = `<h2>Coat and markings</h2>
-        <div class="field">Coat <span class="coatname">${esc(breed.coats[dog.coat].label)}</span><div class="coats">${coats}</div></div>
+        <div class="field">Coat <span class="coatname">${esc(breed.coats[dog.coat].label)}</span><div class="coats">${coats}</div>${matchNote(c)}</div>
         ${shapes}
         <div class="field">Markings <span class="soon-tag">Coming soon</span><div class="segs">${['White chest', 'White socks', 'Face blaze', 'Spots'].map((m) => `<button class="seg" disabled>${m}</button>`).join('')}</div></div>`;
     } else if (c.species === 'cat') {
@@ -438,7 +468,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         .map((k) => `<button class="coattile${c.palette === k ? ' on' : ''}" data-palette="${k}"><img src="art/pets/${catBodyOf(c).dir}/card-${k}.webp" alt="" /><span>${PALETTES[k].label}</span></button>`)
         .join('');
       pane = `<h2>Coat and pattern</h2>
-        <div class="field">Coat <div class="coats">${coats}</div>${hasPhoto ? '<span class="note">Matched to your photo. Tap to change.</span>' : ''}</div>
+        <div class="field">Coat <div class="coats">${coats}</div>${myPetOn() ? matchNote(c) : hasPhoto ? '<span class="note">Matched to your photo. Tap to change.</span>' : ''}</div>
         ${looks.length ? `<div class="field">Look <div class="segs">${seg('look', look?.id ?? 'drawn', [['drawn', 'Drawn'], ...looks.map((l): [string, string] => [l.id, `\u{1F3A8} ${esc(l.label)}`])])}</div></div>` : ''}
         ${look ? '' : `<div class="field">Pattern <div class="segs">${seg('cat-pattern', catPatternById(c.catPattern).id, CAT_PATTERNS.map((m): [string, string] => [m.id, esc(m.label)]))}</div></div>`}`;
     } else {
@@ -494,6 +524,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
           <p class="lead">Add a photo and Design Your Pet paints ${esc(displayName(hero, c.species))} as an Arcade Hero, for the end cards and the shirt.</p>
           ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name)}` : ''}
           <p class="fine">Use a photo of just your pet${LIVE ? '' : '. This preview makes a stand-in portrait on your device; the real one comes from Design Your Pet'}.</p>
+          ${myPetBox(mp, hasPhoto)}
           ${LIVE ? `<p class="fine privacy">To have everything deleted from our server, email info@goodwookie.com with your game code <span class="code">${esc(gameCode())}</span>.</p>` : ''}
         </div>
       </div>`;
@@ -562,7 +593,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       if (!next) document.querySelector<HTMLInputElement>('#ui .card.setup .name')?.focus({ preventScroll: true });
     }),
   );
-  r.querySelector('.more')?.addEventListener('click', () => openLimitPopup('total', name));
+  r.querySelector('.more')?.addEventListener('click', () => openLimitPopup('total', name, redraw));
 
   r.querySelectorAll<HTMLButtonElement>('[data-species]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -740,6 +771,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     try {
       const img = await loadImage(photoUrl);
       host.setChoice({ ...host.choice(), palette: matchPalette(img) });
+      // 18+ with My Pet on: goodwookie.com reads the photo and picks the closest body and coat
+      onPhotoChosen(mp, f);
     } catch {
       lastError = messageFor('bad_photo');
       photoFile = undefined;
@@ -754,6 +787,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     setupStep = 0;
     openHome(host);
   };
+  wireMyPetBox(r, mp);
   r.querySelectorAll('.save, .back').forEach((el) => el.addEventListener('click', finish));
   r.querySelector('.skip')?.addEventListener('click', () => {
     keepName();
@@ -768,7 +802,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelector('.go')?.addEventListener('click', () => {
     // This pet's free portraits are used (or 3 pets have theirs): explain where to go next
     const blocked = allowanceFor(typedName()).blocked;
-    if (blocked) return openLimitPopup(blocked, typedName());
+    if (blocked) return openLimitPopup(blocked, typedName(), redraw);
     void makeHero(host, { canGoBack: opts.canGoBack });
   });
   // The portrait letters the name, so it needs one before it can be made
@@ -832,10 +866,31 @@ function petPicture(c: PetChoice, cls = ''): string {
 }
 
 /**
- * Seats the sloth on the top of the pet's head in a card picture, the way
- * rider.ts does it in the game: the head is the highest point of the front
- * 40% of the body (pets face right). On a win he cheers, arms up (Elon's
- * cheer.webp has the same size and seat as side.webp).
+ * How the sloth sits on a big card picture (home screen, pet maker, cards).
+ * Seated on the very top of the head the way the small in-game pet carries
+ * him, his front paws hung over the eyes of a big standing pet (Don, 8 Dec:
+ * "awkward" on a Pug). On cards he lies further back, on the crown and the
+ * back of the neck like the logo, a little smaller, with his paws over the
+ * top of the head instead of the face.
+ */
+const CARD_SLOTH = {
+  /** how far back from the head's top he sits, as a share of his own width */
+  back: 0.2,
+  /** his size next to the in-game seat */
+  size: 0.86,
+  /** how far down into the fur he sinks, as a share of the pet's height (the in-game sink is 0.07-0.24) */
+  sink: 0.045,
+  /** the band (share of his width) that has to be all pet for him to lie on it */
+  band: 0.4,
+  /** ...and how much of that band */
+  fill: 0.92,
+};
+
+/**
+ * Seats the sloth on the pet's head in a card picture: the head is the
+ * highest point of the front 40% of the body (pets face right), and he lies
+ * a little behind that point, on the outline there (CARD_SLOTH). On a win he
+ * cheers, arms up (Elon's cheer.webp has the same size and seat as side.webp).
  */
 function seatSloths(r: HTMLElement, cheer = false): void {
   r.querySelectorAll<HTMLImageElement>('img.rider').forEach((sloth) => {
@@ -880,13 +935,31 @@ function seatSloths(r: HTMLElement, cheer = false): void {
       }
       if (top < 0 || bottom <= top) return;
       const petH = bottom - top;
-      const size = Number(sloth.dataset.size) || SLOTH.size.dog;
-      const sink = Number(sloth.dataset.sink) || SLOTH.sink;
+      const size = (Number(sloth.dataset.size) || SLOTH.size.dog) * CARD_SLOTH.size;
       const sh = petH * size;
       const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-      const y = top + petH * sink;
+      // back along the head, onto the outline there: the first row that's solid
+      // across a band as wide as his tummy (so a tall, narrow ear, a Corgi's
+      // or a Papillon's, is stood in front of, not sat on)
+      const sx = Math.max(0, Math.round(headX - CARD_SLOTH.back * sw));
+      const half = Math.max(2, Math.round(sw * CARD_SLOTH.band * 0.5));
+      let edge = top;
+      for (let y = top; y < top + petH * 0.5; y++) {
+        let n = 0;
+        let all = 0;
+        for (let x = sx - half; x <= sx + half; x++) {
+          if (x < 0 || x >= w) continue;
+          all++;
+          if (solid(x, y)) n++;
+        }
+        if (all && n / all >= CARD_SLOTH.fill) {
+          edge = y;
+          break;
+        }
+      }
+      const y = edge + petH * CARD_SLOTH.sink;
       sloth.style.width = `${(sw / w) * 100}%`;
-      sloth.style.left = `${((headX - SLOTH.seat.side.x * sw) / w) * 100}%`;
+      sloth.style.left = `${((sx - SLOTH.seat.side.x * sw) / w) * 100}%`;
       sloth.style.top = `${((y - SLOTH.seat.side.y * sh) / h) * 100}%`;
       sloth.style.visibility = '';
     };
@@ -927,10 +1000,17 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
       const res = await generateLive(photo, name || shown, setStep, { sloth: slothWanted(), nameAck: nameAck(name || shown) === true });
       setStep('Saving your hero…');
       // Kept on the device: the server's copy is deleted after SERVER_PORTRAIT_DAYS.
-      hero = { name, portrait: await keepOnDevice(res.url), source: 'live', designId: res.designId };
+      hero = {
+        name,
+        portrait: await keepOnDevice(res.url),
+        source: 'live',
+        designId: res.designId,
+        madeAt: new Date().toISOString(),
+        personalUse: nameAck(name || shown) === true,
+      };
       track('portrait_made');
       // The server's count already has this one in it
-      if (res.allowance?.pets) setServerPets(res.allowance.pets, res.allowance.portraitsUsed);
+      if (res.allowance?.pets) takeServerAllowance(res.allowance);
       else countPortrait(name || shown);
     } else {
       const img = await loadImage(photoUrl);
@@ -957,13 +1037,12 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
     if (code === 'name_ack_needed') setNameAck(name || shown, false);
     if (limit) {
       // Pick up the server's count, so the card shows the same thing
-      const a = await fetchAllowance();
-      if (a?.pets) setServerPets(a.pets, a.portraitsUsed);
+      takeServerAllowance(await fetchAllowance());
     } else {
       lastError = err instanceof HeroError ? err.message : messageFor('failed');
     }
     openSetup(host, opts);
-    if (limit) openLimitPopup(limit, name || shown);
+    if (limit) openLimitPopup(limit, name || shown, () => openSetup(host, opts));
   }
 }
 
@@ -994,11 +1073,28 @@ function keepHeroName(host: CardHost, name: string): void {
   saveHero({ ...(h ?? {}), name });
 }
 
+/** The server's count (it's the one that counts): per pet, and the extra portraits for videos. */
+function takeServerAllowance(a: ServerAllowance | undefined): void {
+  if (a?.pets) setServerPets(a.pets, a.portraitsUsed);
+  if (a?.video) setVideoPortraits(a.video);
+  if (a?.pets) setShirtLinks(a.shirtLinks === true);
+}
+
+/** Once a launch, with a portrait the server still has: does the Design Your
+ * Pet page open it yet? (The answer comes with the portrait allowance.) */
+let shirtChecked = false;
+function checkShirtLinks(): void {
+  if (shirtChecked || !LIVE || !shirtDesignId(loadHero())) return;
+  shirtChecked = true;
+  void fetchAllowance().then(takeServerAllowance);
+}
+
 /** "Chewy: 2 of 3 free portraits left · 7 of 9 in all" */
 function allowanceLine(name: string): string {
   const a = allowanceFor(name);
   const all = `${a.totalLeft} of ${TOTAL_PORTRAITS} in all`;
   const who = a.petName ? `<b>${esc(a.petName)}</b>` : 'This pet';
+  if (a.extra) return `${who}: 1 extra portrait, from a video 🎬`;
   if (a.blocked === 'pets') return `You've made portraits for ${MAX_PETS} pets. Pick one above to make more · ${all}`;
   if (a.blocked === 'pet') return `${who} has used ${PORTRAITS_PER_PET} of ${PORTRAITS_PER_PET} free portraits · ${all}`;
   if (a.isNew && petCounts().length) return `${name ? `New pet ${who}` : 'A new pet'}: ${a.petLeft} free portraits · ${all}`;
@@ -1017,7 +1113,7 @@ function isIos(): boolean {
  * all 9): says why, and how to keep designing in the Design Your Pet app or
  * on goodwookie.com.
  */
-export function openLimitPopup(reason: LimitReason, name: string): void {
+export function openLimitPopup(reason: LimitReason, name: string, onExtra?: () => void): void {
   document.querySelector('#ui .limitpop')?.remove();
   const pet = allowanceFor(name).petName || 'your pet';
   const others = petCounts()
@@ -1038,6 +1134,15 @@ export function openLimitPopup(reason: LimitReason, name: string): void {
     title = `You've used all your free hero portraits`;
     why = `Fetch Dash gives ${PORTRAITS_PER_PET} free portraits per pet, for up to ${MAX_PETS} pets. Your heroes stay in the game.`;
   }
+  // One extra portrait a week for watching a video (not for a 4th pet), once the server has it
+  const vp = videoPortraits();
+  const when = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { weekday: 'long' }) : 'next week');
+  const videoRow =
+    reason === 'pets' || !inAppStore() || !vp
+      ? ''
+      : vp.ready
+        ? `<div class="videoextra"><button class="btn primary watchextra"${rewardedReady() ? '' : ' disabled'}>🎬 Watch a video for 1 extra portrait</button><small>One a week.</small></div>`
+        : `<div class="videoextra"><small>You've had this week's extra portrait for a video. The next one is ready ${esc(when(vp.next))}.</small></div>`;
   const appUrl = isAndroid() ? DYP_PLAY : isIos() ? DYP_APP_STORE : DYP_PLAY;
   const appLabel = isAndroid() || isIos() ? '📱 Get the Design Your Pet app' : '📱 Design Your Pet on Google Play';
   const box = document.createElement('div');
@@ -1047,6 +1152,7 @@ export function openLimitPopup(reason: LimitReason, name: string): void {
   box.innerHTML = `<div class="box">
       <h2>${title}</h2>
       <p>${why}</p>
+      ${videoRow}
       <p class="keep">Keep designing ${reason === 'pet' ? esc(pet) : 'your pets'} in <b>Design Your Pet</b>: lots more art styles, up to 5 free designs every 24 hours, and you can put any design on a shirt, sticker or poster.</p>
       <div class="links">
         ${appUrl ? `<a class="btn primary" href="${appUrl}" target="_blank" rel="noopener">${appLabel}</a>` : ''}
@@ -1056,6 +1162,27 @@ export function openLimitPopup(reason: LimitReason, name: string): void {
     </div>`;
   const close = () => box.remove();
   box.querySelector('.close')!.addEventListener('click', close);
+  box.querySelector<HTMLButtonElement>('.watchextra')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    const row = b.parentElement!;
+    b.disabled = true;
+    watchForPortrait(async (earned) => {
+      if (!earned) {
+        row.innerHTML = '<small>The video was closed early, so no extra portrait this time.</small>';
+        return;
+      }
+      try {
+        takeServerAllowance(await earnVideoPortrait());
+        row.innerHTML = `<b>Extra portrait unlocked!</b> <small>Make it now, for ${esc(reason === 'pet' ? cap(pet) : 'any of your pets')}.</small>`;
+        b.remove();
+        box.querySelector('.close')!.textContent = 'Make my portrait';
+        box.querySelector('.close')!.addEventListener('click', () => onExtra?.());
+      } catch (err) {
+        row.innerHTML = `<small>${esc(err instanceof HeroError ? err.message : messageFor('network'))}</small>`;
+        takeServerAllowance(await fetchAllowance());
+      }
+    });
+  });
   box.addEventListener('click', (e) => {
     if (e.target === box) close();
   });
@@ -1182,6 +1309,7 @@ const ICON = {
   jar: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><rect x="11" y="5" width="18" height="5" rx="1.5" fill="#a85433"/><path d="M10 12h20q3 0 3 4v15q0 5-5 5H12q-5 0-5-5V16q0-4 3-4z" fill="#eaf4f7"/><g transform="translate(12 19) scale(.42)"><path d="M8 3a5 5 0 0 1 4.6 3h14.8A5 5 0 1 1 32 12a5 5 0 1 1-4.6 2H12.6A5 5 0 1 1 8 8a5 5 0 1 1 0-5z" fill="#f6e7c6" stroke="#7a5a28" stroke-width="3"/></g></svg>',
   shirt: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M14 5l-9 5 3 8 4-2v19h16V16l4 2 3-8-9-5q-2 4-6 4t-6-4z" fill="#fff"/><circle cx="20" cy="21" r="4.5" fill="#c79a3e"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" fill="#ffd76a" stroke="#16202a" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5a3.5 3.5 0 0 1-3.5 3.5" fill="none"/><path d="M12 13v4M8.5 21h7l-1-4h-5z"/></svg>',
+  target: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2"><circle cx="20" cy="20" r="15" fill="#d8452f"/><circle cx="20" cy="20" r="10" fill="#fffdf6"/><circle cx="20" cy="20" r="5" fill="#d8452f"/><path d="M20 20l13-13M27 6l6 1 1 6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
@@ -1193,11 +1321,13 @@ function treatPill(host: CardHost, cls = ''): string {
 }
 
 export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: boolean } = {}): void {
+  checkShirtLinks();
   const hero = loadHero();
   const p = host.progress();
   const c = host.choice();
   const name = displayName(hero, c.species);
   const l = levelById(p.current);
+  const toClaim = missionsToClaim(p);
   // The boss that stands in the way is what Play starts (the map still has every open level)
   const due = bossDue(p);
   const boss = due && due.after === p.current && host.playBoss ? due : undefined;
@@ -1214,7 +1344,15 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="round awardsbtn" data-open="awards" aria-label="Awards">${ICON.trophy}</button>
         <button class="round settings" aria-label="Settings">${ICON.gear}</button>
       </div>
-      ${opts.reveal ? `<div class="meet"><b>Meet ${esc(cap(name))}!</b> Your hero is ready.${hero?.portrait ? ' <button class="link portrait">See the portrait</button>' : ''}</div>` : ''}
+      ${
+        opts.reveal
+          ? `<div class="meet" role="status">
+        ${hero?.portrait ? `<button class="thumb seeportrait" aria-label="See the portrait"><img src="${esc(hero.portrait)}" alt="" /></button>` : ''}
+        <div class="words"><b>Meet ${esc(cap(name))}!</b><span>Your hero is ready.</span>${hero?.portrait ? '<button class="link seeportrait">See the portrait</button>' : ''}</div>
+        <button class="shut" aria-label="Close">×</button>
+      </div>`
+          : ''
+      }
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1229,6 +1367,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="tile" data-open="pet"><i>${ICON.paw}</i><span>My Pet</span></button>
         <button class="tile" data-open="map"><i>${ICON.map}</i><span>Trail map</span></button>
         <button class="tile" data-open="wardrobe"><i>${ICON.bandana}</i><span>Wardrobe</span></button>
+        <button class="tile" data-open="missions"><i>${ICON.target}${toClaim ? `<b class="badge">${toClaim}</b>` : ''}</i><span>Missions</span></button>
         <button class="tile" data-open="treats"><i>${ICON.jar}</i><span>Treats</span></button>
         <button class="tile" data-open="merch"><i>${ICON.shirt}</i><span>Merch</span></button>
       </nav>
@@ -1243,14 +1382,24 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
-  r.querySelector('.portrait')?.addEventListener('click', () => {
+  const meet = r.querySelector<HTMLElement>('.meet');
+  const shutMeet = () => {
+    if (!meet?.isConnected || meet.classList.contains('gone')) return;
+    meet.classList.add('gone');
+    setTimeout(() => meet.remove(), 300);
+  };
+  meet?.querySelector('.shut')?.addEventListener('click', shutMeet);
+  // (it steps aside on its own after a while)
+  if (meet) setTimeout(shutMeet, 15000);
+  r.querySelectorAll('.seeportrait').forEach((b) => b.addEventListener('click', () => {
     if (!hero?.portrait) return;
+    shutMeet();
     const big = document.createElement('button');
     big.className = 'bigportrait';
     big.innerHTML = `<img src="${esc(hero.portrait)}" alt="Hero portrait" /><span>Tap to close</span>`;
     big.addEventListener('click', () => big.remove());
     r.querySelector('.homescr')?.appendChild(big);
-  });
+  }));
   bindOpeners(r, host);
 }
 
@@ -1265,6 +1414,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'treats') openTreats(host);
       else if (to === 'merch') openMerch(host);
       else if (to === 'awards') openAwards(host);
+      else if (to === 'missions') openMissions(host);
       else if (to === 'home') openHome(host);
     }),
   );
@@ -1281,6 +1431,42 @@ function homeCard(host: CardHost, cls: string, title: string, body: string): HTM
   setHomeShowing(true);
   bindOpeners(r, host);
   return r;
+}
+
+/** Missions (missions.ts): today's 3 and this week's 3, each with a Claim button once done. */
+export function openMissions(host: CardHost): void {
+  const p = host.progress();
+  const cat = host.choice().species === 'cat';
+  const { daily, weekly } = missionList(p);
+  const left = missionsLeft();
+  const word = cat ? 'fish' : 'treats';
+  const row = (m: MissionView) => {
+    const pct = Math.round((m.have / m.goal) * 100);
+    const btn = m.claimed
+      ? '<span class="mdone">✓ Claimed</span>'
+      : m.done
+        ? `<button class="btn gold claim" data-key="${esc(m.key)}">Claim +${m.reward}</button>`
+        : `<span class="mreward">+${m.reward} ${word}</span>`;
+    return `<div class="row${m.done && !m.claimed ? ' warm' : ''}"><div class="grow"><b>${esc(m.text)}</b>
+      <div class="bar"><span style="width:${pct}%"></span></div><small>${m.have.toLocaleString()} / ${m.goal.toLocaleString()}</small></div>${btn}</div>`;
+  };
+  const r = homeCard(
+    host,
+    'missions',
+    'Missions',
+    `<p class="lead">Finish a mission, then claim its ${word} for your jar.</p>
+     <h2 class="mhead">Today <small>new ones in ${left.day}</small></h2>
+     ${daily.map(row).join('')}
+     <h2 class="mhead">This week <small>${left.week === 'ends tonight' ? 'ends tonight' : `new ones in ${left.week}`}</small></h2>
+     ${weekly.map(row).join('')}`,
+  );
+  r.querySelectorAll<HTMLButtonElement>('.claim').forEach((b) =>
+    b.addEventListener('click', () => {
+      const got = claimMission(p, b.dataset.key ?? '');
+      if (got) ding();
+      openMissions(host);
+    }),
+  );
 }
 
 /** A note on the Wardrobe card after tapping a locked item: what it takes, and a Buy button for treat items. */
@@ -2004,7 +2190,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            <a class="btn gold" href="${shopUrl(res.won ? 'end-won' : 'end')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, name, res.won ? 'end-won' : 'end')}
             ${hero?.portrait ? '<button class="btn link savepic">⬇ Save picture</button>' : '<button class="btn link make">✨ Make a hero portrait</button>'}
             ${hero?.source === 'live' && hero.designId ? '<button class="btn link report">Report picture</button>' : ''}
           </div>
@@ -2102,7 +2288,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            <a class="btn gold" href="${shopUrl('daily')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, name, 'daily')}
           </div>
         </div>
       </div>
@@ -2187,7 +2373,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
           </div>
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            <a class="btn gold" href="${shopUrl(res.won ? 'boss-won' : 'boss')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, name, res.won ? 'boss-won' : 'boss')}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
           </div>
         </div>
@@ -2250,7 +2436,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
           </div>
           <div class="shop">
             <p>Put ${esc(displayName(hero, res.species))} on a shirt, sticker or poster.</p>
-            <a class="btn gold" href="${shopUrl('bonus-end')}" target="_blank" rel="noopener">Shop Design Your Pet →</a>
+            ${shopButton(hero, displayName(hero, res.species), 'bonus-end')}
           </div>
         </div>
       </div>

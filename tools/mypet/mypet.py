@@ -194,6 +194,12 @@ def match(photo: bytes, budget, note: str) -> dict:
     return ans
 
 
+def _blank(png: bytes) -> bool:
+    """True when a returned sheet has (almost) nothing painted on it."""
+    a = np.asarray(Image.open(io.BytesIO(png)).convert('RGBA'))[..., 3]
+    return (a > 128).mean() < 0.005
+
+
 def paint_one(photo_path: Path, args, budget) -> dict:
     import openai_api as O
     name = args.name or photo_path.stem
@@ -232,7 +238,7 @@ def paint_one(photo_path: Path, args, budget) -> dict:
         size = f'{g["size"][0]}x{g["size"][1]}'
         bg = 'transparent' if clear else None
         back = dest / f'grid{k + 1}-back.png'
-        if args.reuse and back.exists():
+        if args.reuse and back.exists() and not _blank(back.read_bytes()):
             png, usage = back.read_bytes(), {}
             meta['reused'] = True
         else:
@@ -245,9 +251,14 @@ def paint_one(photo_path: Path, args, budget) -> dict:
                     meta['size_fallback'] = True
                 else:
                     raise
+            if _blank(png):
+                # the model now and then sends back an empty sheet (a black Scottie, 8 Dec): one paid retry
+                print(f'  grid {k + 1} came back empty; asking once more')
+                meta.setdefault('blank_retries', []).append(k + 1)
+                png, usage = O.repaint(_png(gin), photo, prompt, size, args.quality, budget, f'{name}: grid {k + 1} (retry)', bg, extra)
             back.write_bytes(png)
         usage_all.append(usage)
-        if not g['back'] and side_png is None:
+        if not g['back'] and side_png is None and not _blank(png):
             side_png = png
         got = Image.open(io.BytesIO(png)).convert('RGBA')
         meta.setdefault('returned_sizes', []).append(list(got.size))

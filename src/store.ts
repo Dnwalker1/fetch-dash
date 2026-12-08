@@ -72,6 +72,51 @@ export function watchForTreats(p: Progress, cb: (got: number) => void): void {
   }, 'treats');
 }
 
+// ---------------------------------------------------------------------------
+// A free start bonus for a video, offered when retrying a level just lost
+// (checklist a5). A bonus is worth 150-250 treats in the jar, more than Don's
+// 1 cent a video, so it is only for the retry, and a few a day.
+
+export const FREE_BONUS_PER_DAY = 3;
+const BONUS_KEY = 'fetch-dash-free-bonus';
+
+function bonusesToday(): number {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BONUS_KEY) ?? 'null') as { day?: string; n?: number } | null;
+    return raw?.day === today() ? Math.max(0, Number(raw.n) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function freeBonusLeft(): number {
+  return Math.max(0, FREE_BONUS_PER_DAY - bonusesToday());
+}
+
+/** Watch a video for a free start bonus. `cb(true)` once it was watched through. */
+export function watchForBonus(cb: (earned: boolean) => void): void {
+  if (!freeBonusLeft()) return cb(false);
+  showRewarded((earned) => {
+    track('video_reward', { placement: 'bonus', earned });
+    if (earned) {
+      try {
+        localStorage.setItem(BONUS_KEY, JSON.stringify({ day: today(), n: bonusesToday() + 1 }));
+      } catch {
+        // private mode: the day's limit resets with the page
+      }
+    }
+    cb(earned);
+  }, 'bonus');
+}
+
+/** A video for an extra hero portrait (one a week; the server keeps the count). */
+export function watchForPortrait(cb: (earned: boolean) => void): void {
+  showRewarded((earned) => {
+    track('video_reward', { placement: 'portrait', earned });
+    cb(earned);
+  }, 'portrait');
+}
+
 /**
  * Watch a video on the run end card for bonus treats. Doubling the run's
  * treats was the first idea, but a run's 40-120 treats are worth 4-12 cents,
@@ -259,10 +304,11 @@ w.__fetchDashStore = {
 export const COUPON = { treats: 3000, dollars: 3, minimum: 25 };
 
 /**
- * Coupons are live once Don has added the server part
- * (wix-backend/backend/fetchDashCoupon.js) and the build sets VITE_COUPONS=1.
+ * Coupons are live: Don added the server part (wix-backend/backend/fetchDashCoupon.js)
+ * and testGameCoupon made a real code on 8 Dec 2026. A build with VITE_COUPONS=0
+ * switches them back to "Coming soon".
  */
-export const COUPONS_ON = LIVE && import.meta.env.VITE_COUPONS === '1';
+export const COUPONS_ON = LIVE && import.meta.env.VITE_COUPONS !== '0';
 
 export interface SavedCoupon {
   code: string;

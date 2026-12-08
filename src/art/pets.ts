@@ -54,6 +54,8 @@ export interface PetChoice {
   face?: FacePick;
   /** the Wardrobe back item (the hero cape and its color; see cape.ts), or none. Worn together with a neck and a face item. */
   back?: BackPick;
+  /** the player's own painted pet (My Pet, see mypet/frames.ts), drawn on the body in dog / catBody; gone = the matched stock look */
+  myPet?: string;
   /** save format version */
   v?: 1;
 }
@@ -439,6 +441,8 @@ export function loadPet(): PetChoice {
       if (face) c.face = face;
       const back = validBack(raw.back);
       if (back) c.back = back;
+      // My Pet ids are made by mypet/make.ts: letters, digits and dashes
+      if (typeof raw.myPet === 'string' && /^[a-z0-9-]{4,40}$/.test(raw.myPet)) c.myPet = raw.myPet;
       return c;
     }
   } catch {
