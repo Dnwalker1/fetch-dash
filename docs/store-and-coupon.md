@@ -56,7 +56,8 @@ again; treats live on the phone, like the rest of the progress.
    "Fetch Dash", add the Android app (package name and a Play service account
    key, as RevenueCat's setup page walks through) and the iOS app (bundle ID
    and an App Store Connect in-app purchase key). Import the four products.
-   Create an **entitlement** named `no_ads` and attach Remove ads from both
+   Create an **entitlement** (the project's is `fetch_dash_revenue`; the app
+   also accepts `no_ads`) and attach Remove ads from both
    stores to it: `fd_remove_ads` (Play) and `fd_remove_ads2` (App Store).
    (7 Dec 2026: the first Play purchase went through but the row still
    showed $2.99. The app now also counts Remove ads as owned when the

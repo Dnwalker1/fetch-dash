@@ -26,27 +26,31 @@ export const REMOVE_ADS = 'fd_remove_ads';
 /**
  * Where a store's ID differs from the game's. On the App Store, Remove ads is
  * fd_remove_ads2: the first fd_remove_ads was deleted (6 Dec 2026) and Apple
- * never lets a deleted product ID be used again. Both are on the no_ads
+ * never lets a deleted product ID be used again. Both are on the Remove ads
  * entitlement in RevenueCat, which is what turns ads off.
  */
 const STORE_IDS: Record<string, string> = Platform.OS === 'ios' ? { [REMOVE_ADS]: 'fd_remove_ads2' } : {};
 const storeId = (gameId: string) => STORE_IDS[gameId] ?? gameId;
 const gameId = (store: string) => Object.keys(STORE_IDS).find((k) => STORE_IDS[k] === store) ?? store;
-/** The RevenueCat entitlement that Remove ads unlocks. */
-export const NO_ADS_ENTITLEMENT = 'no_ads';
+/**
+ * The RevenueCat entitlement that Remove ads unlocks. The project's is named
+ * fetch_dash_revenue (Don, 8 Dec 2026); no_ads is the name in the setup notes,
+ * kept so either works.
+ */
+export const NO_ADS_ENTITLEMENTS = ['fetch_dash_revenue', 'no_ads'];
 
 /** Remove ads product IDs in either store. */
 const REMOVE_ADS_IDS = [REMOVE_ADS, 'fd_remove_ads2'];
 
 /**
- * Remove ads is owned when the no_ads entitlement is active, or, as a backstop
+ * Remove ads is owned when its entitlement is active, or, as a backstop
  * if the product isn't attached to the entitlement in RevenueCat (7 Dec 2026:
  * a Play purchase went through but the row still said $2.99), when the
  * customer has bought the Remove ads product itself. It's one-time, so once
  * bought it stays; a refund takes it out of RevenueCat's list.
  */
 function ownsRemoveAds(info: CustomerInfo): boolean {
-  if (info.entitlements.active[NO_ADS_ENTITLEMENT]) return true;
+  if (NO_ADS_ENTITLEMENTS.some((e) => info.entitlements.active[e])) return true;
   const ids = [...info.allPurchasedProductIdentifiers, ...info.nonSubscriptionTransactions.map((t) => t.productIdentifier)];
   // Play can report an ID with a ":base-plan" part
   return ids.some((id) => REMOVE_ADS_IDS.includes(id.split(':')[0]));
