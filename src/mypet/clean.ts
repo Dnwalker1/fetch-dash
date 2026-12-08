@@ -19,14 +19,20 @@ import { blank, breathe, crop, half, over, warp, type Img } from './img';
 import { rigAlphaInSlot, type Grid } from './grid';
 import type { PoseCells, RigPose } from './rig';
 
-/** Same limits as clean.py (set from the real runs, 28 Nov to 8 Dec 2026). */
+/**
+ * Same limits as clean.py (set from the real runs, 28 Nov to 8 Dec 2026).
+ * Holes and scale_back loosened after the live test (8 Dec, 10 pets): every
+ * cell flagged at holes up to 0.11 (side) / 0.22 (back) or back scale up to
+ * 0.88 looked the same as its passing neighbours, because the gap is filled
+ * from nearby fur and the cell is resized before it is cut.
+ */
 export const CHECKS = {
   fit: 0.72,
-  holes: 0.08,
-  holes_back: 0.12,
+  holes: 0.12,
+  holes_back: 0.24,
   spill: 0.28,
   scale: 0.5,
-  scale_back: 0.7,
+  scale_back: 0.95,
   drift: 28.0,
 };
 const REF = 'run:2';
@@ -359,9 +365,11 @@ export function finish(raw: Raw[], detail: PoseCells, steady = 0.5): Cleaned[] {
       cell.d[k * 4 + 2] = rgb[k * 3 + 2];
       cell.d[k * 4 + 3] = v.alpha[k];
     }
-    // the outline is the rig's (body plus eyes, nose, whiskers)
-    over(cell, detail[v.pose]![v.i]);
     const back = v.pose.startsWith('back');
+    // the outline is the rig's (body plus eyes, nose, whiskers). From behind
+    // the rig's detail is only a dark paw pad, which sat on top of the
+    // painting as a brown blob (live test, 8 Dec): the painted pad stays.
+    if (!back) over(cell, detail[v.pose]![v.i]);
     const m: Measures = { ...v.m, drift: round(drift, 1) };
     const fails: string[] = [];
     if (m.fit < CHECKS.fit) fails.push('fit');

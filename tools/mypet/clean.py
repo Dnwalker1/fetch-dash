@@ -27,11 +27,11 @@ import rig
 # matter most. Resizing is undone by the line-up, so it is only reported.
 CHECKS = {
     'fit': 0.72,        # overlap of the repainted pet with the rig outline (IoU), at least
-    'holes': 0.08,      # share of the outline the model left empty, at most
-    'holes_back': 0.12, # the same for the views from behind (Corgi, Bully and Small smooth repaints, 28 Nov: 8-10% looked fine)
+    'holes': 0.12,      # share of the outline the model left empty, at most
+    'holes_back': 0.24, # the same for the views from behind (live test 8 Dec: up to 0.22 looked fine; holes are filled from nearby fur)
     'spill': 0.28,      # share of the repainted pet outside the outline, at most
     'scale': 0.50,      # how far the model resized the pet (|scale - 1|); the line-up undoes it, so only a wild resize fails
-    'scale_back': 0.70, # the same for views from behind: the model draws them up to ~1.6x bigger (black Scottie, 8 Dec) and the line-up still fits them
+    'scale_back': 0.95, # the same for views from behind: the model draws them up to ~1.6x bigger (black Scottie, 8 Dec) and the line-up still fits them
     'drift': 28.0,      # frame's average color distance from the reference frame (0-441), at most
 }
 REF = ('run', 2)
@@ -196,7 +196,8 @@ def finish(all_cells: dict, detail_cells: dict, steady: float) -> dict:
         drift = float(np.linalg.norm((mean2 - rmean) * 255)) if same_view else 0.0
         cell = np.concatenate([rgb, a[..., None]], axis=-1)
         d = detail_cells[key[0]][key[1]]
-        cell = rig.over(cell, d)  # the outline is the rig's (body plus eyes, nose, whiskers)
+        if not key[0].startswith('back'):  # from behind the detail is only a dark paw pad: the painted one stays (8 Dec)
+            cell = rig.over(cell, d)  # the outline is the rig's (body plus eyes, nose, whiskers)
         m = dict(v['m'], drift=round(drift, 1), drift_before=round(drift0, 1))
         fails = []
         if m['fit'] < CHECKS['fit']: fails.append('fit')
