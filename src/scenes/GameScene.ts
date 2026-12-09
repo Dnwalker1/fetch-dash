@@ -328,7 +328,7 @@ const POWER_FIRST_M = 130;
 const POWER_EVERY_M: [number, number] = [230, 330];
 /** Zoomies: this much faster, for its whole time. */
 const ZOOMIES_SPEED = 1.35;
-/** The Magnet Bone pulls in treats this far ahead of the pet (px). */
+/** The Magnet Bone pulls in treats this far ahead of the pet (px). It leaves the F-E-T-C-H letters alone. */
 const MAGNET_REACH = 300;
 /** A short grace after Zoomies ends, so you don't run straight into the next thing. */
 const POWER_GRACE_MS = 900;
@@ -4119,7 +4119,9 @@ export class GameScene extends Phaser.Scene {
       const k = Math.min(1, dt * 7);
       this.treats.children.each((c) => {
         const t = c as Img;
-        if (t.active && t.x > this.pet.x - 30 && t.x - this.pet.x < MAGNET_REACH) {
+        // (the F-E-T-C-H letters are left where they are: they bob on a tween that holds
+        // their height, so a pull only slid them sideways, over the pet too early, and past it)
+        if (t.active && !t.getData('letter') && t.x > this.pet.x - 30 && t.x - this.pet.x < MAGNET_REACH) {
           t.x += (this.pet.x - t.x) * k;
           t.y += (this.pet.y - t.y) * k;
         }
