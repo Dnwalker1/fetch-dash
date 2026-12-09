@@ -203,6 +203,8 @@ export interface HeroOptions {
   /** The player ticked "it's my pet's name, for personal use only" for a
    * name that also belongs to a brand or character. */
   nameAck?: boolean;
+  /** A banner title to letter instead of the pet's name (the count stays under the name). */
+  banner?: string;
 }
 
 /** The server's free-portrait count for this phone. */
@@ -311,7 +313,7 @@ export async function generateLive(photo: Blob, name: string, onStep: (s: string
     const d = await call(`/designs?${idQuery()}`, {
       method: 'POST',
       // `pet` is the name the free portraits are counted under (3 per pet).
-      body: JSON.stringify({ fileId: file.id, style: STYLE, text: name.toUpperCase(), pet: name.trim(), sloth: opts.sloth === true, ageBand, nameAck: opts.nameAck === true }),
+      body: JSON.stringify({ fileId: file.id, style: STYLE, text: (opts.banner || name).toUpperCase(), pet: name.trim(), sloth: opts.sloth === true, ageBand, nameAck: !opts.banner && opts.nameAck === true }),
     });
     takeServerAge(d);
     if (d.ok) designId = String(d.designId);

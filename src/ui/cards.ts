@@ -46,6 +46,9 @@ import {
   saveHero,
   savedPet,
   setNameAck,
+  BANNER_TITLES,
+  bannerTitle,
+  setBannerTitle,
   setServerPets,
   setSlothWanted,
   slothWanted,
@@ -525,7 +528,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <div class="col">${photoBox}</div>
         <div class="col">
           <p class="lead">Add a photo and Design Your Pet paints ${esc(displayName(hero, c.species))} as an Arcade Hero, for the end cards and the shirt.</p>
-          ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name)}${knownNameVerdict(name) === 'no' ? `<p class="error namebad">${esc(messageFor('text_rejected'))}</p>` : ''}` : ''}
+          ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name, c.species)}${knownNameVerdict(name) === 'no' ? `<p class="error namebad">${esc(messageFor('text_rejected'))}</p>` : ''}` : ''}
           <p class="fine">Use a photo of just your pet${LIVE ? '' : '. This preview makes a stand-in portrait on your device; the real one comes from Design Your Pet'}.</p>
           ${myPetBox(mp, photoFile)}
           ${LIVE ? `<p class="fine privacy">To have everything deleted from our server, email info@goodwookie.com with your game code <span class="code">${esc(gameCode())}</span>.</p>` : ''}
@@ -812,8 +815,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   });
   // The portrait letters the name, so it needs one before it can be made
   const go = r.querySelector<HTMLButtonElement>('.go');
-  const ackBox = r.querySelector<HTMLLabelElement>('.nameack');
-  const ackInput = ackBox?.querySelector('input');
+  const ackBox = r.querySelector<HTMLElement>('.namebox');
+  const ackInput = ackBox?.querySelector<HTMLInputElement>('.nameack input');
   const nameNeeded = () => {
     // Each name is its own pet, so the count follows the name as it's typed
     const k = petKey(typedName());
@@ -821,22 +824,36 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     r.querySelectorAll('.card.setup .plate').forEach((p) => (p.textContent = (typedName() || displayName(null, host.choice().species)).toUpperCase()));
     // The personal-use box shows only for a name the server asked about
     const ack = nameAck(typedName());
+    const banner = bannerTitle(typedName());
     if (ackBox && ackInput) {
       ackBox.hidden = ack === undefined;
-      ackInput.checked = ack === true;
+      ackInput.checked = ack === true && !banner;
+      ackBox.querySelectorAll<HTMLButtonElement>('[data-banner]').forEach((b) => b.classList.toggle('on', b.dataset.banner === banner));
+      const nb = ackBox.querySelector('.nbname');
+      if (nb) nb.textContent = cap(typedName()) || 'This name';
     }
     if (!go) return;
     const empty = !typedName();
-    const unticked = ack === false;
+    const unticked = ack === false && !banner;
     const refused = knownNameVerdict(typedName()) === 'no';
     r.querySelector('.namebad')?.toggleAttribute('hidden', !refused);
     go.disabled = empty || unticked || refused;
-    go.textContent = empty ? 'Add a name first (step 1)' : refused ? 'Pick another name (step 1)' : unticked ? 'Tick the box first' : '✨ Make my hero';
+    go.textContent = empty ? 'Add a name first (step 1)' : refused ? 'Pick another name (step 1)' : unticked ? 'Pick a title first' : '✨ Make my hero';
   };
   ackInput?.addEventListener('change', () => {
     setNameAck(typedName(), ackInput.checked);
+    if (ackInput.checked) setBannerTitle(typedName(), undefined);
     nameNeeded();
   });
+  ackBox?.querySelectorAll<HTMLButtonElement>('[data-banner]').forEach((b) =>
+    b.addEventListener('click', () => {
+      // a title instead of the name: no personal-use tick needed
+      const again = bannerTitle(typedName()) === b.dataset.banner;
+      setBannerTitle(typedName(), again ? undefined : b.dataset.banner);
+      if (!again) setNameAck(typedName(), false);
+      nameNeeded();
+    }),
+  );
   nameInput?.addEventListener('input', nameNeeded);
   // The keyboard's Go/Done key closes the keyboard, so the whole card shows again
   nameInput?.addEventListener('keydown', (e) => {
@@ -979,11 +996,24 @@ function seatSloths(r: HTMLElement, cheer = false): void {
   });
 }
 
-/** Shown once the server says the name also belongs to a brand or character. */
-function nameAckBox(name: string): string {
+/**
+ * Shown once the name checker says the name also belongs to a brand or
+ * character (Don, 9 Dec 2026): pick a fun banner title (the portrait can then
+ * go on a shirt), or keep the name for personal use only.
+ */
+function nameAckBox(name: string, species: Species): string {
   const ack = nameAck(name);
-  return `<label class="sloth nameack"${ack === undefined ? ' hidden' : ''}><input type="checkbox"${ack ? ' checked' : ''} />
-      <span>It's my pet's name <small>This name may also belong to a brand or character. My portrait is for personal use only.</small></span></label>`;
+  const pick = bannerTitle(name);
+  const shown = esc(cap(name) || 'This name');
+  const titles = BANNER_TITLES[species]
+    .map((t) => `<button class="seg${pick === t ? ' on' : ''}" data-banner="${esc(t)}">${esc(t)}</button>`)
+    .join('');
+  return `<div class="namebox"${ack === undefined ? ' hidden' : ''}>
+      <p class="small"><b class="nbname">${shown}</b> is also the name of a brand or character. Pick a title for the banner and the portrait can go on a shirt:</p>
+      <div class="segs titles">${titles}</div>
+      <label class="sloth nameack"><input type="checkbox"${ack && !pick ? ' checked' : ''} />
+      <span>Keep the name on the banner <small>It's my pet's name. Personal use only, so it can't be printed on a shirt.</small></span></label>
+    </div>`;
 }
 
 /**
@@ -1022,9 +1052,10 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
       setStep('Checking the name…');
       const verdict = await checkName(name || shown);
       if (verdict === 'no') throw new HeroError('text_rejected', messageFor('text_rejected'));
-      if (verdict === 'ack' && nameAck(name || shown) !== true) throw new HeroError('name_ack_needed', messageFor('name_ack_needed'));
+      const banner = bannerTitle(name || shown);
+      if (verdict === 'ack' && nameAck(name || shown) !== true && !banner) throw new HeroError('name_ack_needed', messageFor('name_ack_needed'));
       const photo = await preparePhoto(photoFile);
-      const res = await generateLive(photo, name || shown, setStep, { sloth: slothWanted(), nameAck: nameAck(name || shown) === true });
+      const res = await generateLive(photo, name || shown, setStep, { sloth: slothWanted(), nameAck: !banner && nameAck(name || shown) === true, banner });
       setStep('Saving your hero…');
       // Kept on the device: the server's copy is deleted after SERVER_PORTRAIT_DAYS.
       hero = {
@@ -1033,7 +1064,8 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
         source: 'live',
         designId: res.designId,
         madeAt: new Date().toISOString(),
-        personalUse: nameAck(name || shown) === true,
+        personalUse: !banner && nameAck(name || shown) === true,
+        ...(banner ? { banner } : {}),
       };
       track('portrait_made');
       // The server's count already has this one in it
@@ -1045,7 +1077,7 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
         setStep(s);
         await new Promise((res) => setTimeout(res, 650));
       }
-      hero = { name, portrait: await makeDemoPortrait(img, name || shown), source: 'demo' };
+      hero = { name, portrait: await makeDemoPortrait(img, bannerTitle(name || shown) || name || shown), source: 'demo' };
       countPortrait(name || shown);
     }
     const saved = saveHero(hero);
@@ -1872,7 +1904,7 @@ export function openMerch(host: CardHost): void {
   // Why the page can't open this portrait, when there is one
   let why = '';
   if (hero?.portrait && !id) {
-    if (hero.personalUse) why = `${esc(name)} is also the name of a brand or character, so this portrait is for personal use only and can't be printed. Design Your Pet can make ${esc(name)} a new design with a different name on the banner.`;
+    if (hero.personalUse) why = `${esc(name)} is also the name of a brand or character, so this portrait is for personal use only and can't be printed. Make a new hero portrait with a banner title like Arcade Hero or Top Dog, and it can go on a shirt.`;
     else if (hero.source === 'live' && hero.madeAt && Date.now() - new Date(hero.madeAt).getTime() > (SHIRT_LINK_DAYS * 24 - 6) * 36e5)
       why = `Design Your Pet keeps game portraits for ${SHIRT_LINK_DAYS} days, so this one starts again from your photo there. Make a new hero portrait here to open it straight on a shirt.`;
     else if (hero.source !== 'live') why = 'This is preview art made on your phone. Design Your Pet starts from your photo.';
@@ -1892,7 +1924,7 @@ export function openMerch(host: CardHost): void {
            <button class="seg${merchPrint === 'back' ? ' on' : ''}" data-print="back" role="radio" aria-checked="${merchPrint === 'back'}">Back print $34</button>
          </div>
          <p class="small printnote">${merchPrint === 'back' ? 'Big on the back, with the Goodwookie logo on the left chest.' : 'On the front, with the Goodwookie logo on the left sleeve.'}</p>
-         <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? '' : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
+         <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
          ${why ? `<p class="small why">${why}</p>` : ''}
          <p class="small">${COUPONS_ON ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>

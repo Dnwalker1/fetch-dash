@@ -1056,3 +1056,9 @@
 #ui .merchrow .printside .seg { cursor: pointer; }
 #ui .shirt .onshirt.back { left: 24%; top: 25%; width: 52%; }
 #ui .merchrow .why { color: var(--rust); }
+/* A brand or character name: banner titles, or keep the name for personal use (9 Dec 2026) */
+#ui .namebox { margin: 0 0 0.55em; padding: 0.45em 0.6em; border: 2px solid var(--aged); border-radius: 12px; background: #fff; }
+#ui .namebox p { margin: 0 0 0.35em; }
+#ui .namebox .titles { flex-wrap: wrap; margin-bottom: 0.4em; }
+#ui .namebox .nameack { margin: 0; }
+#ui .namebox .titles .seg { flex: none; white-space: nowrap; font-size: 0.85em; padding: 0.25em 0.65em; }
