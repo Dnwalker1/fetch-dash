@@ -10,7 +10,7 @@ import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { allLetters, LETTER_REPLAY_CHEST, replayChestOpen, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type BonusKind, type PlayStyle, type Progress } from '../levels';
 import { feedbackUrl, versionLine } from './feedback';
-import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, earnVideoPortrait, fetchAllowance, type ServerAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
+import { HERO_STEPS, HeroError, LIVE, checkName, knownNameVerdict, type NameVerdict, SERVER_PORTRAIT_DAYS, earnVideoPortrait, fetchAllowance, type ServerAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
@@ -38,6 +38,7 @@ import {
   setVideoPortraits,
   shirtDesignId,
   shirtLinksOn,
+  SHIRT_LINK_DAYS,
   videoPortraits,
   petCounts,
   petKey,
@@ -380,6 +381,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     if (document.querySelector('#ui .card.setup') && !document.querySelector('#ui .limitpop')) mp.redraw();
   });
   const name = hero?.name ?? '';
+  // A name this phone already asked about: the personal-use box shows before the portrait starts
+  if (knownNameVerdict(name) === 'ack' && nameAck(name) === undefined) setNameAck(name, false);
   const allow = allowanceFor(name);
   const pets = petCounts();
   // The live portraits are for players 18 and over for now (hero/age.ts).
@@ -522,9 +525,9 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <div class="col">${photoBox}</div>
         <div class="col">
           <p class="lead">Add a photo and Design Your Pet paints ${esc(displayName(hero, c.species))} as an Arcade Hero, for the end cards and the shirt.</p>
-          ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name)}` : ''}
+          ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name)}${knownNameVerdict(name) === 'no' ? `<p class="error namebad">${esc(messageFor('text_rejected'))}</p>` : ''}` : ''}
           <p class="fine">Use a photo of just your pet${LIVE ? '' : '. This preview makes a stand-in portrait on your device; the real one comes from Design Your Pet'}.</p>
-          ${myPetBox(mp, hasPhoto)}
+          ${myPetBox(mp, photoFile)}
           ${LIVE ? `<p class="fine privacy">To have everything deleted from our server, email info@goodwookie.com with your game code <span class="code">${esc(gameCode())}</span>.</p>` : ''}
         </div>
       </div>`;
@@ -551,7 +554,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <div class="pane">${pane}</div>
       </div>
       ${lastError ? `<p class="error">${esc(lastError)}</p>` : ''}
-      <div class="mk-foot">${left}<span class="hint">${STEP_HINT[step]}</span>${right}</div>
+      <div class="mk-foot">${left}<span class="hint">${step === 0 && !opts.canGoBack ? 'First design your pet, then add a photo for a free hero portrait. Every step is optional.' : STEP_HINT[step]}</span>${right}</div>
     </div>`,
   );
   lastError = '';
@@ -579,6 +582,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) =>
     b.addEventListener('click', () => {
       keepName();
+      if (canPortrait) precheckName(typedName(), () => openSetup(host, { canGoBack: opts.canGoBack }));
       openSetup(host, { canGoBack: opts.canGoBack, step: Number(b.dataset.step) });
     }),
   );
@@ -782,6 +786,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
 
   const finish = () => {
     keepName();
+    markPetDesigned();
     const h = loadHero();
     if (!h?.name) saveHero({ ...(h ?? {}), name: '' });
     setupStep = 0;
@@ -823,8 +828,10 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     if (!go) return;
     const empty = !typedName();
     const unticked = ack === false;
-    go.disabled = empty || unticked;
-    go.textContent = empty ? 'Add a name first (step 1)' : unticked ? 'Tick the box first' : '✨ Make my hero';
+    const refused = knownNameVerdict(typedName()) === 'no';
+    r.querySelector('.namebad')?.toggleAttribute('hidden', !refused);
+    go.disabled = empty || unticked || refused;
+    go.textContent = empty ? 'Add a name first (step 1)' : refused ? 'Pick another name (step 1)' : unticked ? 'Tick the box first' : '✨ Make my hero';
   };
   ackInput?.addEventListener('change', () => {
     setNameAck(typedName(), ackInput.checked);
@@ -979,6 +986,20 @@ function nameAckBox(name: string): string {
       <span>It's my pet's name <small>This name may also belong to a brand or character. My portrait is for personal use only.</small></span></label>`;
 }
 
+/**
+ * Asks the name checker about a pet name in the background (once per name),
+ * as the player moves on from step 1. A brand or character name then shows
+ * the "It's my pet's name" box on the Photo step before anything is made.
+ */
+function precheckName(name: string, onNews: () => void): void {
+  if (!LIVE || !name.trim() || knownNameVerdict(name)) return;
+  void checkName(name).then((v: NameVerdict) => {
+    if (v === 'ack' && nameAck(name) === undefined) setNameAck(name, false);
+    // redraw only the Photo step, where the box and the warning are
+    if ((v === 'ack' || v === 'no') && document.querySelector('#ui .card.setup .photostep') && !document.querySelector('#ui .limitpop')) onNews();
+  });
+}
+
 async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<void> {
   if (!photoFile || !photoUrl) return;
   const name = loadHero()?.name ?? '';
@@ -996,6 +1017,12 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
   try {
     let hero: Hero;
     if (LIVE) {
+      // The name first (a second or two), so a brand or character name asks
+      // for the tick now, not a minute into the portrait.
+      setStep('Checking the name…');
+      const verdict = await checkName(name || shown);
+      if (verdict === 'no') throw new HeroError('text_rejected', messageFor('text_rejected'));
+      if (verdict === 'ack' && nameAck(name || shown) !== true) throw new HeroError('name_ack_needed', messageFor('name_ack_needed'));
       const photo = await preparePhoto(photoFile);
       const res = await generateLive(photo, name || shown, setStep, { sloth: slothWanted(), nameAck: nameAck(name || shown) === true });
       setStep('Saving your hero…');
@@ -1022,6 +1049,7 @@ async function makeHero(host: CardHost, opts: { canGoBack: boolean }): Promise<v
       countPortrait(name || shown);
     }
     const saved = saveHero(hero);
+    markPetDesigned();
     rememberPet(hero, host.choice());
     photoFile = undefined;
     setupStep = 0;
@@ -1340,6 +1368,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="plate edit" title="Edit ${esc(name)}">${esc(name.toUpperCase())} <small>✎ edit</small></button>
       </div>
       <div class="topbar">
+        ${hero?.portrait ? `<button class="round portraitbtn seeportrait" title="${esc(cap(name))}'s hero portrait" aria-label="See ${esc(cap(name))}'s hero portrait"><img src="${esc(hero.portrait)}" alt="" /></button>` : ''}
         ${treatPill(host)}
         <button class="round awardsbtn" data-open="awards" aria-label="Awards">${ICON.trophy}</button>
         <button class="round settings" aria-label="Settings">${ICON.gear}</button>
@@ -1353,6 +1382,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>`
           : ''
       }
+      ${opts.reveal ? "" : guideNote(hero, name)}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1382,25 +1412,101 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
-  const meet = r.querySelector<HTMLElement>('.meet');
+  const meet = r.querySelector<HTMLElement>('.meet:not(.guide)');
   const shutMeet = () => {
     if (!meet?.isConnected || meet.classList.contains('gone')) return;
     meet.classList.add('gone');
     setTimeout(() => meet.remove(), 300);
   };
+  // It stays until it's closed or the portrait is opened (it used to step
+  // aside after 15 s, and on a phone that was gone before anyone read it).
   meet?.querySelector('.shut')?.addEventListener('click', shutMeet);
-  // (it steps aside on its own after a while)
-  if (meet) setTimeout(shutMeet, 15000);
   r.querySelectorAll('.seeportrait').forEach((b) => b.addEventListener('click', () => {
     if (!hero?.portrait) return;
     shutMeet();
+    r.querySelector('.bigportrait')?.remove();
     const big = document.createElement('button');
     big.className = 'bigportrait';
     big.innerHTML = `<img src="${esc(hero.portrait)}" alt="Hero portrait" /><span>Tap to close</span>`;
     big.addEventListener('click', () => big.remove());
     r.querySelector('.homescr')?.appendChild(big);
   }));
+  const guide = r.querySelector<HTMLElement>('.guide');
+  guide?.querySelector('.gostep')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: guide.dataset.guide === 'photo' ? 4 : 0 }));
+  guide?.querySelector('.later')?.addEventListener('click', () => {
+    guideLater(guide.dataset.guide as GuideStep);
+    guide.classList.add('gone');
+    setTimeout(() => guide.remove(), 300);
+  });
   bindOpeners(r, host);
+}
+
+// ---------------------------------------------------------------------------
+// Getting started (Don, 9 Dec 2026): the first things a player is pointed to
+// are designing their pet, then its hero portrait. Every step can be skipped:
+// "Not now" puts the note away until the next launch, and after three of
+// those it stays away (the maker is still on My Pet, the portrait on Merch).
+
+type GuideStep = 'design' | 'photo';
+const DESIGNED_KEY = 'fetch-dash-pet-designed';
+const GUIDE_KEY = 'fetch-dash-guide-later';
+const guideHidden = new Set<GuideStep>();
+
+/** The player has been through the pet maker (or had a named pet before this note existed). */
+function petDesigned(): boolean {
+  try {
+    if (localStorage.getItem(DESIGNED_KEY) === '1') return true;
+  } catch {
+    // fall through
+  }
+  const h = loadHero();
+  return Boolean(h?.name || h?.portrait);
+}
+export function markPetDesigned(): void {
+  try {
+    localStorage.setItem(DESIGNED_KEY, '1');
+  } catch {
+    // asked again
+  }
+}
+function guideLaters(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(GUIDE_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+function guideLater(step: GuideStep): void {
+  guideHidden.add(step);
+  try {
+    const n = guideLaters();
+    localStorage.setItem(GUIDE_KEY, JSON.stringify({ ...n, [step]: (n[step] ?? 0) + 1 }));
+  } catch {
+    // hidden for this launch anyway
+  }
+}
+
+/** The next getting-started step, if any is left and wanted. */
+function guideStep(hero: Hero | null): GuideStep | undefined {
+  const wanted = (st: GuideStep) => !guideHidden.has(st) && (guideLaters()[st] ?? 0) < 3;
+  if (!petDesigned()) return wanted('design') ? 'design' : undefined;
+  if (hero?.portrait) return undefined;
+  const band = LIVE ? loadAgeBand() : '18+';
+  if (band !== undefined && !portraitsAllowed(band)) return undefined;
+  if (allowanceFor(hero?.name ?? '').totalLeft <= 0) return undefined;
+  return wanted('photo') ? 'photo' : undefined;
+}
+
+function guideNote(hero: Hero | null, name: string): string {
+  const st = guideStep(hero);
+  if (!st) return '';
+  const who = esc(cap(name));
+  const whose = /s$/i.test(name.trim()) ? `${who}'` : `${who}'s`;
+  const body =
+    st === 'design'
+      ? `<b>Step 1 of 2 · Design your pet</b><button class="btn primary gostep">🐾 Design my pet</button>`
+      : `<b>Step 2 of 2 · ${whose} free hero portrait</b><button class="btn primary gostep">📷 Add a photo</button>`;
+  return `<div class="guide meet" data-guide="${st}" role="note"><div class="words">${body}</div><button class="later shut" aria-label="Not now" title="Not now">×</button></div>`;
 }
 
 /** The buttons that open the other cards (home, map, and the cards themselves). */
@@ -1744,11 +1850,34 @@ export function openTreats(host: CardHost): void {
   });
 }
 
+/** Front or back print, picked on the Merch card (kept while the game is open). */
+let merchPrint: 'front' | 'back' = 'front';
+
+/**
+ * Merch: the hero portrait on a shirt. "Open Design Your Pet" opens the
+ * player's own portrait on the shirt step (with the print side picked here)
+ * when the server still has it and the page can open it; otherwise it says
+ * why the page starts from a photo.
+ */
 export function openMerch(host: CardHost): void {
+  checkShirtLinks();
   const hero = loadHero();
   const c = host.choice();
   const name = cap(displayName(hero, c.species));
-  const pic = hero?.portrait ? `<img class="onshirt" src="${esc(hero.portrait)}" alt="" />` : `<img class="onshirt" src="./hero-example.webp" alt="" />`;
+  const pic = hero?.portrait ? `<img class="onshirt${merchPrint === 'back' ? ' back' : ''}" src="${esc(hero.portrait)}" alt="" />` : `<img class="onshirt" src="./hero-example.webp" alt="" />`;
+  const id = shirtLinksOn() ? shirtDesignId(hero) : undefined;
+  const href = id
+    ? `${SHOP}?design=${encodeURIComponent(id)}&print=${merchPrint}&utm_source=fetch-dash&utm_medium=game&utm_campaign=home-merch-portrait`
+    : `${shopUrl('home-merch')}&print=${merchPrint}`;
+  // Why the page can't open this portrait, when there is one
+  let why = '';
+  if (hero?.portrait && !id) {
+    if (hero.personalUse) why = `${esc(name)} is also the name of a brand or character, so this portrait is for personal use only and can't be printed. Design Your Pet can make ${esc(name)} a new design with a different name on the banner.`;
+    else if (hero.source === 'live' && hero.madeAt && Date.now() - new Date(hero.madeAt).getTime() > (SHIRT_LINK_DAYS * 24 - 6) * 36e5)
+      why = `Design Your Pet keeps game portraits for ${SHIRT_LINK_DAYS} days, so this one starts again from your photo there. Make a new hero portrait here to open it straight on a shirt.`;
+    else if (hero.source !== 'live') why = 'This is preview art made on your phone. Design Your Pet starts from your photo.';
+    else why = 'Design Your Pet opens on its first step: upload the same photo there to put it on a shirt.';
+  }
   const r = homeCard(
     host,
     'merch',
@@ -1758,13 +1887,24 @@ export function openMerch(host: CardHost): void {
        <div class="grow">
          <h2>Put your hero on a shirt</h2>
          <p>${hero?.portrait ? `${esc(name)}'s Arcade Hero portrait` : 'Your pet as an Arcade Hero'}, printed by Design Your Pet. Sizes XS to 5XL.</p>
-         <div class="segs"><span class="seg on">Front print $26</span><span class="seg">Back print $34</span></div>
-         <div class="actions"><a class="btn gold" href="${shopUrl('home-merch')}" target="_blank" rel="noopener">Open Design Your Pet →</a>${hero?.portrait ? '' : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
+         <div class="segs printside" role="radiogroup" aria-label="Print side">
+           <button class="seg${merchPrint === 'front' ? ' on' : ''}" data-print="front" role="radio" aria-checked="${merchPrint === 'front'}">Front print $26</button>
+           <button class="seg${merchPrint === 'back' ? ' on' : ''}" data-print="back" role="radio" aria-checked="${merchPrint === 'back'}">Back print $34</button>
+         </div>
+         <p class="small printnote">${merchPrint === 'back' ? 'Big on the back, with the Goodwookie logo on the left chest.' : 'On the front, with the Goodwookie logo on the left sleeve.'}</p>
+         <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? '' : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
+         ${why ? `<p class="small why">${why}</p>` : ''}
          <p class="small">${COUPONS_ON ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
      </div>`,
   );
   r.querySelector('.addphoto')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 4 }));
+  r.querySelectorAll<HTMLButtonElement>('[data-print]').forEach((b) =>
+    b.addEventListener('click', () => {
+      merchPrint = b.dataset.print === 'back' ? 'back' : 'front';
+      openMerch(host);
+    }),
+  );
 }
 
 /** Achievements and leaderboards (awards.ts): the list on this phone, and Play Games / Game Center in the app. */

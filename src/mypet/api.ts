@@ -139,12 +139,23 @@ export async function finishJobs(jobIds: string[]): Promise<void> {
 }
 
 export async function fetchMyPetAllowance(): Promise<MyPetAllowance | undefined> {
-  if (!LIVE) return undefined;
+  const r = await askMyPetAllowance();
+  return r.state === 'on' ? r.allowance : undefined;
+}
+
+/**
+ * The same question, telling apart "the server said no" (off) from "the
+ * server couldn't be reached" (unreachable: a dropped connection, worth
+ * asking again once the phone is back online).
+ */
+export async function askMyPetAllowance(): Promise<{ state: 'on'; allowance: MyPetAllowance } | { state: 'off' | 'unreachable' }> {
+  if (!LIVE) return { state: 'off' };
+  let d: Json;
   try {
-    const d = await call('/fetchDashMyPetAllowance');
-    if (d.ok !== true) return undefined;
-    return { petsLeft: Number(d.petsLeft) || 0, paintsLeft: Number(d.paintsLeft) || 0, paintsToday: Number(d.paintsToday) || 0 };
+    d = await call('/fetchDashMyPetAllowance');
   } catch {
-    return undefined;
+    return { state: 'unreachable' };
   }
+  if (d.ok !== true) return { state: 'off' };
+  return { state: 'on', allowance: { petsLeft: Number(d.petsLeft) || 0, paintsLeft: Number(d.paintsLeft) || 0, paintsToday: Number(d.paintsToday) || 0 } };
 }

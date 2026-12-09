@@ -386,3 +386,63 @@ export async function requestCoupon(): Promise<CouponAnswer> {
   }
   return { code: d.code, expires: d.expires, again: d.again === true, next: typeof d.next === 'string' ? d.next : undefined };
 }
+
+/**
+ * The name checker on its own (wix-backend-2026-12-09-name-check), asked
+ * before a portrait starts instead of a minute into it:
+ *   ok      fine to letter
+ *   ack     also a brand or character: fine once "It's my pet's name" is ticked
+ *   no      can't go on a portrait
+ *   unknown the check couldn't run (older server, no connection): the
+ *           portrait's own check still applies
+ * Each name is asked once per phone.
+ */
+export type NameVerdict = 'ok' | 'ack' | 'no' | 'unknown';
+const NAME_CHECK_KEY = 'fetch-dash-name-checks';
+
+function nameChecks(): Record<string, NameVerdict> {
+  try {
+    const v = JSON.parse(localStorage.getItem(NAME_CHECK_KEY) ?? '{}');
+    return v && typeof v === 'object' ? (v as Record<string, NameVerdict>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The answer this phone already has for a name, if any. */
+export function knownNameVerdict(name: string): NameVerdict | undefined {
+  const k = name.trim().toUpperCase();
+  return k ? nameChecks()[k] : undefined;
+}
+
+const nameAsks = new Map<string, Promise<NameVerdict>>();
+
+export function checkName(name: string, timeoutMs = 8000): Promise<NameVerdict> {
+  const k = name.trim().toUpperCase();
+  if (!k || !LIVE) return Promise.resolve('unknown');
+  const known = nameChecks()[k];
+  if (known) return Promise.resolve(known);
+  let ask = nameAsks.get(k);
+  if (!ask) {
+    ask = (async (): Promise<NameVerdict> => {
+      let d: Json;
+      try {
+        d = await call('/fetchDashNameCheck', { method: 'POST', body: JSON.stringify({ text: k }) });
+      } catch {
+        return 'unknown';
+      }
+      if (d.ok !== true) return 'unknown';
+      const v: NameVerdict = d.kind === 'trademark' ? 'ack' : d.kind === 'unsafe' ? 'no' : d.kind === '' ? 'ok' : 'unknown';
+      if (v !== 'unknown') {
+        try {
+          localStorage.setItem(NAME_CHECK_KEY, JSON.stringify({ ...nameChecks(), [k]: v }));
+        } catch {
+          // asked again next time
+        }
+      }
+      return v;
+    })().finally(() => nameAsks.delete(k));
+    nameAsks.set(k, ask);
+  }
+  return Promise.race([ask, new Promise<NameVerdict>((r) => setTimeout(() => r('unknown'), timeoutMs))]);
+}
