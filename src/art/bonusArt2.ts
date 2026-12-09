@@ -6,7 +6,7 @@ import { circle, css, ellipse, fillOut, lin, line, paint, rrect, seeded, shade, 
 
 /**
  * Stand-in art, painted in code, for the six new bonus games (3 December):
- * Beach Frisbee and Space Fetch (Backyard Toss on a beach and on the Moon,
+ * Beach Disc Toss and Space Fetch (Backyard Toss on a beach and on the Moon,
  * the same sizes as its yard: see BonusScene), and Treat Rain, Firefly Catch,
  * Snow Dig and Flirt Pole / Feather Wand (side-on, in MiniScene). Listed in
  * docs/painting-list.md; paint() steps aside for any key with a file.
@@ -48,7 +48,7 @@ function stars(c: Ctx, w: number, h: number, n: number, seed: number): void {
   for (let i = 0; i < n; i++) dot(c, r() * w, r() * h, 0.6 + r() * 1.3, 0xffffff, 0.4 + r() * 0.6);
 }
 
-/** Beach Frisbee's and Space Fetch's yards: sky, ground and side borders (the same sizes as Backyard Toss's). */
+/** Beach Disc Toss's and Space Fetch's yards: sky, ground and side borders (the same sizes as Backyard Toss's). */
 export function paintTossVariants(scene: Phaser.Scene): void {
   // ---- the beach: the sea along the back, sand, dunes with grass down the sides ----
   paint(scene, 'beach-sky', DESIGN_WIDTH, 140, (c) => {
