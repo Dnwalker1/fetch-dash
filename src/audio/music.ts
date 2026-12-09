@@ -22,7 +22,7 @@
  *   m (minor) or 7 (adds the seventh): 1, 6, 4,5 (half a bar each), b7M, 5M7.
  */
 
-import { audioOut, isMuted, setMuted, unlock } from './sfx';
+import { audioOut, holdSoundForAd, isMuted, setMuted, unlock } from './sfx';
 
 // ---------- Songs ----------
 
@@ -1039,6 +1039,7 @@ let step = 0;
 let pausedAt: number | undefined;
 let gamePaused = false;
 let hiddenPaused = false;
+let adPaused = false;
 
 function loadOn(): boolean {
   try {
@@ -1101,6 +1102,8 @@ function play(p: Play): void {
   want = p;
   gamePaused = false;
   if (musicOn) start(p);
+  // a song asked for while an ad is still up waits for it to close
+  if (adPaused) hold();
 }
 
 /** Fades the music out (the run is over, or the player left the level). */
@@ -1118,7 +1121,24 @@ export function pauseMusic(): void {
 
 export function resumeMusic(): void {
   gamePaused = false;
-  if (!hiddenPaused) carryOn();
+  if (!hiddenPaused && !adPaused) carryOn();
+}
+
+/**
+ * A full-screen ad is up (true) or has closed (false): music and sound
+ * effects stop under the ad and come back after it, as the speaker button
+ * left them (music off stays off, silent stays silent).
+ */
+export function adSilence(on: boolean): void {
+  if (adPaused === on) return;
+  adPaused = on;
+  if (on) {
+    hold();
+    holdSoundForAd(true);
+  } else {
+    holdSoundForAd(false);
+    if (!gamePaused && !hiddenPaused) carryOn();
+  }
 }
 
 function start(p: Play): void {
@@ -1196,7 +1216,7 @@ if (typeof document !== 'undefined') {
       hold();
     } else {
       hiddenPaused = false;
-      if (!gamePaused) carryOn();
+      if (!gamePaused && !adPaused) carryOn();
     }
   });
 }

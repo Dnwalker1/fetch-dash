@@ -106,7 +106,9 @@ export async function makeMyPet(opts: { name: string; match: MatchResult; painte
   let cleaned: Cleaned[] = finish(raw, det, 0.5);
   if (!stockBack) {
     const backCells = cleaned.filter((c) => c.pose.startsWith('back'));
-    if (backCells.filter((c) => c.m.fails?.length).length > backCells.length / 3) {
+    // only a bad fit or a colour jump means a broken back: holes are filled and size is undone
+    const broken = (c: Cleaned) => !!c.m.fails?.some((f) => f === 'fit' || f === 'drift');
+    if (backCells.filter(broken).length > backCells.length / 3) {
       stockBack = true;
       cleaned = cleaned.filter((c) => !c.pose.startsWith('back'));
     }
