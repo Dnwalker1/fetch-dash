@@ -23,7 +23,7 @@ import * as music from '../audio/music';
 import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
-import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTERS, LEVELS, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
+import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTER_REPLAY_CHEST, LETTERS, LEVELS, replayChestOpen, takeReplayChest, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
 import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
@@ -705,6 +705,8 @@ export class GameScene extends Phaser.Scene {
   /** letters that are due: the next treats on the trail carry one */
   private lettersDue: string[] = [];
   private letterIcons: Phaser.GameObjects.Text[] = [];
+  /** A replay of a level whose letters were all found already: the letters grabbed again this run, for the daily replay chest (undefined when that chest isn't on) */
+  private lettersAgain?: string;
   /** This run's mini-challenges (challenges.ts): how far along each is, and whether it was done before */
   private chal: { c: Challenge; n: number; done: boolean; before: boolean }[] = [];
   private chalHud: Phaser.GameObjects.Container[] = [];
@@ -961,6 +963,7 @@ export class GameScene extends Phaser.Scene {
     this.boostUi = undefined;
     this.nextPowerAt = POWER_FIRST_M * SCORE.pixelsPerMeter;
     this.lettersFound = this.progress.letters[this.level.id] ?? '';
+    this.lettersAgain = !this.daily && allLetters(this.progress, this.level.id) && replayChestOpen(this.level.id) ? '' : undefined;
     this.lettersDue = [];
     this.letterIcons = [];
     this.sniff = undefined;
@@ -979,6 +982,8 @@ export class GameScene extends Phaser.Scene {
     this.ringFuelM = 0;
     this.nextRocketAt = this.level.rocket ? this.level.rocket.firstM * SCORE.pixelsPerMeter : Infinity;
     this.planSecrets();
+    // A fresh level always starts with the animations running (pausing stops them game-wide)
+    this.anims.resumeAll();
     this.warnSigns = [];
     this.warnSeen = new Set<string>();
     this.ride = undefined;
@@ -1281,6 +1286,8 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       document.removeEventListener('visibilitychange', autoPause);
       window.removeEventListener('blur', autoPause);
+      // Pausing stops the game-wide animation clock; never carry that into the next scene
+      this.anims.resumeAll();
     });
 
     // Touch and mouse are read straight from the page, in screen pixels.
@@ -4296,7 +4303,9 @@ export class GameScene extends Phaser.Scene {
     this.letterIcons.forEach((t, i) => {
       const ch = LETTERS[i];
       const got = this.lettersFound.includes(ch);
-      t.setColor(got ? '#fffbe8' : 'rgba(255,255,255,0.8)').setBackgroundColor(got ? 'rgba(184,134,11,0.95)' : 'rgba(22,32,42,0.35)');
+      // on a replay with the chest on, letters found before show pale gold until grabbed again
+      const pale = got && this.lettersAgain !== undefined && !this.lettersAgain.includes(ch);
+      t.setColor(got ? '#fffbe8' : 'rgba(255,255,255,0.8)').setBackgroundColor(pale ? 'rgba(184,134,11,0.4)' : got ? 'rgba(184,134,11,0.95)' : 'rgba(22,32,42,0.35)');
       if (ch === popped) this.tweens.add({ targets: t, scale: { from: 1.8, to: 1 }, duration: 380, ease: 'Back.easeOut' });
     });
   }
@@ -4320,7 +4329,8 @@ export class GameScene extends Phaser.Scene {
     this.roomyTreat(t);
     this.treatsSpawned -= 1;
     // one found on an earlier run shows faintly (still worth a few points)
-    if (this.lettersFound.includes(ch)) t.setAlpha(0.55);
+    // (on a replay with the daily replay chest still to win, it shows bright: it counts again)
+    if (this.lettersFound.includes(ch) && this.lettersAgain === undefined) t.setAlpha(0.55);
     this.tweens.add({ targets: t, y: t.y - 6, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.hint('letter', 'A letter! Find all of F-E-T-C-H on this level');
   }
@@ -4341,7 +4351,26 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: ring, scale: 3.5, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
     if (this.lettersFound.includes(ch)) {
       this.bonus += SCORE.treat;
-      sfx.crunch();
+      if (this.lettersAgain === undefined || this.lettersAgain.includes(ch)) {
+        sfx.crunch();
+        return;
+      }
+      // a replay: the letter lights up again, and all five in one run win the daily replay chest
+      this.lettersAgain += ch;
+      this.refreshLetterHud(ch);
+      sfx.ding();
+      if ([...LETTERS].every((c) => this.lettersAgain!.includes(c))) {
+        this.lettersAgain = undefined;
+        takeReplayChest(this.level.id);
+        this.progress.bonusTreats += LETTER_REPLAY_CHEST;
+        saveProgress(this.progress);
+        this.refreshLetterHud();
+        this.toast(`F-E-T-C-H again! Today's replay chest: +${LETTER_REPLAY_CHEST} treats`, '#b8860b');
+        this.confetti(false);
+        this.petSound(2);
+      } else {
+        this.toast(`${ch} again! Grab all five this run for a treat chest`, '#b8860b');
+      }
       return;
     }
     this.lettersFound += ch;
@@ -4723,6 +4752,10 @@ export class GameScene extends Phaser.Scene {
       unfreeze();
       this.physics.resume();
       this.tweens.resumeAll();
+      // (the animation clock is shared by the whole game: left paused, the next
+      // level started with the pet frozen mid-stride until a pause and resume)
+      this.anims.resumeAll();
+      this.weather.forEach((w) => w.resume());
       this.endRun('Bonk!');
     };
     openSaveMe(this.cardHost(), { price: SAVE_ME.treats, video, seconds: SAVE_ME.seconds }, {

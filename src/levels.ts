@@ -1390,7 +1390,7 @@ export interface WorldDef {
 }
 
 /**
- * The bonus games. Backyard Toss, Beach Frisbee and Space Fetch are
+ * The bonus games. Backyard Toss, Beach Disc Toss and Space Fetch are
  * BonusScene (the same yard game on a lawn, a beach and the Moon); Treat
  * Rain, Firefly Catch, Snow Dig and Flirt Pole (Feather Wand for cats) are
  * side-on, in MiniScene. A world whose game isn't in BONUS_BUILT plays
@@ -1400,7 +1400,7 @@ export type BonusKind = 'toss' | 'frisbee' | 'rain' | 'firefly' | 'snowdig' | 'f
 export const BONUS_BUILT: BonusKind[] = ['toss', 'frisbee', 'rain', 'firefly', 'snowdig', 'flirt', 'spacefetch'];
 export const BONUS_NAMES: Record<BonusKind, string> = {
   toss: 'Backyard Toss',
-  frisbee: 'Beach Frisbee',
+  frisbee: 'Beach Disc Toss', // never "Frisbee" on screen: it's a Wham-O trademark
   rain: 'Treat Rain',
   firefly: 'Firefly Catch',
   snowdig: 'Snow Dig',
@@ -1571,6 +1571,35 @@ export interface Progress {
 export const LETTERS = 'FETCH';
 /** Treats put in the jar for finding all five letters on a level. */
 export const LETTER_CHEST = 100;
+
+/**
+ * Replaying a level whose five letters were all found already: grab all five
+ * again in one run for a small chest, once per level per day (Dec 8: the big
+ * chest above stays one time only, so it can't be farmed).
+ */
+export const LETTER_REPLAY_CHEST = 20;
+const REPLAY_KEY = 'fetch-dash-letter-replay';
+const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function replayDays(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REPLAY_KEY) ?? 'null');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+/** Whether the replay chest can still be won on this level today. */
+export function replayChestOpen(id: number): boolean {
+  return replayDays()[id] !== today();
+}
+/** The replay chest was won on this level today. */
+export function takeReplayChest(id: number): void {
+  try {
+    localStorage.setItem(REPLAY_KEY, JSON.stringify({ ...replayDays(), [id]: today() }));
+  } catch {
+    /* ignore */
+  }
+}
 
 /** Whether all five letters have been found on a level. */
 export function allLetters(p: Progress, id: number): boolean {

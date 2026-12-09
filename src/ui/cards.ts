@@ -8,7 +8,7 @@ import { BANDANAS, FEATURES, breedById, coatSwatch, shapeOption, type BreedId, t
 import { CAT_BODIES, CAT_PATTERNS, catBodyById, catBodyOf, catPatternById } from '../art/cats';
 import { BONUS } from '../config';
 import { setTutorialDone, tutorialDone } from '../tutorial';
-import { allLetters, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type PlayStyle, type Progress } from '../levels';
+import { allLetters, LETTER_REPLAY_CHEST, replayChestOpen, BONUS_AFTER, BONUS_NAMES, bonusGame, bonusOpen, LETTERS, LEVELS, levelById, playStyle, WORLD_LIST, worldEndingAt, worldOf, type BonusKind, type PlayStyle, type Progress } from '../levels';
 import { feedbackUrl, versionLine } from './feedback';
 import { HERO_STEPS, HeroError, LIVE, SERVER_PORTRAIT_DAYS, earnVideoPortrait, fetchAllowance, type ServerAllowance, gameCode, generateLive, isOnDevice, keepOnDevice, loadImage, messageFor, preparePhoto, reportDesign } from '../hero/api';
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
@@ -177,7 +177,7 @@ function starRow(n: number): string {
 /** The F-E-T-C-H letters found on a level, for the trail map. */
 function letterLine(p: Progress, id: number): string {
   const got = p.letters[id] ?? '';
-  if (allLetters(p, id)) return 'All of F-E-T-C-H found!';
+  if (allLetters(p, id)) return replayChestOpen(id) ? `F-E-T-C-H found · all 5 again today: +${LETTER_REPLAY_CHEST} treats` : 'F-E-T-C-H found · replay chest won today';
   return `Letters ${[...LETTERS].map((c) => (got.includes(c) ? c : '_')).join(' ')}`;
 }
 
@@ -2000,8 +2000,9 @@ export function openMap(host: CardHost, worldIx?: number): void {
     standPet(bonusAt.get(after)!);
     const info = r.querySelector('.info');
     if (info) {
-      info.innerHTML = `<b>Bonus round · ${esc(BONUS_NAMES[bonusGame(after)])}</b>
-        <small>Throw the ${cat ? 'yarn' : 'ball'}, fetch it and bring it back for treats · ${BONUS.roundSeconds} s · Treat jar ${host.progress().bonusTreats}</small>`;
+      const kind = bonusGame(after);
+      info.innerHTML = `<b>Bonus round · ${esc(kind === 'flirt' && cat ? 'Feather Wand' : BONUS_NAMES[kind])}</b>
+        <small>${bonusBlurb(kind, cat)} · Treat jar ${host.progress().bonusTreats}</small>`;
     }
     const play = r.querySelector('.play');
     if (play) play.textContent = 'Play bonus round ▶';
@@ -2397,6 +2398,26 @@ function openBossEnd(host: CardHost, res: RunResult): void {
 // ---------------------------------------------------------------------------
 // End of a bonus round
 // ---------------------------------------------------------------------------
+
+/** The map's one-line description of a bonus game (each names its own toy: a disc on the beach, never a ball). */
+function bonusBlurb(kind: BonusKind, cat: boolean): string {
+  switch (kind) {
+    case 'toss':
+      return `Throw the ${cat ? 'yarn' : 'ball'}, fetch it and bring it back for treats · ${BONUS.roundSeconds} s`;
+    case 'frisbee':
+      return `Throw the disc, fetch it and bring it back before a crab grabs it · ${BONUS.roundSeconds} s`;
+    case 'spacefetch':
+      return `Throw the moon ball in low gravity, fetch it and bring it back · ${BONUS.roundSeconds} s`;
+    case 'rain':
+      return 'Run left and right to catch falling treats, and dodge the broccoli';
+    case 'firefly':
+      return 'Jump to catch fireflies in the dark; gold ones are worth more';
+    case 'snowdig':
+      return 'Stop on snow piles to dig up toys and treats';
+    case 'flirt':
+      return `Drag the ${cat ? 'feather' : 'toy'}, then let your pet chase and pounce`;
+  }
+}
 
 export function openBonusEnd(host: CardHost, res: BonusResult): void {
   const hero = loadHero();

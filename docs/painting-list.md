@@ -166,7 +166,7 @@ land); they go in `public/art/horizon/` and are listed in `HORIZON_ART` in
 ## The six bonus games (PR 5)
 
 Same rules: stand-ins are painted in code (`src/art/bonusArt2.ts`) and step aside for a
-file. Beach Frisbee's and Space Fetch's yards are the same sizes and shapes as Backyard
+file. Beach Disc Toss's and Space Fetch's yards are the same sizes and shapes as Backyard
 Toss's (see the list at the top of `src/scenes/BonusScene.ts`: the lawn is a trapezoid, 470
 wide at the back fence and full width at the bottom of the screen; the side picture is
 flipped for the right side). They go in `public/art/bonus/` with the Backyard Toss pictures
@@ -175,10 +175,10 @@ are 1280 wide (wide enough for the widest phone) with the ground from y 462.
 
 | Key | Size (game px) | What |
 |---|---|---|
-| `beach-sky` | 960 x 140 | Beach Frisbee: blue sky with puffy clouds, the sea out to the horizon with a sailboat, a line of surf along the bottom (where the sand starts, y about 118). |
+| `beach-sky` | 960 x 140 | Beach Disc Toss: blue sky with puffy clouds, the sea out to the horizon with a sailboat, a line of surf along the bottom (where the sand starts, y about 118). |
 | `beach-lawn` | 960 x 422 | Smooth sand, a few shells and pebbles, faint ripples; the same trapezoid as the lawn. |
 | `beach-hedge` | 300 x 422 | A sand dune with beach grass down the left side (flipped for the right). |
-| `frisbee` | 28 x 28 | A bright orange frisbee seen from above at a slight angle. |
+| `frisbee` | 28 x 28 | A bright orange flying disc seen from above at a slight angle. |
 | `moon-sky` | 960 x 140 | Space Fetch: black sky full of stars, Earth hanging in it, the Moon's grey horizon along the bottom. |
 | `moon-lawn` | 960 x 422 | Grey moon dust with craters of all sizes, the same trapezoid. |
 | `moon-hedge` | 300 x 422 | A ridge of grey boulders down the left side. |
