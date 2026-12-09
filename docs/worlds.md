@@ -9,7 +9,7 @@ Don picked 7 worlds on 3 December, so the rooftop Crow boss waits for a later wo
 | World | Levels (art number) | Boss | Bonus game |
 |---|---|---|---|
 | Hometown | Park Trail (1), Dog Show Agility (24), Open Meadow (13), Hilltop Trail (2), Main Street (4) | Bandit | Backyard Toss |
-| Seaside | Sunset Beach (3), Lake Crossing (15), Fireworks Pier (12), Coral Reef (27), Rainy Riverside (5) | River Otter | Beach Frisbee |
+| Seaside | Sunset Beach (3), Lake Crossing (15), Fireworks Pier (12), Coral Reef (27), Rainy Riverside (5) | River Otter | Beach Disc Toss |
 | Wild Trails | Desert Canyon (8), Jungle Falls (11), Rainforest Zip-line (31), Thunderstorm Trail (16), Blossom Garden (10) | Big Honk | Treat Rain |
 | Farm and Mountains | Sunflower Road (14), Sunny Farm (9), Autumn Orchard (7), Pumpkin Patch Night (32), Mountain Switchbacks (17) | Billy | Firefly Catch |
 | Winter Nights | Burrow Run (20), Snowy Night (6), Ski Slope (25), Frozen Pond (26), Night Woods (18) | Night Owl | Snow Dig |
@@ -27,7 +27,7 @@ The last five followed: Ski Slope, Mine Cart Caverns (in a mine cart on three tr
 Run are long runs into the screen; Coral Reef is one long swim (hold to swim up, let go to sink)
 and Asteroid Belt one long rocket flight with fuel cells (`src/art/worldArt2.ts`). All 35 levels
 are now built. The six new bonus games came last (PR 5), so every world now has its own:
-Beach Frisbee and Space Fetch are Backyard Toss on a beach and on the Moon (`BonusScene`), and
+Beach Disc Toss and Space Fetch are Backyard Toss on a beach and on the Moon (`BonusScene`), and
 Treat Rain, Firefly Catch, Snow Dig and Flirt Pole / Feather Wand are short side-on games
 (`src/scenes/MiniScene.ts`), all with code-painted stand-in art (`src/art/bonusArt2.ts`).
 

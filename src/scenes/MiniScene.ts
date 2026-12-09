@@ -968,7 +968,7 @@ export class MiniScene extends Phaser.Scene {
       case 'rain': {
         const n = c('treat') + c('golden');
         return {
-          title: n ? `${name} caught ${n} treats!` : "Time's up!",
+          title: n ? `${name} caught ${n} treat${n === 1 ? '' : 's'}!` : "Time's up!",
           rows: [
             [`Treats caught (${c('treat')})`, c('treat')],
             [`Golden ${treat} (${c('golden')} × ${MINI.rain.goldenTreats})`, c('golden') * MINI.rain.goldenTreats],

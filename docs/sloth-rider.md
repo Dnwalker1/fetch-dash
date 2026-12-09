@@ -34,7 +34,7 @@ All pictures have a transparent background and face right, like the pets.
 | `dive.webp` | 256 x 256 | x 154, y 154 | dive: cheeks puffed, holding his breath | nice to have |
 | `jump.webp` | 256 x 256 | x 154, y 154 | jump: arms up, wheee | nice to have |
 | `cheer.webp` | 256 x 256 | x 154, y 154 | bonus games: a ball brought back, a streak, a golden find, the end of the round; win end cards and the share picture | done (v2, Dec 6) |
-| `point.webp` | 256 x 256 | x 154, y 154 | bonus games: waiting for the throw (Backyard Toss, Beach Frisbee, Space Fetch) or the first move (the mini games) | done (v2, Dec 6) |
+| `point.webp` | 256 x 256 | x 154, y 154 | bonus games: waiting for the throw (Backyard Toss, Beach Disc Toss, Space Fetch) or the first move (the mini games) | done (v2, Dec 6) |
 
 What each picture shows:
 

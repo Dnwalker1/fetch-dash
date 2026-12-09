@@ -56,7 +56,7 @@ export const BONUS_TEXTURES = [
   'toss-sky', 'toss-lawn', 'toss-hedge', 'toss-ring', 'toss-pile', 'toss-pile-cat', 'toss-yarn', 'toss-sprinkler', 'toss-drop', 'toss-shadow',
 ];
 
-/** Beach Frisbee's and Space Fetch's pictures (src/art/bonusArt2.ts paints stand-ins; the crab and moon ball are the runner's). */
+/** Beach Disc Toss's and Space Fetch's pictures (src/art/bonusArt2.ts paints stand-ins; the crab and moon ball are the runner's). */
 export const TOSS_VARIANT_TEXTURES = ['beach-sky', 'beach-lawn', 'beach-hedge', 'frisbee', 'crab', 'moon-sky', 'moon-lawn', 'moon-hedge', 'moon-ball'];
 
 type Img = Phaser.GameObjects.Image;
@@ -79,7 +79,7 @@ interface Flight {
 }
 
 interface Ball extends Flight {
-  /** crab: a crab has it (Beach Frisbee); gone: the crab got away with it */
+  /** crab: a crab has it (Beach Disc Toss); gone: the crab got away with it */
   state: 'tee' | 'free' | 'mouth' | 'home' | 'crab' | 'gone';
   /** sideways push while it's up (Space Fetch's wobbly low gravity), ground px/s per s */
   wind: number;
@@ -297,9 +297,10 @@ const SPREAD: [number, number][][] = [
 ];
 
 /**
- * The same game on a beach and on the Moon (3 December). Beach Frisbee: the
- * frisbee floats a little and hardly bounces in the sand, waves wash up the
- * beach and push it toward you, and a crab sneaks off with one left lying
+ * The same game on a beach and on the Moon (3 December). Beach Disc Toss
+ * (code id 'frisbee'; players only ever see "disc"): the disc floats a
+ * little and hardly bounces in the sand, waves wash up the beach and push
+ * it toward you, and a crab sneaks off with one left lying
  * too long. Space Fetch: low gravity, so the ball hangs in the air, bounces
  * a long way and wobbles sideways.
  */
@@ -335,9 +336,9 @@ const FEELS: Record<Variant, Feel> = {
 };
 /** The round being played (stepBall and launchSpeeds read it). */
 let feel: Feel = FEELS.toss;
-/** Beach Frisbee: a wave every so often (ms), how far down the beach it reaches, and its push. */
+/** Beach Disc Toss: a wave every so often (ms), how far down the beach it reaches, and its push. */
 const WAVE = { every: [6000, 9000] as [number, number], upMs: 1300, downMs: 1700, reach: 210, push: 300, maxZ: 40 };
-/** Beach Frisbee: a frisbee lying still this long gets taken by a crab, which scuttles at this ground speed. */
+/** Beach Disc Toss: a disc lying still this long gets taken by a crab, which scuttles at this ground speed. */
 const CRAB = { afterMs: 3500, speed: 150, carry: 95, reach: 30 };
 
 export class BonusScene extends Phaser.Scene {
@@ -878,7 +879,7 @@ export class BonusScene extends Phaser.Scene {
     if (n > 1 && !this.shown.has(`multi${n}`)) {
       // One hint at a time: the news first, in the main hint spot, then the usual hint
       this.shown.add(`multi${n}`);
-      const news = n === 2 ? 'Two balls this time!' : 'Three balls this time!';
+      const news = `${n === 2 ? 'Two' : 'Three'} ${this.toyName(n)} this time!`;
       this.hint(news, '', '#c6f28a');
       this.time.delayedCall(1500, () => {
         if (this.phase === 'ready' && this.hintText.text === news) this.hint('Swipe up to throw!', '');
@@ -887,6 +888,19 @@ export class BonusScene extends Phaser.Scene {
       this.hint('Swipe up to throw!', first ? this.throwHelp() : '');
     }
     if (first) this.showFinger();
+  }
+
+  /**
+   * What's thrown in this round, for the words on screen: a ball (or yarn for
+   * a cat) in Backyard Toss, a disc on the beach ("Frisbee" is a trademark, so
+   * players never see it) and a moon ball on the Moon.
+   */
+  private toyName(n: number): string {
+    const one = n === 1;
+    if (this.variant === 'frisbee') return one ? 'disc' : 'discs';
+    if (this.variant === 'spacefetch') return one ? 'moon ball' : 'moon balls';
+    if (this.choice.species === 'cat') return one ? 'ball of yarn' : 'balls of yarn';
+    return one ? 'ball' : 'balls';
   }
 
   private throwHelp(): string {
@@ -1166,7 +1180,7 @@ export class BonusScene extends Phaser.Scene {
     b.vy += dy * f;
   }
 
-  // ---------- Beach Frisbee: waves and the crab ----------
+  // ---------- Beach Disc Toss: waves and the crab ----------
 
   /** How far down the beach the wave reaches now (0 to 1), and whether it's still coming in. */
   private waveNow(): { f: number; rising: boolean } {
@@ -1239,7 +1253,7 @@ export class BonusScene extends Phaser.Scene {
       const x = CX + side * (halfWidthAt(y) + 30);
       const img = this.add.image(x, y, 'crab').setOrigin(0.5, artFromFile('crab') ? 1 : 0.85);
       this.crab = { img, x, y, target: b, leaving: false, side };
-      this.toast('A crab wants the frisbee! Get it first!', '#ffb08a', 2000);
+      this.toast('A crab wants the disc! Get it first!', '#ffb08a', 2000);
       return;
     }
     const c = this.crab;
@@ -1298,11 +1312,11 @@ export class BonusScene extends Phaser.Scene {
     }
   }
 
-  /** Beach Frisbee's and Space Fetch's own end card wording. */
+  /** Beach Disc Toss's and Space Fetch's own end card wording. */
   private variantResult(): { game?: string; title?: string; rows?: [string, number][]; tip?: string } {
     if (this.variant === 'toss') return {};
     const n = this.returned;
-    const thing = this.variant === 'frisbee' ? (n === 1 ? 'frisbee' : 'frisbees') : n === 1 ? 'moon ball' : 'moon balls';
+    const thing = this.toyName(n);
     return {
       game: BONUS_NAMES[this.variant],
       title: n ? `${cap(this.name)} brought back ${n} ${thing}!` : "Time's up!",
