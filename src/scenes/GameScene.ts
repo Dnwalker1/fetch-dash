@@ -122,7 +122,9 @@ interface Greet {
  * The rocket pack (LevelDef.rocket): hold to fly up, let go to drift down.
  * `lift` is the push up (px/s/s) on top of cancelling the level's gravity.
  */
-const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
+// topY: the highest the pet flies (the top of its body). Below the score, paws and letters (they reach
+// down to about 90), so the pet and the rocks never hide behind them (10 Dec playtest: Coral Reef)
+const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 96, packScale: 0.85 };
 /**
  * Steering the rocket pack (8 December, Don: "more stable, with more
  * directional control, not only rise and fall"). A finger held down holds
@@ -2094,10 +2096,7 @@ export class GameScene extends Phaser.Scene {
   private updatePetPosition(): void {
     if (this.chasing) {
       this.petBody.setVelocityX(-DISTRACTION.chaseDriftSpeed);
-      if (this.pet.x <= DISTRACTION.loseX) {
-        const species = this.choice.species;
-        this.endRun(CHASERS[species === 'cat' ? this.level.catChaser : this.level.dogChaser].ranOff);
-      }
+      if (this.pet.x <= DISTRACTION.loseX) this.chaseLost();
     } else if (this.rocket) {
       // (steering the rocket pack: see steerRocket)
       this.petBody.setVelocityX(this.rocketVx);
@@ -5684,6 +5683,35 @@ export class GameScene extends Phaser.Scene {
     return false;
   }
 
+  /**
+   * Chased it too far back: it costs a paw, like a bump, and the pet trots
+   * back to its place. Only on the last paw does the run end (with Save me!
+   * first, if it can be had). Before 10 Dec a lost chase ended the run at
+   * once, even with all three paws left.
+   */
+  private chaseLost(): void {
+    const c = CHASERS[this.choice.species === 'cat' ? this.level.catChaser : this.level.dogChaser];
+    this.clearDistraction();
+    const bubble = !!this.shield;
+    if (bubble) {
+      this.popShield();
+    } else {
+      this.paws -= 1;
+      this.updatePaws();
+      this.breakStreak();
+      if (this.paws <= 0) {
+        if (!this.offerSaveMe()) this.endRun(c.ranOff);
+        return;
+      }
+      const lost = this.pawIcons[this.paws];
+      if (lost) this.tweens.add({ targets: lost, scale: { from: 1.6, to: 1 }, duration: 300 });
+      sfx.bonk();
+    }
+    // (a moment to get back into place before anything can bump it)
+    this.safeUntil = Math.max(this.safeUntil, this.time.now + STUMBLE_SAFE_MS);
+    this.toast(bubble ? `${c.ranOff} The bubble saved you` : `${c.ranOff} ${this.paws === 1 ? 'Last paw!' : `${this.paws} paws left`}`, '#d6402b');
+  }
+
   /** A bobbing "swipe up" arrow next to the pet while something distracts it. */
   private makeSwipeArrow(): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0).setDepth(10).setVisible(false);
@@ -6467,13 +6495,14 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const gy = this.groundAt(x);
-    const top = ROCKET.topY + 50;
+    // (in a whole-level flight they drift farther up and down, so the way round keeps changing)
+    const drift = rk.whole ? FLIGHT.drift : 12;
+    // (a rock bobs up by `drift` from where it's put: even at the top of its bob it stays below the score and paws)
+    const top = ROCKET.topY + 36 + drift;
     const bottom = gy - 64;
     const rock = (rx: number, ry: number) => {
       const o = this.addObstacle(rx, ry, Phaser.Utils.Array.GetRandom(rk.rocks ?? [rk.rock]));
       o.setScale(o.scaleX * (o.texture.key === 'jelly' || o.texture.key === 'puffer' ? 1.15 : 1.35));
-      // (in a whole-level flight they drift farther up and down, so the way round keeps changing)
-      const drift = rk.whole ? FLIGHT.drift : 12;
       this.tweens.add({ targets: o, y: ry - drift, duration: Phaser.Math.Between(900, 1300) * (rk.whole ? 1.8 : 1), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: o, angle: Phaser.Math.Between(-20, 20), duration: 1600, yoyo: true, repeat: -1 });
     };
@@ -6492,7 +6521,7 @@ export class GameScene extends Phaser.Scene {
       this.addFuelCell(x + lead + 4 * 42 + 30, ty);
     } else if (this.skyTrails > 1 && Math.random() < RING.share) {
       // (not so high it crowds the score, nor so low it brushes the ground)
-      const ringY = Phaser.Math.Clamp(ty, top + 90, bottom - 50);
+      const ringY = Phaser.Math.Clamp(ty, Math.min(ROCKET.topY + 110, bottom - 50), bottom - 50);
       for (let i = 0; i < 4; i++) this.addTreat(x + lead + i * 42, ringY);
       this.addRing(x + lead + 4 * 42 + 40, ringY);
     } else {

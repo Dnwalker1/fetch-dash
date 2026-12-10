@@ -1101,7 +1101,7 @@ const SPECS: LevelSpec[] = [
     theme: {
       skyTop: 0x170f3c,
       skyBottom: 0x4c2c6c,
-      sun: { x: 180, y: 90, r: 26, color: 0xf4f1dc, glow: 0xc9d6ff },
+      // (no moon drawn in code: the painted sky has its own, and this one sat behind the paw icons)
       layers: [
         { key: 'l29-far', src: 'art/l29/far.webp', scale: 0.5, factor: 0.24 },
         { key: 'l29-mid', src: 'art/l29/mid.webp', scale: 0.5, factor: 0.84 },

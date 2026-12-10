@@ -1005,6 +1005,9 @@
   font: 15px/1.2 Arial, sans-serif;
 }
 .awardnote.in { transform: translate(-50%, 0); }
+/* Over a card (a run's end card), it comes up in the bottom-left corner, over the picture, so it doesn't cover the card's title */
+#ui.open ~ .awardnote { top: auto; bottom: 12px; left: calc(12px + var(--fd-safe-x, 0px)); transform: translate(0, 140%); }
+#ui.open ~ .awardnote.in { transform: translate(0, 0); }
 .awardnote i { font-style: normal; font-size: 1.5em; width: 1.6em; height: 1.6em; display: grid; place-items: center; background: #fbf6ea; border-radius: 50%; }
 .awardnote small { display: block; color: #c79a3e; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.08em; }
 .awardnote b { display: block; }
