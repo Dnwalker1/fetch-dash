@@ -18,11 +18,12 @@ import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPe
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, isChewy as isChewyPet, slothFit, slothRides } from '../art/rider';
-import { TOPPER, TOPPERS, setWornTopper, topperById, topperIconUrl, wornTopper } from '../art/topper';
+import { TOPPER, TOPPERS, crownFromAlpha, setWornTopper, topperById, topperIconUrl, wornTopper, type WornTopper } from '../art/topper';
+import { gamePet, gamePetNow, hatPicture, wantsGamePet } from './gamePet';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
-import { UNLOCKS, claimItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow } from '../wardrobe';
+import { UNLOCKS, claimItem, grantItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow } from '../wardrobe';
 import {
   MAX_PETS,
   PORTRAITS_PER_PET,
@@ -886,7 +887,13 @@ function petPicture(c: PetChoice, cls = ''): string {
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
   const sloth = slothRides(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
-  return `<div class="petpic ${cls}"><img class="card-art" src="${card}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}" />${sloth}</div>`;
+  // the worn hat (seated in seatSloths), and a dog wearing things the card picture can't show is shown
+  // as it stands on the trail (gamePet.ts; Don, 10 Dec)
+  const worn = wornTopper();
+  const hat = worn && topperById(worn.id) ? `<img class="hat" alt="" style="visibility: hidden" data-hat="${esc(JSON.stringify(worn))}" data-on-sloth="${sloth ? 1 : 0}" />` : '';
+  const game = wantsGamePet(c);
+  const src = (game && gamePetNow(c)) || card;
+  return `<div class="petpic ${cls}${game ? ' gamepet' : ''}"><img class="card-art" src="${src}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}"${game && src === card ? ` data-game="${esc(JSON.stringify(c))}"` : ''} />${sloth}${hat}</div>`;
 }
 
 /**
@@ -908,6 +915,10 @@ const CARD_SLOTH = {
   band: 0.4,
   /** ...and how much of that band */
   fill: 0.92,
+  /** on a neck that slopes down behind the head: the most he tips back along it (degrees) */
+  maxTilt: 22,
+  /** ...and how much of the slope's drop he sinks by, so his middle touches the fur */
+  drop: 0.35,
 };
 
 /**
@@ -917,15 +928,41 @@ const CARD_SLOTH = {
  * cheers, arms up (Elon's cheer.webp has the same size and seat as side.webp).
  */
 function seatSloths(r: HTMLElement, cheer = false): void {
-  r.querySelectorAll<HTMLImageElement>('img.rider').forEach((sloth) => {
-    const pet = sloth.parentElement?.querySelector<HTMLImageElement>('img.card-art');
+  r.querySelectorAll<HTMLElement>('.petpic').forEach((box) => {
+    const pet = box.querySelector<HTMLImageElement>('img.card-art');
     if (!pet) return;
-    if (cheer) sloth.src = 'art/sloth/cheer.webp';
-    sloth.style.visibility = 'hidden';
+    const sloth = box.querySelector<HTMLImageElement>('img.rider');
+    const hat = box.querySelector<HTMLImageElement>('img.hat');
+    if (!sloth && !hat && !pet.dataset.game) return;
+    if (sloth && cheer) sloth.src = 'art/sloth/cheer.webp';
+    if (sloth) sloth.style.visibility = 'hidden';
+    if (hat) hat.style.visibility = 'hidden';
+    // the pet as it stands on the trail, once it's made (gamePet.ts)
+    if (pet.dataset.game) {
+      try {
+        const c = JSON.parse(pet.dataset.game) as PetChoice;
+        void gamePet(c).then((url) => {
+          if (url && pet.isConnected) pet.src = url;
+        });
+      } catch {
+        // the card picture stays
+      }
+      delete pet.dataset.game;
+    }
+    if (hat?.dataset.hat) {
+      try {
+        void hatPicture(JSON.parse(hat.dataset.hat) as WornTopper).then((url) => {
+          if (url && hat.isConnected) hat.src = url;
+        });
+      } catch {
+        hat.remove();
+      }
+      delete hat.dataset.hat;
+    }
     const seat = () => {
       const w = pet.naturalWidth;
       const h = pet.naturalHeight;
-      if (!w || !h || !sloth.naturalWidth) return;
+      if (!w || !h) return;
       const cv = document.createElement('canvas');
       cv.width = w;
       cv.height = h;
@@ -959,40 +996,89 @@ function seatSloths(r: HTMLElement, cheer = false): void {
       }
       if (top < 0 || bottom <= top) return;
       const petH = bottom - top;
-      const size = (Number(sloth.dataset.size) || SLOTH.size.dog) * CARD_SLOTH.size;
-      const sh = petH * size;
-      const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-      // back along the head, onto the outline there: the first row that's solid
-      // across a band as wide as his tummy (so a tall, narrow ear, a Corgi's
-      // or a Papillon's, is stood in front of, not sat on)
-      const sx = Math.max(0, Math.round(headX - CARD_SLOTH.back * sw));
-      const half = Math.max(2, Math.round(sw * CARD_SLOTH.band * 0.5));
-      let edge = top;
-      for (let y = top; y < top + petH * 0.5; y++) {
-        let n = 0;
-        let all = 0;
-        for (let x = sx - half; x <= sx + half; x++) {
-          if (x < 0 || x >= w) continue;
-          all++;
-          if (solid(x, y)) n++;
+      /** The first row down from the top that's solid across most of a band centred on x. */
+      const outlineAt = (cx: number, half: number) => {
+        for (let y = top; y < top + petH * 0.6; y++) {
+          let n = 0;
+          let all = 0;
+          for (let x = cx - half; x <= cx + half; x++) {
+            if (x < 0 || x >= w) continue;
+            all++;
+            if (solid(x, y)) n++;
+          }
+          if (all && n / all >= CARD_SLOTH.fill) return y;
         }
-        if (all && n / all >= CARD_SLOTH.fill) {
-          edge = y;
-          break;
-        }
+        return undefined;
+      };
+      let slothBox: { x: number; y: number; w: number; h: number; rot: number } | undefined;
+      if (sloth && sloth.naturalWidth) {
+        const size = (Number(sloth.dataset.size) || SLOTH.size.dog) * CARD_SLOTH.size;
+        const sh = petH * size;
+        const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
+        // back along the head, onto the outline there: the first row that's solid
+        // across a band as wide as his tummy (so a tall, narrow ear, a Corgi's
+        // or a Papillon's, is stood in front of, not sat on)
+        const sx = Math.max(0, Math.round(headX - CARD_SLOTH.back * sw));
+        const half = Math.max(2, Math.round(sw * CARD_SLOTH.band * 0.5));
+        const edge = outlineAt(sx, half) ?? top;
+        // where his back end lies: on a neck that slopes down to the back (a terrier's), he tips
+        // back along it instead of lying flat above it (Don, 10 Dec: the sloth floated over Chewy2's neck)
+        const rearX = Math.max(0, Math.round(sx - sw * 0.45));
+        const rear = outlineAt(rearX, Math.max(2, Math.round(half * 0.5)));
+        const drop = rear !== undefined ? Math.max(0, rear - edge) : 0;
+        const rot = Math.min(CARD_SLOTH.maxTilt, (Math.atan2(drop, sx - rearX) * 180) / Math.PI);
+        const y = edge + petH * CARD_SLOTH.sink + Math.min(drop, sh * 0.25) * CARD_SLOTH.drop;
+        const left = sx - SLOTH.seat.side.x * sw;
+        const tp = y - SLOTH.seat.side.y * sh;
+        sloth.style.width = `${(sw / w) * 100}%`;
+        sloth.style.left = `${(left / w) * 100}%`;
+        sloth.style.top = `${(tp / h) * 100}%`;
+        // (turned about his seat, the spot on his tummy that rests on the head)
+        sloth.style.transformOrigin = `${SLOTH.seat.side.x * 100}% ${SLOTH.seat.side.y * 100}%`;
+        sloth.style.transform = rot > 1 ? `rotate(${-rot}deg)` : '';
+        sloth.style.visibility = '';
+        slothBox = { x: left, y: tp, w: sw, h: sh, rot };
       }
-      const y = edge + petH * CARD_SLOTH.sink;
-      sloth.style.width = `${(sw / w) * 100}%`;
-      sloth.style.left = `${((sx - SLOTH.seat.side.x * sw) / w) * 100}%`;
-      sloth.style.top = `${((y - SLOTH.seat.side.y * sh) / h) * 100}%`;
-      sloth.style.visibility = '';
+      if (hat && hat.naturalWidth) {
+        // as in the game (GameScene.syncTopper): on the sloth's head when he rides, else on the pet's
+        let hx: number;
+        let hy: number;
+        let size = TOPPER.size.dog;
+        if (slothBox) {
+          const cr = TOPPER.slothCrown.side;
+          // the crown point turned with him about his seat
+          const ox = (cr.x - SLOTH.seat.side.x) * slothBox.w;
+          const oy = (cr.y - SLOTH.seat.side.y) * slothBox.h;
+          const a = (-slothBox.rot * Math.PI) / 180;
+          hx = slothBox.x + SLOTH.seat.side.x * slothBox.w + ox * Math.cos(a) - oy * Math.sin(a);
+          hy = slothBox.y + SLOTH.seat.side.y * slothBox.h + ox * Math.sin(a) + oy * Math.cos(a) + TOPPER.slothSink * petH;
+          size *= TOPPER.onSloth;
+        } else {
+          const alpha = new Uint8Array(w * h);
+          for (let i = 0; i < w * h; i++) alpha[i] = data[i * 4 + 3];
+          const cr = crownFromAlpha(alpha, w, h, false, Math.max(2, Math.round(TOPPER.skull * petH)));
+          if (!cr) return;
+          hx = cr.x;
+          hy = cr.y + TOPPER.sink.side * petH;
+        }
+        const hh = size * petH;
+        const hw = hh * (hat.naturalWidth / hat.naturalHeight);
+        hat.style.width = `${(hw / w) * 100}%`;
+        hat.style.left = `${((hx - TOPPER.seat.side.x * hw) / w) * 100}%`;
+        hat.style.top = `${((hy - TOPPER.seat.side.y * hh) / h) * 100}%`;
+        hat.style.visibility = '';
+      }
     };
-    const both = () => {
-      if (pet.complete && sloth.complete) seat();
+    const all = () => {
+      if (pet.complete && (!sloth || sloth.complete) && (!hat || hat.complete || !hat.src)) seat();
     };
-    pet.addEventListener('load', both);
-    sloth.addEventListener('load', both);
-    both();
+    pet.addEventListener('load', () => {
+      if (sloth) sloth.style.visibility = 'hidden';
+      all();
+    });
+    sloth?.addEventListener('load', all);
+    hat?.addEventListener('load', all);
+    all();
   });
 }
 
@@ -1613,6 +1699,9 @@ let wardrobeNote: { id: string; text: string; buy?: number } | undefined;
 export function openWardrobe(host: CardHost): void {
   const c = host.choice();
   const p = host.progress();
+  // Something already worn but not owned (put on while everything was free for testers, before
+  // the Wardrobe's rules): it's theirs, so it doesn't show as locked while it's on (Don, 10 Dec)
+  for (const id of [wornTopper()?.id, c.neck?.id, c.face?.id, c.back?.id]) if (id && UNLOCKS[id] && !isUnlocked(id, p, c)) grantItem(id);
   const owned = ownedItems(c);
   const open = (id: string) => isUnlocked(id, p, c);
   const dog = c.species === 'dog' ? c.dog : undefined;
@@ -1621,12 +1710,24 @@ export function openWardrobe(host: CardHost): void {
   const fits = !!dog || c.species === 'cat' || chewy;
   const petId = chewy ? 'chewy' : '';
   const hexOf = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-  const tag = (id: string) => (open(id) ? (UNLOCKS[id] && !owned.has(id) ? '<small>Earned</small>' : '') : `<small>🔒 ${unlockHint(id, p)}</small>`);
+  // a treat item the jar can already pay for isn't locked: it shows its price and Buy (Don, 10 Dec: padlocks
+  // on things he had the treats for read as "can't have it")
+  const canBuy = (id: string) => {
+    const u = UNLOCKS[id];
+    return !open(id) && u?.kind === 'treats' && p.bonusTreats >= u.price;
+  };
+  const tag = (id: string) => {
+    if (open(id)) return UNLOCKS[id] && !owned.has(id) ? '<small>Earned</small>' : '';
+    const u = UNLOCKS[id];
+    if (canBuy(id) && u?.kind === 'treats') return `<small class="buy">${u.price.toLocaleString()} · Buy</small>`;
+    return `<small>🔒 ${unlockHint(id, p)}</small>`;
+  };
   const item = (attr: string, on: boolean, icon: string, label: string, id: string, disabled = false) =>
-    `<button class="item${on ? ' on' : ''}${open(id) ? '' : ' locked'}" ${attr} data-label="${esc(label)}"${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
+    `<button class="item${on ? ' on' : ''}${open(id) || canBuy(id) ? '' : ' locked'}${canBuy(id) ? ' forsale' : ''}" ${attr} data-label="${esc(label)}"${disabled ? ' disabled' : ''}><img src="${icon}" alt="" /><span>${label}</span>${disabled ? '<small>Not on Chewy</small>' : tag(id)}</button>`;
   const none = (attr: string, on: boolean) => `<button class="item${on ? ' on' : ''}" ${attr}><span class="swatch none"></span><span>None</span></button>`;
-  const chips = (attr: string, colors: Record<string, number>, cur: string | undefined) =>
-    `<div class="chips">${Object.entries(colors)
+  // (each color row says whose colors they are, so it isn't read as the item just above it)
+  const chips = (attr: string, colors: Record<string, number>, cur: string | undefined, whose = '') =>
+    `<div class="chips">${whose ? `<span class="chips-for">${esc(whose)} color</span>` : ''}${Object.entries(colors)
       .map(([k, v]) => `<button class="chip coat${cur === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)}" style="--coat:${hexOf(v)}"></button>`)
       .join('')}</div>`;
 
@@ -1635,7 +1736,7 @@ export function openWardrobe(host: CardHost): void {
   const hats =
     none('data-topper=""', !worn) +
     TOPPERS.map((t) => item(`data-topper="${t.id}"`, worn?.id === t.id, topperIconUrl(t.id), t.label, t.id)).join('');
-  const hatColor = worn && topperById(worn.id)?.tint ? chips('data-topper-color', BANDANAS, worn.color ?? TOPPER.defaultTint[worn.id]) : '';
+  const hatColor = worn && topperById(worn.id)?.tint ? chips('data-topper-color', BANDANAS, worn.color ?? TOPPER.defaultTint[worn.id], topperById(worn.id)?.label) : '';
 
   // around the neck: the colored bandana (dogs) or a Wardrobe neck item, one at a time
   const neckOn = c.neck?.id;
@@ -1650,11 +1751,11 @@ export function openWardrobe(host: CardHost): void {
       NECK_ITEMS.map((n) => item(`data-neck="${n.id}"`, neckOn === n.id, neckIconUrl(n.id), n.label, n.id, !!petId && isNeckHidden(petId, n.id))).join('')
     : '';
   const neckItem = neckItemById(neckOn);
-  const neckColor = neckItem && neckItem.fixedTint === undefined ? chips('data-neck-color', NECK_COLORS, c.neck?.color ?? neckItem.defaultColor) : '';
+  const neckColor = neckItem && neckItem.fixedTint === undefined ? chips('data-neck-color', NECK_COLORS, c.neck?.color ?? neckItem.defaultColor, neckItem.label) : '';
 
   const face = fits ? FACE_ITEMS.map((f) => item(`data-face="${f.id}"`, c.face?.id === f.id, faceIconUrl(f.id), f.label, f.id)).join('') : '';
   const back = fits ? BACK_ITEMS.map((b) => item(`data-back="${b.id}"`, c.back?.id === b.id, backIconUrl(b.id), b.label, b.id)).join('') : '';
-  const backColor = c.back ? chips('data-back-color', CAPE_COLORS, c.back.color ?? backItemById(c.back.id)?.defaultColor) : '';
+  const backColor = c.back ? chips('data-back-color', CAPE_COLORS, c.back.color ?? backItemById(c.back.id)?.defaultColor, backItemById(c.back.id)?.label) : '';
   const sloth = `<button class="item${slothRides(c) ? ' on' : ''}" data-sloth><img src="art/sloth/side.webp" alt="" /><span>Sloth</span></button>`;
 
   const r = homeCard(
