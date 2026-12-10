@@ -81,6 +81,37 @@ jobs:
       - name: Install app dependencies
         run: npm ci
 
+      - name: Check the Expo environment variables
+        # Only names are printed. Both profiles use the Expo "production"
+        # environment. Without the two VITE_DYP ones, hero portraits fall back
+        # to the on-device stand-in, so a release build (real_ads) stops; a
+        # tester build only warns. Without the Firebase files the build has no
+        # crash reports or game statistics (a warning: file variables may not
+        # be listed the same way on every eas-cli version).
+        env:
+          REAL_ADS: ${{ inputs.real_ads }}
+        run: |
+          if ! out=$(eas env:list production --format short 2>/dev/null); then
+            echo "::warning::Couldn't list the Expo \"production\" environment variables; building anyway."
+            exit 0
+          fi
+          names=$(echo "$out" | cut -d= -f1 | tr -d ' ')
+          echo "Expo \"production\" environment has: $(echo $names)"
+          missing=""
+          for n in VITE_DYP_API_BASE VITE_DYP_APP_KEY; do
+            echo "$names" | grep -q "$n" || missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then
+            if [ "$REAL_ADS" = "true" ]; then
+              echo "::error::Missing in the Expo \"production\" environment:$missing. Add them on expo.dev (Project > Environment variables) before the release build."
+              exit 1
+            fi
+            echo "::warning::Missing in the Expo \"production\" environment:$missing (no hero portraits in this build)."
+          fi
+          for n in GOOGLE_SERVICE_INFO_PLIST GOOGLE_SERVICES_JSON; do
+            echo "$names" | grep -q "$n" || echo "::warning::$n not listed in the Expo \"production\" environment: this build may have no Firebase crash reports or statistics."
+          done
+
       - name: Build on EAS (and send to TestFlight)
         id: eas
         env:
