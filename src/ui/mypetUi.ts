@@ -17,7 +17,7 @@ import type { BreedId } from '../art/breeds';
 import { HeroError, LIVE, preparePhoto } from '../hero/api';
 import { loadAgeBand, portraitsAllowed } from '../hero/age';
 import { track } from '../analytics';
-import { fetchMyPetAllowance, matchPhoto, myPetMessage, upload, type MatchResult, type MyPetAllowance } from '../mypet/api';
+import { askMyPetAllowance, fetchMyPetAllowance, matchPhoto, myPetMessage, upload, type MatchResult, type MyPetAllowance } from '../mypet/api';
 import { livePainter, lookForMatch, makeMyPet, standInPainter } from '../mypet/make';
 import { deleteMyPet, listMyPets, myPetLayer, myPetMeta, myPetUrl, type MyPetMeta } from '../mypet/frames';
 import { lookById, lookListing, looks, type Look } from '../mypet/rig';
@@ -37,16 +37,78 @@ export interface MyPetCtx {
 const STAND = !LIVE && new URLSearchParams(location.search).get('mypet') === 'stand';
 
 let server: MyPetAllowance | undefined;
-let asked = false;
+/** a server question on its way */
+let asking = false;
+/** when the last question went unanswered (a dropped connection) */
+let missedAt = 0;
+const CACHE_KEY = 'fetch-dash-mypet-server';
+/** How long the last answer is trusted to show the box at once (the live answer still follows). */
+const CACHE_DAYS = 14;
 
-/** One look at the server per visit: it answers only once the Wix paste is live. */
+/** The last answer this phone had, so the box shows at once instead of after the round trip. */
+function cachedServer(): MyPetAllowance | undefined {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as (MyPetAllowance & { at?: number }) | null;
+    if (!raw || typeof raw.petsLeft !== 'number' || !(Date.now() - (raw.at ?? 0) < CACHE_DAYS * 864e5)) return undefined;
+    return { petsLeft: raw.petsLeft, paintsLeft: raw.paintsLeft, paintsToday: raw.paintsToday };
+  } catch {
+    return undefined;
+  }
+}
+function keepServer(a: MyPetAllowance | undefined): void {
+  server = a;
+  try {
+    if (a) localStorage.setItem(CACHE_KEY, JSON.stringify({ ...a, at: Date.now() }));
+    else localStorage.removeItem(CACHE_KEY);
+  } catch {
+    // shown after the round trip next time
+  }
+}
+if (LIVE) server = cachedServer();
+
+let checked = false;
+let onlineHooked = false;
+let lastOnChange: (() => void) | undefined;
+
+/**
+ * Asks the server whether My Pet is on (and how many pets are left). Asked
+ * once a visit when it answers; when the phone couldn't reach it (a walk out
+ * of wifi, the camera restarting the app on a weak signal), asked again the
+ * next time the maker opens, 15 s on, and as soon as the phone is back online.
+ */
 export function checkMyPetServer(onChange: () => void): void {
-  if (asked || !LIVE) return;
-  asked = true;
-  void fetchMyPetAllowance().then((a) => {
-    if (!a) return;
-    server = a;
-    onChange();
+  lastOnChange = onChange;
+  if (!LIVE || asking) return;
+  if (checked) return;
+  if (missedAt && Date.now() - missedAt < 15_000) return;
+  if (!onlineHooked) {
+    onlineHooked = true;
+    window.addEventListener('online', () => {
+      missedAt = 0;
+      if (lastOnChange) checkMyPetServer(lastOnChange);
+    });
+  }
+  asking = true;
+  void askMyPetAllowance().then((r) => {
+    asking = false;
+    const before = JSON.stringify(server ?? null);
+    if (r.state === 'on') {
+      checked = true;
+      missedAt = 0;
+      keepServer(r.allowance);
+    } else if (r.state === 'off') {
+      // the server answered and My Pet isn't on: the box goes
+      checked = true;
+      keepServer(undefined);
+    } else {
+      // couldn't reach it: keep what this phone last knew, and ask again soon
+      missedAt = Date.now();
+      // (only while the pet maker is open: nobody needs the answer elsewhere)
+      window.setTimeout(() => {
+        if (lastOnChange && document.querySelector('#ui .card.setup')) checkMyPetServer(lastOnChange);
+      }, 15_500);
+    }
+    if (JSON.stringify(server ?? null) !== before || r.state === 'on') lastOnChange?.();
   });
 }
 
@@ -64,6 +126,8 @@ interface Matched {
   matchJobId?: string;
   photoFileId?: string;
   error?: string;
+  /** why it failed, when the server said (no Try again for today's limit) */
+  code?: string;
 }
 let current: Matched | undefined;
 let paintError = '';
@@ -129,7 +193,8 @@ export function onPhotoChosen(ctx: MyPetCtx, photo: Blob): void {
       mine.match = match;
       if (!match.is_pet_photo || match.has_person) {
         mine.state = 'failed';
-        mine.error = myPetMessage(match.has_person ? 'mypet_person' : 'mypet_no_pet');
+        mine.code = match.has_person ? 'mypet_person' : 'mypet_no_pet';
+        mine.error = myPetMessage(mine.code);
       } else {
         mine.state = 'ready';
         applyLook(ctx, lookForMatch(match));
@@ -138,7 +203,14 @@ export function onPhotoChosen(ctx: MyPetCtx, photo: Blob): void {
     } catch (e) {
       if (current !== mine) return;
       mine.state = 'failed';
+      mine.code = e instanceof HeroError ? e.code : 'mypet_failed';
       mine.error = e instanceof HeroError ? e.message : myPetMessage('mypet_failed');
+      // a dropped connection: read it again by itself once the phone is back online
+      if (mine.code === 'network' || mine.code === 'upload_unavailable' || mine.code === 'timeout') {
+        window.addEventListener('online', () => {
+          if (current === mine && mine.state === 'failed') onPhotoChosen(ctx, photo);
+        }, { once: true });
+      }
     }
     if (document.querySelector('#ui .card.setup')) ctx.redraw();
   })();
@@ -157,9 +229,15 @@ export function matchNote(c: PetChoice): string {
   return now && now.id === look.id ? '<span class="note">Matched to your photo. Tap to change.</span>' : '';
 }
 
-/** The My Pet box on the Photo step. */
-export function myPetBox(ctx: MyPetCtx, hasPhoto: boolean): string {
+/**
+ * The My Pet box on the Photo step. A photo chosen before My Pet could be
+ * offered (the server answered late, or the connection had dropped) is read
+ * now, so the box never sits on "Reading your photo…" with nothing reading it.
+ */
+export function myPetBox(ctx: MyPetCtx, photo: Blob | undefined): string {
   if (!myPetOn()) return '';
+  const hasPhoto = !!photo;
+  if (photo && current?.photo !== photo) onPhotoChosen(ctx, photo);
   const { esc } = ctx;
   const saved = listMyPets();
   const c = ctx.choice();
@@ -174,7 +252,11 @@ export function myPetBox(ctx: MyPetCtx, hasPhoto: boolean): string {
   let button = '';
   if (!hasPhoto) line = 'Add a photo and your own pet gets painted into the game, running, jumping and swimming.';
   else if (!current || current.state === 'working') line = '<span class="working">Reading your photo…</span>';
-  else if (current.state === 'failed') line = esc(current.error ?? myPetMessage('mypet_failed'));
+  else if (current.state === 'failed') {
+    line = esc(current.error ?? myPetMessage('mypet_failed'));
+    // Read the same photo again (a dropped connection, or the reader got it wrong). Not after today's limit.
+    if (current.code !== 'match_today') button = '<button class="btn ghost rematch">↻ Try this photo again</button>';
+  }
   else {
     const look = lookForMatch(current.match!);
     line = `Closest body: <b>${esc(look.label)}</b>.`;
@@ -187,6 +269,11 @@ export function myPetBox(ctx: MyPetCtx, hasPhoto: boolean): string {
 
 export function wireMyPetBox(root: HTMLElement, ctx: MyPetCtx): void {
   root.querySelector('.paintpet')?.addEventListener('click', () => void paintPet(ctx));
+  root.querySelector('.rematch')?.addEventListener('click', () => {
+    if (!current) return;
+    onPhotoChosen(ctx, current.photo);
+    ctx.redraw();
+  });
   root.querySelectorAll<HTMLButtonElement>('[data-mypet]').forEach((b) =>
     b.addEventListener('click', () => {
       const m = myPetMeta(b.dataset.mypet);
@@ -243,12 +330,12 @@ async function paintPet(ctx: MyPetCtx): Promise<void> {
     const painter = STAND ? standInPainter(job.match) : livePainter(job.photoFileId!, job.matchJobId!, job.match, onTick);
     const meta = await makeMyPet({ name, match: job.match, painter, onStep });
     track('mypet_painted');
-    if (!STAND) server = (await fetchMyPetAllowance()) ?? server;
+    if (!STAND) keepServer((await fetchMyPetAllowance()) ?? server);
     usePet(ctx, meta);
     showResult(ctx, meta);
   } catch (e) {
     const msg = e instanceof HeroError ? e.message : myPetMessage('mypet_failed');
-    if (e instanceof HeroError && (e.code === 'mypet_limit' || e.code === 'mypet_today')) server = (await fetchMyPetAllowance()) ?? server;
+    if (e instanceof HeroError && (e.code === 'mypet_limit' || e.code === 'mypet_today')) keepServer((await fetchMyPetAllowance()) ?? server);
     paintError = msg;
     ctx.back();
   }

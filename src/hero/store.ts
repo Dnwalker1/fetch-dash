@@ -28,6 +28,8 @@ export interface Hero {
   madeAt?: string;
   /** Made after the "my pet's name, personal use only" tick: never offered on a shirt. */
   personalUse?: boolean;
+  /** the banner title lettered instead of the name (a brand or character name, 9 Dec 2026) */
+  banner?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -334,6 +336,41 @@ function readNameAcks(): Record<string, boolean> {
     return {};
   }
 }
+/**
+ * A banner title in place of a pet name that is also a brand or character
+ * (Don, 9 Dec 2026): the portrait letters "ARCADE HERO" or another fun title
+ * instead, still counts under the pet's name, and can go on a shirt.
+ */
+export const BANNER_TITLES: Record<'dog' | 'cat', string[]> = {
+  dog: ['Arcade Hero', 'Top Dog', 'Good Boy', 'Good Girl', 'Trail Boss', 'Super Pup'],
+  cat: ['Arcade Hero', 'Top Cat', 'Super Kitty', 'Trail Boss', 'Good Kitty', 'Cool Cat'],
+};
+const BANNER_KEY = 'fetch-dash-banner';
+function readBanners(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BANNER_KEY) ?? 'null');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+/** The banner title picked for this pet, if one was. */
+export function bannerTitle(name: string): string | undefined {
+  return readBanners()[petKey(name)] || undefined;
+}
+export function setBannerTitle(name: string, title: string | undefined): void {
+  const k = petKey(name);
+  if (!k) return;
+  const all = readBanners();
+  if (title) all[k] = title;
+  else delete all[k];
+  try {
+    localStorage.setItem(BANNER_KEY, JSON.stringify(all));
+  } catch {
+    // asked again
+  }
+}
+
 /** undefined: the server hasn't asked about this name. false: asked, not ticked. */
 export function nameAck(name: string): boolean | undefined {
   return readNameAcks()[petKey(name)];
