@@ -1992,7 +1992,8 @@ export class GameScene extends Phaser.Scene {
 
     if (this.sliding) {
       this.slideLeftPx -= dx;
-      if (this.slideLeftPx <= 0) this.stopSlide();
+      // (never up into a banner or branch still overhead: the slide lasts until the pet is out from under it)
+      if (this.slideLeftPx <= 0 && !this.underSomething()) this.stopSlide();
     }
 
     this.updatePetPosition();
@@ -2681,6 +2682,25 @@ export class GameScene extends Phaser.Scene {
       this.setPetHeight(Math.round(PET.slideHeight * SIZE_SCALE[this.choice.size]));
     }
     this.slideLeftPx = PET.slideDistance;
+  }
+
+  /**
+   * Something to slide under is over the pet right now. A slide covers a set
+   * stretch of trail (320 px), so on the fast late levels a slide started a
+   * moment early ran out under a wide banner and the pet stood up into it:
+   * the window to swipe was only about a sixth of a second (10 Dec playtest).
+   */
+  private underSomething(): boolean {
+    const b = this.petBody;
+    let under = false;
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      if (!o.active || !(o.getData('over') || o.getData('low'))) return true;
+      const ob = o.body as Body;
+      if (ob.right > b.left - 4 && ob.left < b.right + 4) under = true;
+      return !under;
+    });
+    return under;
   }
 
   private stopSlide(): void {
