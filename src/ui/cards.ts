@@ -20,6 +20,7 @@ import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, isChewy as isChewyPet, slothFit, slothRides } from '../art/rider';
 import { TOPPER, TOPPERS, crownFromAlpha, setWornTopper, topperById, topperIconUrl, wornTopper, type WornTopper } from '../art/topper';
 import { gamePet, gamePetNow, hatPicture, wantsGamePet } from './gamePet';
+import { cardWear, cardWearNow, wearsOnCard } from './cardWear';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
@@ -891,9 +892,13 @@ function petPicture(c: PetChoice, cls = ''): string {
   // as it stands on the trail (gamePet.ts; Don, 10 Dec)
   const worn = wornTopper();
   const hat = worn && topperById(worn.id) ? `<img class="hat" alt="" style="visibility: hidden" data-hat="${esc(JSON.stringify(worn))}" data-on-sloth="${sloth ? 1 : 0}" />` : '';
-  const game = wantsGamePet(c);
-  const src = (game && gamePetNow(c)) || card;
-  return `<div class="petpic ${cls}${game ? ' gamepet' : ''}"><img class="card-art" src="${src}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}"${game && src === card ? ` data-game="${esc(JSON.stringify(c))}"` : ''} />${sloth}${hat}</div>`;
+  // Wardrobe items painted onto the card picture (Elon's layers, cardWear.ts; Dec 10). A pet whose card
+  // picture has no layers (a My Pet) still shows as it stands on the trail.
+  const dressed = wearsOnCard(c, card);
+  const game = !dressed && wantsGamePet(c);
+  const src = (dressed && cardWearNow(c, card)) || (game && gamePetNow(c)) || card;
+  const later = src === card && (dressed || game) ? ` data-${dressed ? 'wear' : 'game'}="${esc(JSON.stringify(c))}"` : '';
+  return `<div class="petpic ${cls}${game ? ' gamepet' : ''}"><img class="card-art" src="${src}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}"${later} />${sloth}${hat}</div>`;
 }
 
 /**
@@ -933,10 +938,23 @@ function seatSloths(r: HTMLElement, cheer = false): void {
     if (!pet) return;
     const sloth = box.querySelector<HTMLImageElement>('img.rider');
     const hat = box.querySelector<HTMLImageElement>('img.hat');
-    if (!sloth && !hat && !pet.dataset.game) return;
+    if (!sloth && !hat && !pet.dataset.game && !pet.dataset.wear) return;
     if (sloth && cheer) sloth.src = 'art/sloth/cheer.webp';
     if (sloth) sloth.style.visibility = 'hidden';
     if (hat) hat.style.visibility = 'hidden';
+    // the card picture with the Wardrobe items on, once it's made (cardWear.ts)
+    if (pet.dataset.wear) {
+      try {
+        const c = JSON.parse(pet.dataset.wear) as PetChoice;
+        const card = pet.getAttribute('src') ?? '';
+        void cardWear(c, card).then((url) => {
+          if (url && pet.isConnected && pet.getAttribute('src') === card) pet.src = url;
+        });
+      } catch {
+        // the plain card picture stays
+      }
+      delete pet.dataset.wear;
+    }
     // the pet as it stands on the trail, once it's made (gamePet.ts)
     if (pet.dataset.game) {
       try {
