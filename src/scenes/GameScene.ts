@@ -225,6 +225,8 @@ const BOSS_SCALE = 0.85;
 const BOSS_VX: Record<BossThrow, number> = { roll: 170, drop: 0, fly: 230 };
 /** The bottom of a flying thing, this many px above the ground (a sliding pet fits under, a standing one doesn't). */
 const BOSS_FLY_BOTTOM = 42;
+/** The saucer's pairs of zaps: at least this far apart (px, middle to middle), so the biggest pet can fly between them. */
+const BOSS_PAIR_GAP = 200;
 /**
  * The ball thief: at the end of the level before an unbeaten boss, the boss
  * runs in on foot, grabs the ball off the trail and runs off with it.
@@ -577,6 +579,12 @@ export class GameScene extends Phaser.Scene {
   private jumpCut = false;
   private paws = PAWS;
   private safeUntil = 0;
+  /**
+   * A paw was lost this run (a bump or a lost chase). The "No bumps" star goes
+   * by this, not by the paws left: Save me! gives all the paws back (Don, 10 Dec:
+   * Comet Run gave the star after several bumps and two Save mes).
+   */
+  private bumped = false;
   private pawIcons: Phaser.GameObjects.Text[] = [];
   private paused = false;
   private treatsSpawned = 0;
@@ -926,6 +934,7 @@ export class GameScene extends Phaser.Scene {
     this.shownHints = new Set<string>();
     this.mapBtn = undefined;
     this.paws = PAWS;
+    this.bumped = false;
     this.safeUntil = 0;
     this.paused = false;
     this.braking = false;
@@ -1700,7 +1709,7 @@ export class GameScene extends Phaser.Scene {
       level: this.level.id,
       boss: this.boss?.def.id,
       won,
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
       ranOff: reason.startsWith('Ran off'),
       meters: this.meters(),
       treats: this.treatCount + this.extraTreats,
@@ -1730,7 +1739,7 @@ export class GameScene extends Phaser.Scene {
     const goals = {
       finish: won,
       treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
@@ -5660,6 +5669,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     this.paws -= 1;
+    this.bumped = true;
     this.updatePaws();
     this.breakStreak();
     if (this.paws <= 0) {
@@ -5697,6 +5707,7 @@ export class GameScene extends Phaser.Scene {
       this.popShield();
     } else {
       this.paws -= 1;
+      this.bumped = true;
       this.updatePaws();
       this.breakStreak();
       if (this.paws <= 0) {
@@ -6627,7 +6638,7 @@ export class GameScene extends Phaser.Scene {
     const goals = {
       finish: won,
       treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {
@@ -7162,6 +7173,33 @@ export class GameScene extends Phaser.Scene {
     const from = view === 'rocket' ? { x: b.img.x - b.img.displayWidth * 0.4, y } : view === 'dark' ? { x: b.img.x - b.img.displayWidth * 0.1, y: b.img.y - b.img.displayHeight * 0.15 } : { x: b.img.x - b.img.displayWidth * 0.3, y: b.img.y - b.img.displayHeight * 0.72 };
     const arc = view === 'rocket' ? 0 : kind === 'fly' ? 20 : 70;
     const spins = kind !== 'fly' && view !== 'rocket';
+    const phase = def.phases[Math.min(b.tags, def.phases.length - 1)];
+    // (the saucer zaps some out two at a time: the second at another height, with room to fly between, over or under)
+    const y2 = view === 'rocket' && Math.random() < (phase.pairs ?? 0) ? this.bossPairY(y, landX, bottom) : undefined;
+    for (const yy of y2 === undefined ? [y] : [y, y2]) this.bossLaunch(kind, key, from, landX, yy, arc, spins);
+    // when it gets to the pet, and when the next throw goes so the one after comes a fair while later
+    b.lastArrive = b.t + this.bossTravel(kind);
+    const next = b.plan[0];
+    if (next) {
+      const [lo, hi] = phase.gapMs;
+      b.nextAt = Math.max(b.t + 450, b.lastArrive + Phaser.Math.Between(lo, hi) - this.bossTravel(next));
+    }
+  }
+
+  /** The other height for a pair of zaps from the saucer: at least BOSS_PAIR_GAP from the first, or none if the sky is too short. */
+  private bossPairY(y: number, landX: number, bottom: number): number | undefined {
+    const lo = ROCKET.topY + 30;
+    const hi = this.groundAt(landX) - 2 - bottom;
+    const far = y - lo > hi - y ? lo : hi;
+    if (Math.abs(far - y) < BOSS_PAIR_GAP) return undefined;
+    // (somewhere between the gap and the far edge, so the pair isn't always the same shape)
+    const d = Phaser.Math.Between(BOSS_PAIR_GAP, Math.abs(far - y));
+    return y + Math.sign(far - y) * d;
+  }
+
+  /** One thrown thing on its way from the boss's paw (or the saucer's front) to where it lands. */
+  private bossLaunch(kind: BossThrow, key: string, from: { x: number; y: number }, landX: number, y: number, arc: number, spins: boolean): void {
+    const view = this.boss!.def.view;
     const flying = this.art(this.add.image(from.x, from.y, key).setDepth(1.7));
     const k = { t: 0 };
     this.tweens.add({
@@ -7191,13 +7229,6 @@ export class GameScene extends Phaser.Scene {
         this.bossHint(kind);
       },
     });
-    // when it gets to the pet, and when the next throw goes so the one after comes a fair while later
-    b.lastArrive = b.t + this.bossTravel(kind);
-    const next = b.plan[0];
-    if (next) {
-      const [lo, hi] = def.phases[Math.min(b.tags, def.phases.length - 1)].gapMs;
-      b.nextAt = Math.max(b.t + 450, b.lastArrive + Phaser.Math.Between(lo, hi) - this.bossTravel(next));
-    }
   }
 
   /** The boss hits a pothole and gets dizzy, and drifts back to the pet: a jump into it now is a tag. */
@@ -7331,7 +7362,7 @@ export class GameScene extends Phaser.Scene {
     const goals = {
       finish: won,
       treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {

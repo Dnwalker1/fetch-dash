@@ -53,8 +53,12 @@ export interface BossDef {
   he: 'he' | 'it';
   /** where it holds the stolen ball in its running picture (share of width, height, facing right) */
   carry: { x: number; y: number };
-  /** one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws */
-  phases: { throws: BossThrow[]; gapMs: [number, number] }[];
+  /**
+   * one row per tag so far: what it throws (in order) before getting dizzy, and the time between throws.
+   * pairs (the rocket chase only): the share of throws that come two at once, at two heights far
+   * enough apart to fly between, over or under them.
+   */
+  phases: { throws: BossThrow[]; gapMs: [number, number]; pairs?: number }[];
   /**
    * How the chase goes (left out: the usual side-on chase on the trail).
    * 'horizon': it runs into the screen, down the 3D trail of the level before
@@ -243,10 +247,12 @@ export const BOSSES: BossDef[] = [
     he: 'he',
     view: 'rocket',
     carry: { x: 0.5, y: 0.92 },
+    // (Don, 10 Dec: too easy with the rocket pack. More throws, coming faster, and some zapped
+    // out two at a time; it was 5/6/7 throws, 1500-1900, 1300-1600 and 1100-1400 ms apart, all single)
     phases: [
-      { throws: ['roll', 'drop', 'fly', 'roll', 'fly'], gapMs: [1500, 1900] },
-      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], gapMs: [1300, 1600] },
-      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'drop', 'fly'], gapMs: [1100, 1400] },
+      { throws: ['roll', 'drop', 'fly', 'roll', 'fly', 'drop', 'roll'], gapMs: [1050, 1300], pairs: 0.25 },
+      { throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop', 'fly', 'roll'], gapMs: [900, 1100], pairs: 0.4 },
+      { throws: ['roll', 'fly', 'drop', 'roll', 'fly', 'drop', 'fly', 'roll', 'drop'], gapMs: [750, 950], pairs: 0.55 },
     ],
     speed: 400,
     chest: 600,
