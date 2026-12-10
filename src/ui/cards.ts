@@ -2297,6 +2297,8 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  // (the sloth on the pet's head: without this he showed full size over the picture)
+  seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rerun')?.addEventListener('click', () => adBreak(() => host.playDaily!()));
   r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openHome(host)));
@@ -2383,6 +2385,8 @@ function openBossEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  // (the sloth on the pet's head: without this he covered the whole picture on the boss card)
+  seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => host.playBoss!(b.id)));
   r.querySelector('.skipbonus')?.addEventListener('click', () => adBreak(toNext));
