@@ -3,7 +3,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
-import { Image, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Image, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { type EdgeInsets, initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
@@ -92,6 +92,21 @@ function Game() {
     });
   }, []);
 
+  // Android's Back button (or back swipe): the game decides (src/back.ts). It
+  // closes a card, steps back in the pet maker or pauses a run, and only on
+  // the home or title screen asks to leave (an 'exit' message, below). Before
+  // the game has loaded, Back works as usual.
+  const ready = state.kind === 'ready';
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !ready) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!web.current) return false;
+      web.current.injectJavaScript(`window.__fdBack ? window.__fdBack() : window.ReactNativeWebView.postMessage('{"fd":"app","type":"exit"}'); true;`);
+      return true;
+    });
+    return () => sub.remove();
+  }, [ready]);
+
   useEffect(() => {
     let live = true;
     setState({ kind: 'loading', done: 0, total: 0 });
@@ -143,6 +158,7 @@ function Game() {
             games.handle(e.nativeEvent.data, reply);
             store.handle(e.nativeEvent.data, reply);
             stats.handle(e.nativeEvent.data);
+            if (e.nativeEvent.data === '{"fd":"app","type":"exit"}') BackHandler.exitApp();
           }}
           // Sound effects start on the first tap without asking.
           mediaPlaybackRequiresUserAction={false}

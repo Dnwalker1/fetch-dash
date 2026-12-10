@@ -13,7 +13,8 @@ the rest of the game's art.
   - Zoomies (6 s): 35% faster, and the pet knocks obstacles flying instead
     of tripping. Nothing distracts it. A short safe moment when it ends.
   - Magnet Bone (10 s): treats ahead fly to the pet (on runs into the
-    screen they drift over to its lane).
+    screen they drift over to its lane). The F-E-T-C-H letters stay put:
+    the player has to reach them.
   - Bubble Shield (until used): the next bump only pops the bubble.
   - Double Treats (12 s): every treat counts twice in the score and the
     treat jar (not toward the treat star).

@@ -111,6 +111,12 @@ jobs:
             echo "::error::Missing in the Expo \"$ENV_NAME\" environment:$missing. Add them on expo.dev (Project > Environment variables) for $ENV_NAME, then run this again."
             exit 1
           fi
+          # Firebase (crash reports, game statistics): without both files the
+          # build leaves Firebase out. A warning only (file variables may not be
+          # listed the same way on every eas-cli version).
+          for n in GOOGLE_SERVICES_JSON GOOGLE_SERVICE_INFO_PLIST; do
+            echo "$names" | grep -q "$n" || echo "::warning::$n not listed in the Expo \"$ENV_NAME\" environment: this build may have no Firebase crash reports or statistics."
+          done
 
       - name: Build on EAS
         id: eas

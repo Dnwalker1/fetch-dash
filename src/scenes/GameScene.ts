@@ -122,7 +122,9 @@ interface Greet {
  * The rocket pack (LevelDef.rocket): hold to fly up, let go to drift down.
  * `lift` is the push up (px/s/s) on top of cancelling the level's gravity.
  */
-const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 64, packScale: 0.85 };
+// topY: the highest the pet flies (the top of its body). Below the score, paws and letters (they reach
+// down to about 90), so the pet and the rocks never hide behind them (10 Dec playtest: Coral Reef)
+const ROCKET = { lift: 1500, maxUp: -440, maxFall: 460, topY: 96, packScale: 0.85 };
 /**
  * Steering the rocket pack (8 December, Don: "more stable, with more
  * directional control, not only rise and fall"). A finger held down holds
@@ -223,6 +225,8 @@ const BOSS_SCALE = 0.85;
 const BOSS_VX: Record<BossThrow, number> = { roll: 170, drop: 0, fly: 230 };
 /** The bottom of a flying thing, this many px above the ground (a sliding pet fits under, a standing one doesn't). */
 const BOSS_FLY_BOTTOM = 42;
+/** The saucer's pairs of zaps: at least this far apart (px, middle to middle), so the biggest pet can fly between them. */
+const BOSS_PAIR_GAP = 200;
 /**
  * The ball thief: at the end of the level before an unbeaten boss, the boss
  * runs in on foot, grabs the ball off the trail and runs off with it.
@@ -328,7 +332,7 @@ const POWER_FIRST_M = 130;
 const POWER_EVERY_M: [number, number] = [230, 330];
 /** Zoomies: this much faster, for its whole time. */
 const ZOOMIES_SPEED = 1.35;
-/** The Magnet Bone pulls in treats this far ahead of the pet (px). */
+/** The Magnet Bone pulls in treats this far ahead of the pet (px). It leaves the F-E-T-C-H letters alone. */
 const MAGNET_REACH = 300;
 /** A short grace after Zoomies ends, so you don't run straight into the next thing. */
 const POWER_GRACE_MS = 900;
@@ -575,6 +579,12 @@ export class GameScene extends Phaser.Scene {
   private jumpCut = false;
   private paws = PAWS;
   private safeUntil = 0;
+  /**
+   * A paw was lost this run (a bump or a lost chase). The "No bumps" star goes
+   * by this, not by the paws left: Save me! gives all the paws back (Don, 10 Dec:
+   * Comet Run gave the star after several bumps and two Save mes).
+   */
+  private bumped = false;
   private pawIcons: Phaser.GameObjects.Text[] = [];
   private paused = false;
   private treatsSpawned = 0;
@@ -924,6 +934,7 @@ export class GameScene extends Phaser.Scene {
     this.shownHints = new Set<string>();
     this.mapBtn = undefined;
     this.paws = PAWS;
+    this.bumped = false;
     this.safeUntil = 0;
     this.paused = false;
     this.braking = false;
@@ -1698,7 +1709,7 @@ export class GameScene extends Phaser.Scene {
       level: this.level.id,
       boss: this.boss?.def.id,
       won,
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
       ranOff: reason.startsWith('Ran off'),
       meters: this.meters(),
       treats: this.treatCount + this.extraTreats,
@@ -1728,7 +1739,7 @@ export class GameScene extends Phaser.Scene {
     const goals = {
       finish: won,
       treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
@@ -1992,7 +2003,8 @@ export class GameScene extends Phaser.Scene {
 
     if (this.sliding) {
       this.slideLeftPx -= dx;
-      if (this.slideLeftPx <= 0) this.stopSlide();
+      // (never up into a banner or branch still overhead: the slide lasts until the pet is out from under it)
+      if (this.slideLeftPx <= 0 && !this.underSomething()) this.stopSlide();
     }
 
     this.updatePetPosition();
@@ -2093,10 +2105,7 @@ export class GameScene extends Phaser.Scene {
   private updatePetPosition(): void {
     if (this.chasing) {
       this.petBody.setVelocityX(-DISTRACTION.chaseDriftSpeed);
-      if (this.pet.x <= DISTRACTION.loseX) {
-        const species = this.choice.species;
-        this.endRun(CHASERS[species === 'cat' ? this.level.catChaser : this.level.dogChaser].ranOff);
-      }
+      if (this.pet.x <= DISTRACTION.loseX) this.chaseLost();
     } else if (this.rocket) {
       // (steering the rocket pack: see steerRocket)
       this.petBody.setVelocityX(this.rocketVx);
@@ -2681,6 +2690,25 @@ export class GameScene extends Phaser.Scene {
       this.setPetHeight(Math.round(PET.slideHeight * SIZE_SCALE[this.choice.size]));
     }
     this.slideLeftPx = PET.slideDistance;
+  }
+
+  /**
+   * Something to slide under is over the pet right now. A slide covers a set
+   * stretch of trail (320 px), so on the fast late levels a slide started a
+   * moment early ran out under a wide banner and the pet stood up into it:
+   * the window to swipe was only about a sixth of a second (10 Dec playtest).
+   */
+  private underSomething(): boolean {
+    const b = this.petBody;
+    let under = false;
+    this.obstacles.children.each((c) => {
+      const o = c as Img;
+      if (!o.active || !(o.getData('over') || o.getData('low'))) return true;
+      const ob = o.body as Body;
+      if (ob.right > b.left - 4 && ob.left < b.right + 4) under = true;
+      return !under;
+    });
+    return under;
   }
 
   private stopSlide(): void {
@@ -4119,7 +4147,9 @@ export class GameScene extends Phaser.Scene {
       const k = Math.min(1, dt * 7);
       this.treats.children.each((c) => {
         const t = c as Img;
-        if (t.active && t.x > this.pet.x - 30 && t.x - this.pet.x < MAGNET_REACH) {
+        // (the F-E-T-C-H letters are left where they are: they bob on a tween that holds
+        // their height, so a pull only slid them sideways, over the pet too early, and past it)
+        if (t.active && !t.getData('letter') && t.x > this.pet.x - 30 && t.x - this.pet.x < MAGNET_REACH) {
           t.x += (this.pet.x - t.x) * k;
           t.y += (this.pet.y - t.y) * k;
         }
@@ -5339,6 +5369,16 @@ export class GameScene extends Phaser.Scene {
         // up and away to the secret sky run (it goes once the pet is off the top of the screen)
         this.skyDue = true;
         this.toast('Super bounce! Up, up and away...', this.darkSky ? '#fff8e8' : '#1d2b1f');
+      } else if (!this.progress.found?.includes('super-bounce')) {
+        // the first one ever on a plain board: a secret found, with a one-time prize in the jar
+        // (in the jar now, so it's kept even if the run is lost after)
+        (this.progress.found ??= []).push('super-bounce');
+        this.progress.bonusTreats += BOOST.secretTreats;
+        saveProgress(this.progress);
+        track('secret_found', { secret: 'super_bounce', level: this.level.id });
+        this.secretBanner('Secret found: Super Bounce!', `+${BOOST.secretTreats} treats in your jar`);
+        this.confetti(false);
+        this.petSound(2);
       } else {
         this.extraTreats += BOOST.superTreats;
         this.toast(`Super bounce! +${BOOST.superTreats} treats`, this.darkSky ? '#fff8e8' : '#1d2b1f');
@@ -5352,6 +5392,22 @@ export class GameScene extends Phaser.Scene {
     const sy = board.scaleY;
     this.tweens.add({ targets: board, scaleY: { from: sy * 0.55, to: sy }, duration: 420, ease: 'Back.easeOut' });
     this.challengeEvent('spring');
+  }
+
+  /** A big gold note for a secret found: pops in, stays a moment, then floats away. */
+  private secretBanner(title: string, sub: string): void {
+    const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold', resolution: RENDER_SCALE, align: 'center' };
+    const c = this.add.container(GAME_WIDTH / 2, 215).setDepth(16); // (under the toasts)
+    const t1 = this.add.text(0, -18, title, { ...font, fontSize: '34px', color: '#ffe066', stroke: '#5a3a00', strokeThickness: 7 }).setOrigin(0.5);
+    const t2 = this.add.text(0, 24, sub, { ...font, fontSize: '22px', color: '#fff8e8', stroke: '#16202a', strokeThickness: 5 }).setOrigin(0.5);
+    const w = Math.max(t1.width, t2.width) + 48;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x16202a, 0.72).fillRoundedRect(-w / 2, -50, w, 100, 18);
+    bg.lineStyle(3, 0xffd54a, 1).strokeRoundedRect(-w / 2, -50, w, 100, 18);
+    c.add([bg, t1, t2]);
+    c.setScale(0.3).setAlpha(0);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 380, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, y: 185, alpha: 0, delay: 2600, duration: 500, onComplete: () => c.destroy() });
   }
 
   /** Off the top of the screen from the gold springboard: the run waits while the pet plays the sky run. */
@@ -5641,6 +5697,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     this.paws -= 1;
+    this.bumped = true;
     this.updatePaws();
     this.breakStreak();
     if (this.paws <= 0) {
@@ -5662,6 +5719,36 @@ export class GameScene extends Phaser.Scene {
       });
     }
     return false;
+  }
+
+  /**
+   * Chased it too far back: it costs a paw, like a bump, and the pet trots
+   * back to its place. Only on the last paw does the run end (with Save me!
+   * first, if it can be had). Before 10 Dec a lost chase ended the run at
+   * once, even with all three paws left.
+   */
+  private chaseLost(): void {
+    const c = CHASERS[this.choice.species === 'cat' ? this.level.catChaser : this.level.dogChaser];
+    this.clearDistraction();
+    const bubble = !!this.shield;
+    if (bubble) {
+      this.popShield();
+    } else {
+      this.paws -= 1;
+      this.bumped = true;
+      this.updatePaws();
+      this.breakStreak();
+      if (this.paws <= 0) {
+        if (!this.offerSaveMe()) this.endRun(c.ranOff);
+        return;
+      }
+      const lost = this.pawIcons[this.paws];
+      if (lost) this.tweens.add({ targets: lost, scale: { from: 1.6, to: 1 }, duration: 300 });
+      sfx.bonk();
+    }
+    // (a moment to get back into place before anything can bump it)
+    this.safeUntil = Math.max(this.safeUntil, this.time.now + STUMBLE_SAFE_MS);
+    this.toast(bubble ? `${c.ranOff} The bubble saved you` : `${c.ranOff} ${this.paws === 1 ? 'Last paw!' : `${this.paws} paws left`}`, '#d6402b');
   }
 
   /** A bobbing "swipe up" arrow next to the pet while something distracts it. */
@@ -6447,13 +6534,14 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const gy = this.groundAt(x);
-    const top = ROCKET.topY + 50;
+    // (in a whole-level flight they drift farther up and down, so the way round keeps changing)
+    const drift = rk.whole ? FLIGHT.drift : 12;
+    // (a rock bobs up by `drift` from where it's put: even at the top of its bob it stays below the score and paws)
+    const top = ROCKET.topY + 36 + drift;
     const bottom = gy - 64;
     const rock = (rx: number, ry: number) => {
       const o = this.addObstacle(rx, ry, Phaser.Utils.Array.GetRandom(rk.rocks ?? [rk.rock]));
       o.setScale(o.scaleX * (o.texture.key === 'jelly' || o.texture.key === 'puffer' ? 1.15 : 1.35));
-      // (in a whole-level flight they drift farther up and down, so the way round keeps changing)
-      const drift = rk.whole ? FLIGHT.drift : 12;
       this.tweens.add({ targets: o, y: ry - drift, duration: Phaser.Math.Between(900, 1300) * (rk.whole ? 1.8 : 1), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.tweens.add({ targets: o, angle: Phaser.Math.Between(-20, 20), duration: 1600, yoyo: true, repeat: -1 });
     };
@@ -6472,7 +6560,7 @@ export class GameScene extends Phaser.Scene {
       this.addFuelCell(x + lead + 4 * 42 + 30, ty);
     } else if (this.skyTrails > 1 && Math.random() < RING.share) {
       // (not so high it crowds the score, nor so low it brushes the ground)
-      const ringY = Phaser.Math.Clamp(ty, top + 90, bottom - 50);
+      const ringY = Phaser.Math.Clamp(ty, Math.min(ROCKET.topY + 110, bottom - 50), bottom - 50);
       for (let i = 0; i < 4; i++) this.addTreat(x + lead + i * 42, ringY);
       this.addRing(x + lead + 4 * 42 + 40, ringY);
     } else {
@@ -6578,7 +6666,7 @@ export class GameScene extends Phaser.Scene {
     const goals = {
       finish: won,
       treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {
@@ -7113,6 +7201,33 @@ export class GameScene extends Phaser.Scene {
     const from = view === 'rocket' ? { x: b.img.x - b.img.displayWidth * 0.4, y } : view === 'dark' ? { x: b.img.x - b.img.displayWidth * 0.1, y: b.img.y - b.img.displayHeight * 0.15 } : { x: b.img.x - b.img.displayWidth * 0.3, y: b.img.y - b.img.displayHeight * 0.72 };
     const arc = view === 'rocket' ? 0 : kind === 'fly' ? 20 : 70;
     const spins = kind !== 'fly' && view !== 'rocket';
+    const phase = def.phases[Math.min(b.tags, def.phases.length - 1)];
+    // (the saucer zaps some out two at a time: the second at another height, with room to fly between, over or under)
+    const y2 = view === 'rocket' && Math.random() < (phase.pairs ?? 0) ? this.bossPairY(y, landX, bottom) : undefined;
+    for (const yy of y2 === undefined ? [y] : [y, y2]) this.bossLaunch(kind, key, from, landX, yy, arc, spins);
+    // when it gets to the pet, and when the next throw goes so the one after comes a fair while later
+    b.lastArrive = b.t + this.bossTravel(kind);
+    const next = b.plan[0];
+    if (next) {
+      const [lo, hi] = phase.gapMs;
+      b.nextAt = Math.max(b.t + 450, b.lastArrive + Phaser.Math.Between(lo, hi) - this.bossTravel(next));
+    }
+  }
+
+  /** The other height for a pair of zaps from the saucer: at least BOSS_PAIR_GAP from the first, or none if the sky is too short. */
+  private bossPairY(y: number, landX: number, bottom: number): number | undefined {
+    const lo = ROCKET.topY + 30;
+    const hi = this.groundAt(landX) - 2 - bottom;
+    const far = y - lo > hi - y ? lo : hi;
+    if (Math.abs(far - y) < BOSS_PAIR_GAP) return undefined;
+    // (somewhere between the gap and the far edge, so the pair isn't always the same shape)
+    const d = Phaser.Math.Between(BOSS_PAIR_GAP, Math.abs(far - y));
+    return y + Math.sign(far - y) * d;
+  }
+
+  /** One thrown thing on its way from the boss's paw (or the saucer's front) to where it lands. */
+  private bossLaunch(kind: BossThrow, key: string, from: { x: number; y: number }, landX: number, y: number, arc: number, spins: boolean): void {
+    const view = this.boss!.def.view;
     const flying = this.art(this.add.image(from.x, from.y, key).setDepth(1.7));
     const k = { t: 0 };
     this.tweens.add({
@@ -7142,13 +7257,6 @@ export class GameScene extends Phaser.Scene {
         this.bossHint(kind);
       },
     });
-    // when it gets to the pet, and when the next throw goes so the one after comes a fair while later
-    b.lastArrive = b.t + this.bossTravel(kind);
-    const next = b.plan[0];
-    if (next) {
-      const [lo, hi] = def.phases[Math.min(b.tags, def.phases.length - 1)].gapMs;
-      b.nextAt = Math.max(b.t + 450, b.lastArrive + Phaser.Math.Between(lo, hi) - this.bossTravel(next));
-    }
   }
 
   /** The boss hits a pothole and gets dizzy, and drifts back to the pet: a jump into it now is a tag. */
@@ -7282,7 +7390,7 @@ export class GameScene extends Phaser.Scene {
     const goals = {
       finish: won,
       treats: this.treatsSpawned > 0 && this.treatCount >= Math.ceil(this.treatsSpawned * TREAT_STAR_SHARE),
-      clean: this.paws === PAWS,
+      clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {

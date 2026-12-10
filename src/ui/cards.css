@@ -721,6 +721,7 @@
 #ui .petpic img.card-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #ui .petpic img.flip { position: absolute; left: 5%; right: 5%; bottom: 8%; width: 90%; object-fit: contain; }
 #ui .petpic img.rider { position: absolute; pointer-events: none; }
+#ui .petpic img.hat { position: absolute; pointer-events: none; }
 #ui .portrait .card-pic .petpic.withrider { height: 100%; width: auto; margin: 0 auto; }
 #ui .petpic.home { width: calc(48 * var(--u)); margin-bottom: calc(-5 * var(--u)); animation: bob 1.4s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(calc(-0.8 * var(--u, 4px))); } }
@@ -829,6 +830,8 @@
 #ui .item img { width: 70%; }
 #ui .item:disabled { cursor: default; }
 #ui .item.locked { background: #f6efdf; }
+#ui .item.forsale small.buy { color: #7a5a00; font-weight: bold; }
+#ui .chips .chips-for { align-self: center; font-size: 0.85em; color: var(--slate); margin-right: 0.3em; }
 #ui .item.locked img { filter: grayscale(0.85); opacity: 0.55; }
 #ui .wnote { align-items: center; gap: 8px; flex-wrap: wrap; }
 #ui .swatch { width: 2em; height: 2em; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.2); }
@@ -1005,6 +1008,9 @@
   font: 15px/1.2 Arial, sans-serif;
 }
 .awardnote.in { transform: translate(-50%, 0); }
+/* Over a card (a run's end card), it comes up in the bottom-left corner, over the picture, so it doesn't cover the card's title */
+#ui.open ~ .awardnote { top: auto; bottom: 12px; left: calc(12px + var(--fd-safe-x, 0px)); transform: translate(0, 140%); }
+#ui.open ~ .awardnote.in { transform: translate(0, 0); }
 .awardnote i { font-style: normal; font-size: 1.5em; width: 1.6em; height: 1.6em; display: grid; place-items: center; background: #fbf6ea; border-radius: 50%; }
 .awardnote small { display: block; color: #c79a3e; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.08em; }
 .awardnote b { display: block; }
@@ -1041,3 +1047,24 @@
 /* the run strip is 8 frames of 189 x 112, shown at 1.25x */
 #ui .runstrip { width: 236px; height: 140px; margin: 0.3em auto; background-repeat: no-repeat; background-size: 1890px 140px; animation: mprun 0.5s steps(8) infinite; }
 @keyframes mprun { from { background-position: 0 0; } to { background-position: -1890px 0; } }
+
+/* Home: the hero portrait button in the top bar (9 Dec 2026), so the
+   portrait is always a tap away, not only on the Merch card */
+#ui .homescr .round.portraitbtn { overflow: hidden; padding: 0; }
+#ui .homescr .round.portraitbtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Home: getting started (design your pet, then the hero portrait), in the
+   Meet note's place; "×" is Not now */
+#ui .homescr .guide { max-width: 30%; }
+#ui .homescr .guide .words b { font-size: 1em; }
+#ui .homescr .guide .btn { margin-top: calc(0.8 * var(--u)); font-size: calc(3.2 * var(--u)); padding: 0.3em 0.9em; }
+/* Merch: the print side buttons (9 Dec 2026); a back print shows bigger */
+#ui .merchrow .printside .seg { cursor: pointer; }
+#ui .shirt .onshirt.back { left: 24%; top: 25%; width: 52%; }
+#ui .merchrow .why { color: var(--rust); }
+/* A brand or character name: banner titles, or keep the name for personal use (9 Dec 2026) */
+#ui .namebox { margin: 0 0 0.55em; padding: 0.45em 0.6em; border: 2px solid var(--aged); border-radius: 12px; background: #fff; }
+#ui .namebox p { margin: 0 0 0.35em; }
+#ui .namebox .titles { flex-wrap: wrap; margin-bottom: 0.4em; }
+#ui .namebox .nameack { margin: 0; }
+#ui .namebox .titles .seg { flex: none; white-space: nowrap; font-size: 0.85em; padding: 0.25em 0.65em; }

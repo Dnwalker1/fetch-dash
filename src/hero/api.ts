@@ -203,6 +203,8 @@ export interface HeroOptions {
   /** The player ticked "it's my pet's name, for personal use only" for a
    * name that also belongs to a brand or character. */
   nameAck?: boolean;
+  /** A banner title to letter instead of the pet's name (the count stays under the name). */
+  banner?: string;
 }
 
 /** The server's free-portrait count for this phone. */
@@ -311,7 +313,7 @@ export async function generateLive(photo: Blob, name: string, onStep: (s: string
     const d = await call(`/designs?${idQuery()}`, {
       method: 'POST',
       // `pet` is the name the free portraits are counted under (3 per pet).
-      body: JSON.stringify({ fileId: file.id, style: STYLE, text: name.toUpperCase(), pet: name.trim(), sloth: opts.sloth === true, ageBand, nameAck: opts.nameAck === true }),
+      body: JSON.stringify({ fileId: file.id, style: STYLE, text: (opts.banner || name).toUpperCase(), pet: name.trim(), sloth: opts.sloth === true, ageBand, nameAck: !opts.banner && opts.nameAck === true }),
     });
     takeServerAge(d);
     if (d.ok) designId = String(d.designId);
@@ -385,4 +387,64 @@ export async function requestCoupon(): Promise<CouponAnswer> {
     throw new HeroError(code, messageFor(code));
   }
   return { code: d.code, expires: d.expires, again: d.again === true, next: typeof d.next === 'string' ? d.next : undefined };
+}
+
+/**
+ * The name checker on its own (wix-backend-2026-12-09-name-check), asked
+ * before a portrait starts instead of a minute into it:
+ *   ok      fine to letter
+ *   ack     also a brand or character: fine once "It's my pet's name" is ticked
+ *   no      can't go on a portrait
+ *   unknown the check couldn't run (older server, no connection): the
+ *           portrait's own check still applies
+ * Each name is asked once per phone.
+ */
+export type NameVerdict = 'ok' | 'ack' | 'no' | 'unknown';
+const NAME_CHECK_KEY = 'fetch-dash-name-checks';
+
+function nameChecks(): Record<string, NameVerdict> {
+  try {
+    const v = JSON.parse(localStorage.getItem(NAME_CHECK_KEY) ?? '{}');
+    return v && typeof v === 'object' ? (v as Record<string, NameVerdict>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The answer this phone already has for a name, if any. */
+export function knownNameVerdict(name: string): NameVerdict | undefined {
+  const k = name.trim().toUpperCase();
+  return k ? nameChecks()[k] : undefined;
+}
+
+const nameAsks = new Map<string, Promise<NameVerdict>>();
+
+export function checkName(name: string, timeoutMs = 8000): Promise<NameVerdict> {
+  const k = name.trim().toUpperCase();
+  if (!k || !LIVE) return Promise.resolve('unknown');
+  const known = nameChecks()[k];
+  if (known) return Promise.resolve(known);
+  let ask = nameAsks.get(k);
+  if (!ask) {
+    ask = (async (): Promise<NameVerdict> => {
+      let d: Json;
+      try {
+        d = await call('/fetchDashNameCheck', { method: 'POST', body: JSON.stringify({ text: k }) });
+      } catch {
+        return 'unknown';
+      }
+      if (d.ok !== true) return 'unknown';
+      const v: NameVerdict = d.kind === 'trademark' ? 'ack' : d.kind === 'unsafe' ? 'no' : d.kind === '' ? 'ok' : 'unknown';
+      if (v !== 'unknown') {
+        try {
+          localStorage.setItem(NAME_CHECK_KEY, JSON.stringify({ ...nameChecks(), [k]: v }));
+        } catch {
+          // asked again next time
+        }
+      }
+      return v;
+    })().finally(() => nameAsks.delete(k));
+    nameAsks.set(k, ask);
+  }
+  return Promise.race([ask, new Promise<NameVerdict>((r) => setTimeout(() => r('unknown'), timeoutMs))]);
 }

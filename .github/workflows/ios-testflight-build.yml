@@ -2,7 +2,8 @@
 #
 # Start it from the Actions tab: "iOS TestFlight build" > "Run workflow", and
 # pick the branch to build. The build runs on Expo's Mac servers with the
-# "testflight" profile (the store build, but with Google's test ads), and EAS
+# "testflight" profile (the store build, but with Google's test ads; tick
+# real_ads for the build you send to App Review), and EAS
 # uploads it to App Store Connect when it's done. Apple then takes 10 to 30
 # minutes to process it before it shows in TestFlight.
 #
@@ -26,6 +27,10 @@ on:
         description: Wait for the build and show the result here (uses about 20 to 40 Actions minutes)
         type: boolean
         default: true
+      real_ads:
+        description: App Store release build with real ads (production profile). Only for the build you submit to App Review, never for testers.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,16 +81,52 @@ jobs:
       - name: Install app dependencies
         run: npm ci
 
+      - name: Check the Expo environment variables
+        # Only names are printed. Both profiles use the Expo "production"
+        # environment. Without the two VITE_DYP ones, hero portraits fall back
+        # to the on-device stand-in, so a release build (real_ads) stops; a
+        # tester build only warns. Without the Firebase files the build has no
+        # crash reports or game statistics (a warning: file variables may not
+        # be listed the same way on every eas-cli version).
+        env:
+          REAL_ADS: ${{ inputs.real_ads }}
+        run: |
+          if ! out=$(eas env:list production --format short 2>/dev/null); then
+            echo "::warning::Couldn't list the Expo \"production\" environment variables; building anyway."
+            exit 0
+          fi
+          names=$(echo "$out" | cut -d= -f1 | tr -d ' ')
+          echo "Expo \"production\" environment has: $(echo $names)"
+          missing=""
+          for n in VITE_DYP_API_BASE VITE_DYP_APP_KEY; do
+            echo "$names" | grep -q "$n" || missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then
+            if [ "$REAL_ADS" = "true" ]; then
+              echo "::error::Missing in the Expo \"production\" environment:$missing. Add them on expo.dev (Project > Environment variables) before the release build."
+              exit 1
+            fi
+            echo "::warning::Missing in the Expo \"production\" environment:$missing (no hero portraits in this build)."
+          fi
+          for n in GOOGLE_SERVICE_INFO_PLIST GOOGLE_SERVICES_JSON; do
+            echo "$names" | grep -q "$n" || echo "::warning::$n not listed in the Expo \"production\" environment: this build may have no Firebase crash reports or statistics."
+          done
+
       - name: Build on EAS (and send to TestFlight)
         id: eas
         env:
           WAIT: ${{ inputs.wait }}
           SUBMIT: ${{ inputs.submit }}
+          # testers get the "testflight" profile (Google's test ads); the build
+          # sent to App Review gets "production" (real ads). Both upload through
+          # the testflight submit profile, which holds the app's Apple ID.
+          PROFILE: ${{ inputs.real_ads && 'production' || 'testflight' }}
         run: |
           if [ "$WAIT" = "true" ]; then wait_flag=--wait; else wait_flag=--no-wait; fi
           submit_flag=
-          if [ "$SUBMIT" = "true" ]; then submit_flag=--auto-submit; fi
-          eas build --profile testflight --platform ios --non-interactive --json $wait_flag $submit_flag > build.json
+          if [ "$SUBMIT" = "true" ]; then submit_flag=--auto-submit-with-profile=testflight; fi
+          echo "Profile: $PROFILE"
+          eas build --profile "$PROFILE" --platform ios --non-interactive --json $wait_flag $submit_flag > build.json
           id=$(jq -r '.[0].id' build.json)
           status=$(jq -r '.[0].status' build.json)
           # with --auto-submit the printed JSON can be from before the build ran

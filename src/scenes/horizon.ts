@@ -74,7 +74,7 @@ export interface HorizonHost {
   onPickup(img: Img): boolean;
   /** A letter or power bone to put on the trail, if one is due. */
   takePickup(): { key: string; data: Record<string, unknown>; faded?: boolean } | undefined;
-  /** The Magnet Bone is on: treats drift over to the pet's lane. */
+  /** The Magnet Bone is on: treats drift over to the pet's lane (letters stay put). */
   magnet(): boolean;
   /** The Zoomies are on (streaks fly past). */
   zooming?(): boolean;
@@ -385,11 +385,11 @@ export class HorizonRun {
         if (k >= 1) t.landAt = undefined;
       }
     }
-    // the Magnet Bone: treats coming up drift over to the pet's lane and height
+    // the Magnet Bone: treats coming up drift over to the pet's lane and height (not the F-E-T-C-H letters)
     if (this.host.magnet()) {
       const k = Math.min(1, dt * 5);
       for (const t of this.things) {
-        if (t.kind !== 'treat' || t.z > 900 || t.z < -20) continue;
+        if (t.kind !== 'treat' || t.img.getData('letter') || t.z > 900 || t.z < -20) continue;
         t.lane += (this.laneF - t.lane) * k;
         t.lift += (this.height + 20 - t.lift) * k;
       }
