@@ -13,7 +13,7 @@ import { layersFor, type CoatLayer } from '../art/breeds';
 import { catLayersFor } from '../art/cats';
 import type { PetChoice } from '../art/pets';
 import { sheetFor, sheetNeckLayers } from '../art/sheets';
-import { CARD_BASE, FIRST_BASE, OWN_LAYERS } from '../art/cardWear.gen';
+import { CARD_BASE, EMPTY_LAYERS, FIRST_BASE, OWN_LAYERS } from '../art/cardWear.gen';
 
 const SIZE = 512;
 
@@ -33,22 +33,26 @@ function cardKey(card: string): string | undefined {
   return m ? `${m[1]}/${m[2]}` : undefined;
 }
 
-/** The layer picture for one item on this card picture, or undefined if none lines up with it. */
-export function wearLayerUrl(card: string, layer: string): string | undefined {
+/**
+ * The layer picture for one item on this card picture: its url, null when the
+ * layer was left empty on purpose (a detail layer), or undefined if none lines up.
+ */
+export function wearLayerUrl(card: string, layer: string): string | null | undefined {
   const key = cardKey(card);
   const base = key && CARD_BASE[key];
   if (!key || !base) return undefined;
   const body = key.split('/')[0];
   const own = OWN_LAYERS[`${body}/${base}`];
   const use = own === 'all' || (own === 'sunglasses' && layer === 'acc-sunglasses') ? base : FIRST_BASE[body];
-  return use ? `art/pets/${body}/wear/${use}--${layer}.webp` : undefined;
+  if (!use) return undefined;
+  return EMPTY_LAYERS.has(`${body}/${use}--${layer}`) ? null : `art/pets/${body}/wear/${use}--${layer}.webp`;
 }
 
 /** True when this pet wears Wardrobe items that can be painted on its card picture. */
 export function wearsOnCard(c: PetChoice, card: string | undefined): boolean {
   if (!card) return false;
   const layers = wornLayers(c);
-  return layers.length > 0 && layers.every((l) => wearLayerUrl(card, l.layer));
+  return layers.length > 0 && layers.every((l) => wearLayerUrl(card, l.layer) !== undefined);
 }
 
 function keyOf(c: PetChoice, card: string): string {
@@ -96,8 +100,9 @@ export function cardWear(c: PetChoice, card: string): Promise<string | undefined
 
 async function compose(card: string, layers: CoatLayer[]): Promise<string | undefined> {
   const urls = layers.map((l) => wearLayerUrl(card, l.layer));
-  if (urls.some((u) => !u)) return undefined;
-  const [base, ...imgs] = await Promise.all([card, ...(urls as string[])].map(load));
+  if (urls.some((u) => u === undefined)) return undefined;
+  const [base, ...imgs] = await Promise.all([card, ...urls].map((u) => (u ? load(u) : Promise.resolve(null))));
+  if (!base) return undefined;
   const cv = document.createElement('canvas');
   cv.width = SIZE;
   cv.height = SIZE;
@@ -110,6 +115,7 @@ async function compose(card: string, layers: CoatLayer[]): Promise<string | unde
   const t = tmp.getContext('2d')!;
   layers.forEach((l, i) => {
     const img = imgs[i];
+    if (!img) return;
     if (l.tint === undefined) {
       g.drawImage(img, 0, 0, SIZE, SIZE);
       return;
