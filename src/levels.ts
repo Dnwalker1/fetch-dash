@@ -1565,6 +1565,8 @@ export interface Progress {
   challenges?: Record<number, number>;
   /** The order the level numbers above count in (art numbers); see PROGRESS_V */
   order?: number[];
+  /** Secrets found (each pays its one-time prize once): 'super-bounce' */
+  found?: string[];
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1634,6 +1636,7 @@ export function loadProgress(): Progress {
         bossTry: Array.isArray(raw.bossTry) ? raw.bossTry.filter((b: unknown) => typeof b === 'string') : undefined,
         daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
         challenges: raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : undefined,
+        found: Array.isArray(raw.found) ? raw.found.filter((f: unknown) => typeof f === 'string') : undefined,
       };
       p.order = [...ORDER];
       const was = savedOrder(raw);

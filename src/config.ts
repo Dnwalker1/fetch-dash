@@ -350,6 +350,10 @@ export const BOOST = {
   superHeight: 640, // how high a super bounce throws the pet (px): well off the top of the screen
   superAirS: 3, // and how long it's up there
   superTreats: 20, // treats it's worth (not on the gold board: that one goes to the secret sky run instead)
+  // (Don, 9 Dec: players find the super bounce by diving onto a plain board mid-jump.
+  // He likes it, so finding it is a secret: a one-time prize in the treat jar, the
+  // first time ever. After that each one is the usual superTreats.)
+  secretTreats: 200,
   goldAfter: 2, // the gold board (Don, 3 Dec: one per world) is the run's second springboard in a level with one
   stripW: 150, // the strip's width
   stripMs: 2600, // how long its Zoomies burst lasts

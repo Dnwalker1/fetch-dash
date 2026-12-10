@@ -5367,6 +5367,16 @@ export class GameScene extends Phaser.Scene {
         // up and away to the secret sky run (it goes once the pet is off the top of the screen)
         this.skyDue = true;
         this.toast('Super bounce! Up, up and away...', this.darkSky ? '#fff8e8' : '#1d2b1f');
+      } else if (!this.progress.found?.includes('super-bounce')) {
+        // the first one ever on a plain board: a secret found, with a one-time prize in the jar
+        // (in the jar now, so it's kept even if the run is lost after)
+        (this.progress.found ??= []).push('super-bounce');
+        this.progress.bonusTreats += BOOST.secretTreats;
+        saveProgress(this.progress);
+        track('secret_found', { secret: 'super_bounce', level: this.level.id });
+        this.secretBanner('Secret found: Super Bounce!', `+${BOOST.secretTreats} treats in your jar`);
+        this.confetti(false);
+        this.petSound(2);
       } else {
         this.extraTreats += BOOST.superTreats;
         this.toast(`Super bounce! +${BOOST.superTreats} treats`, this.darkSky ? '#fff8e8' : '#1d2b1f');
@@ -5380,6 +5390,22 @@ export class GameScene extends Phaser.Scene {
     const sy = board.scaleY;
     this.tweens.add({ targets: board, scaleY: { from: sy * 0.55, to: sy }, duration: 420, ease: 'Back.easeOut' });
     this.challengeEvent('spring');
+  }
+
+  /** A big gold note for a secret found: pops in, stays a moment, then floats away. */
+  private secretBanner(title: string, sub: string): void {
+    const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold', resolution: RENDER_SCALE, align: 'center' };
+    const c = this.add.container(GAME_WIDTH / 2, 215).setDepth(16); // (under the toasts)
+    const t1 = this.add.text(0, -18, title, { ...font, fontSize: '34px', color: '#ffe066', stroke: '#5a3a00', strokeThickness: 7 }).setOrigin(0.5);
+    const t2 = this.add.text(0, 24, sub, { ...font, fontSize: '22px', color: '#fff8e8', stroke: '#16202a', strokeThickness: 5 }).setOrigin(0.5);
+    const w = Math.max(t1.width, t2.width) + 48;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x16202a, 0.72).fillRoundedRect(-w / 2, -50, w, 100, 18);
+    bg.lineStyle(3, 0xffd54a, 1).strokeRoundedRect(-w / 2, -50, w, 100, 18);
+    c.add([bg, t1, t2]);
+    c.setScale(0.3).setAlpha(0);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 380, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, y: 185, alpha: 0, delay: 2600, duration: 500, onComplete: () => c.destroy() });
   }
 
   /** Off the top of the screen from the gold springboard: the run waits while the pet plays the sky run. */
