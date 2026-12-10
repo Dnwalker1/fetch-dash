@@ -2,7 +2,8 @@
 #
 # Start it from the Actions tab: "iOS TestFlight build" > "Run workflow", and
 # pick the branch to build. The build runs on Expo's Mac servers with the
-# "testflight" profile (the store build, but with Google's test ads), and EAS
+# "testflight" profile (the store build, but with Google's test ads; tick
+# real_ads for the build you send to App Review), and EAS
 # uploads it to App Store Connect when it's done. Apple then takes 10 to 30
 # minutes to process it before it shows in TestFlight.
 #
@@ -26,6 +27,10 @@ on:
         description: Wait for the build and show the result here (uses about 20 to 40 Actions minutes)
         type: boolean
         default: true
+      real_ads:
+        description: App Store release build with real ads (production profile). Only for the build you submit to App Review, never for testers.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -81,11 +86,16 @@ jobs:
         env:
           WAIT: ${{ inputs.wait }}
           SUBMIT: ${{ inputs.submit }}
+          # testers get the "testflight" profile (Google's test ads); the build
+          # sent to App Review gets "production" (real ads). Both upload through
+          # the testflight submit profile, which holds the app's Apple ID.
+          PROFILE: ${{ inputs.real_ads && 'production' || 'testflight' }}
         run: |
           if [ "$WAIT" = "true" ]; then wait_flag=--wait; else wait_flag=--no-wait; fi
           submit_flag=
-          if [ "$SUBMIT" = "true" ]; then submit_flag=--auto-submit; fi
-          eas build --profile testflight --platform ios --non-interactive --json $wait_flag $submit_flag > build.json
+          if [ "$SUBMIT" = "true" ]; then submit_flag=--auto-submit-with-profile=testflight; fi
+          echo "Profile: $PROFILE"
+          eas build --profile "$PROFILE" --platform ios --non-interactive --json $wait_flag $submit_flag > build.json
           id=$(jq -r '.[0].id' build.json)
           status=$(jq -r '.[0].status' build.json)
           # with --auto-submit the printed JSON can be from before the build ran
