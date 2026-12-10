@@ -170,3 +170,27 @@ white into `mark-chest`, `mark-socks`, `mark-blaze` and `mark-tailtip` layers
 (by where it sits on the body). A body offers them in the pet maker's Extras
 once its `features` in breeds.ts lists them. Tail tips are skipped on bodies
 with tail options, since the tip would only fit the default tail.
+
+## Mastiff and Tibetan Mastiff (10 Dec 2026)
+
+Two giant bodies from `newbody.py`, asked for by Don with photos of an English
+Mastiff, a brindle Cane Corso and a red Tibetan Mastiff. Before this they fell
+to the Great Dane or the Bully body.
+
+| Body | From | Coats |
+| --- | --- | --- |
+| `mastiff` (English Mastiff, Cane Corso, Bullmastiff, Dogue de Bordeaux, Boerboel; fit 1.2) | `dane` | fawn, apricot, gray (tints, the dark mask is painted into the coat), brindle (`coat-brindle`, painted in full color) and black |
+| `tibetan` (Tibetan Mastiff, Leonberger, Caucasian Shepherd, fluffy giants; fit 1.2) | `spitz` (soft ears) | red, gold, cream, blue gray (tints), black and tan (`coat-blacktan`, painted in full color) and black |
+
+- `newbody.py` can now paint extra coats in full color (`extra` in its NEW
+  table): each is its own untinted layer, `coat-<name>`, cut to the light
+  coat's outline. A coat like that gives its chip colors in breeds.ts
+  (`swatch`, `swatch2`).
+- `own_ball`: the base body's ball sits where the old mouth was, so on these
+  two the ball the model painted in the new mouth is cut out of the light
+  painting and kept in `detail` (it is taken out of every coat).
+- White chest, socks, blaze and tail tip (`whitemarks.py`), cards (`cards.py`),
+  Elon's wardrobe fitted (`wardrobe_fit.py`), bandana and cape repainted by
+  OpenAI (`wardrobe_paint.py`), sloth size in `SLOTH_FIT`.
+- Match prompt: heavy short-coated mastiffs go to Mastiff, maned giants to
+  Tibetan Mastiff, when the game's list has them (older apps keep the Great Dane rule).
