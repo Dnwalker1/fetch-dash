@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { neckLayers, wearsNeck, type NeckPick } from './neck';
-import { faceLayers, type FacePick } from './face';
+import { darkCoat, faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
 import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
 
@@ -679,7 +679,7 @@ export function layersFor(c: DogChoice): CoatLayer[] {
     const out = [L(myPetLayer(c.myPet!)), ...backLayers(c.back, b.id)];
     if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id));
     else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
-    out.push(...faceLayers(c.face, b.id));
+    out.push(...faceLayers(c.face, b.id, darkCoat((b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers)));
     return out;
   }
   const painted = paintedLayer(c);
@@ -707,8 +707,8 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   }
   // a body with its ears in the coat has a ball layer per coat picture (each painting holds the ball in its own spot)
   if (!painted) out.push(L(b.earsInCoat ? coatLayers[0].layer.replace(/^coat/, 'detail') : 'detail'));
-  // sunglasses go last, over the eyes and the ear options
-  out.push(...faceLayers(c.face, b.id));
+  // sunglasses go last, over the eyes and the ear options (a painted look keeps its coat in its name)
+  out.push(...faceLayers(c.face, b.id, painted ? /black/.test(painted) : darkCoat(body)));
   return out;
 }
 

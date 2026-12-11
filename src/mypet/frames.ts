@@ -127,20 +127,72 @@ async function readAll(): Promise<MyPetRecord[]> {
   return recs.sort((a, b) => a.created - b.created);
 }
 
-function use(rec: MyPetRecord): void {
+/** Where the pet sits in a stock card picture (art/pets/<body>/card-*.webp): this share of the width, feet this far down. */
+const CARD_FRAME = { fill: 0.84, feet: 0.945 };
+
+/**
+ * The card picture framed like the stock cards. It's saved as the painted
+ * "ready" frame as is, where the pet sits small and off to one side of its
+ * cell, so it looked smaller and pushed forward next to the stock coats in
+ * the pet maker (Don, 11 Dec). Cropped to the pet and set in a square here,
+ * when it's read, so pets painted before this are framed too.
+ */
+async function framedCard(card: Blob): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(card);
+    const W = bmp.width;
+    const H = bmp.height;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(bmp, 0, 0);
+    const a = g.getImageData(0, 0, W, H).data;
+    let x0 = W;
+    let x1 = -1;
+    let y0 = H;
+    let y1 = -1;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (a[(y * W + x) * 4 + 3] > 24) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 < 0) return card;
+    const bw = x1 - x0 + 1;
+    const bh = y1 - y0 + 1;
+    const side = 512;
+    const k = Math.min((side * CARD_FRAME.fill) / bw, (side * (CARD_FRAME.feet - 0.05)) / bh);
+    const out = document.createElement('canvas');
+    out.width = side;
+    out.height = side;
+    const o = out.getContext('2d')!;
+    o.imageSmoothingQuality = 'high';
+    const dw = bw * k;
+    const dh = bh * k;
+    o.drawImage(cv, x0, y0, bw, bh, (side - dw) / 2, side * CARD_FRAME.feet - dh, dw, dh);
+    return await new Promise<Blob>((ok) => out.toBlob((b) => ok(b ?? card), 'image/png'));
+  } catch {
+    return card;
+  }
+}
+
+async function use(rec: MyPetRecord): Promise<void> {
   const old = loaded.get(rec.id);
   if (old) for (const u of [...Object.values(old.urls), old.card]) URL.revokeObjectURL(u);
   const urls: Record<string, string> = {};
   for (const [p, b] of Object.entries(rec.strips)) urls[p] = URL.createObjectURL(b);
   const { strips: _s, card, ...meta } = rec;
   void _s;
-  loaded.set(rec.id, { meta, urls, card: URL.createObjectURL(card) });
+  loaded.set(rec.id, { meta, urls, card: URL.createObjectURL(await framedCard(card)) });
 }
 
 /** Reads every painted pet on this phone. Call once before the game loads its art. */
 export async function loadMyPets(): Promise<void> {
   try {
-    for (const r of await readAll()) use(r);
+    for (const r of await readAll()) await use(r);
   } catch (e) {
     console.warn('My Pet: could not read saved pets', e);
   }
@@ -158,7 +210,7 @@ export async function saveMyPet(rec: MyPetRecord): Promise<void> {
     void _s;
     localStorage.setItem(LS_PREFIX + rec.id, JSON.stringify({ ...meta, strips, card: await blobToDataUrl(card) }));
   }
-  use(rec);
+  await use(rec);
 }
 
 export async function deleteMyPet(id: string): Promise<void> {

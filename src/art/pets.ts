@@ -48,6 +48,8 @@ export interface PetChoice {
   catPattern?: string;
   /** the painted cat's body (see CAT_BODIES in cats.ts); none = the default shorthair */
   catBody?: string;
+  /** a cat's bandana color name (BANDANAS in breeds.ts, like DogChoice.bandana), or none */
+  catBandana?: string;
   /** the Wardrobe neck item (collar, bow tie, scarf, GoodWookie bandana; see neck.ts), or none */
   neck?: NeckPick;
   /** the Wardrobe face item (sunglasses; see face.ts), or none. Worn together with a neck item. */
@@ -435,6 +437,7 @@ export function loadPet(): PetChoice {
       const id = (v: unknown) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v);
       if (id(raw.catPattern)) c.catPattern = raw.catPattern;
       if (id(raw.catBody)) c.catBody = raw.catBody;
+      if (raw.species === 'cat' && id(raw.catBandana)) c.catBandana = raw.catBandana;
       const neck = validNeck(raw.neck);
       if (neck) c.neck = neck;
       const face = validFace(raw.face);

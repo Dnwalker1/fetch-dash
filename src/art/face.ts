@@ -52,12 +52,29 @@ export function validFace(raw: unknown): FacePick | undefined {
   return item ? { id: item.id } : undefined;
 }
 
-/** The layers a face pick adds for this pet (untinted), or none. */
-export function faceLayers(pick: FacePick | undefined, petId: string): { layer: string; tint?: number }[] {
+/**
+ * The layers a face pick adds for this pet (untinted), or none. On a dark
+ * coat the glasses are the `-dark` version (lenses lifted to a mirrored
+ * steel blue with a soft silver edge, tools/wardrobe/sunglasses_rim.py):
+ * the plain near-black lenses vanished on black fur (Don, 11 Dec).
+ */
+export function faceLayers(pick: FacePick | undefined, petId: string, dark = false): { layer: string; tint?: number }[] {
   if (!pick) return [];
   const item = faceItemById(pick.id);
   if (!item || isFaceHidden(petId, item.id)) return [];
-  return [{ layer: item.layer }];
+  return [{ layer: dark ? `${item.layer}-dark` : item.layer }];
+}
+
+/** A coat dark enough to hide the plain sunglasses: the black coat pictures, black-and-tan, or a deep tint. */
+export function darkCoat(layers: readonly { layer: string; tint?: number }[]): boolean {
+  const base = layers[0];
+  if (!base) return false;
+  if (/^coat-(black|blacktan)\b/.test(base.layer)) return true;
+  if (base.tint === undefined) return false;
+  const r = (base.tint >> 16) & 255;
+  const g = (base.tint >> 8) & 255;
+  const b = base.tint & 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 70;
 }
 
 /** The Wardrobe menu icon (256 x 256). */
