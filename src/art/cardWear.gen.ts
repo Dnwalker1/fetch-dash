@@ -173,6 +173,11 @@ export const CARD_BASE: Record<string, string> = {
 "lhasa/card-gold": "card-gold",
 "lhasa/card-silver": "card-gold",
 "lhasa/card-white": "card-white",
+"mastiff/card-apricot": "card-fawn",
+"mastiff/card-black": "card-fawn",
+"mastiff/card-brindle": "card-fawn",
+"mastiff/card-fawn": "card-fawn",
+"mastiff/card-gray": "card-fawn",
 "papillon/card-black": "card-red",
 "papillon/card-red": "card-red",
 "papillon/card-sable": "card-red",
@@ -234,6 +239,12 @@ export const CARD_BASE: Record<string, string> = {
 "terrier/card-white-ears-prick": "card-white",
 "terrier/card-white-ears-prick-tail-natural": "card-white",
 "terrier/card-white-tail-natural": "card-white",
+"tibetan/card-black": "card-red",
+"tibetan/card-black-and-tan": "card-black-and-tan",
+"tibetan/card-blue": "card-red",
+"tibetan/card-cream": "card-red",
+"tibetan/card-gold": "card-red",
+"tibetan/card-red": "card-red",
 "walker/card-black-and-tan": "card-red",
 "walker/card-lemon": "card-tan",
 "walker/card-red": "card-red",
@@ -268,6 +279,7 @@ export const FIRST_BASE: Record<string, string> = {
 "jrt": "card-tan",
 "lab": "card-black",
 "lhasa": "card-gold",
+"mastiff": "card-fawn",
 "papillon": "card-red",
 "pug": "card-fawn",
 "setter": "card-red",
@@ -276,6 +288,7 @@ export const FIRST_BASE: Record<string, string> = {
 "spaniel": "card-red",
 "spitz": "card-red",
 "terrier": "card-tan",
+"tibetan": "card-red",
 "walker": "card-red"
 };
 
@@ -325,6 +338,7 @@ export const OWN_LAYERS: Record<string, 'all' | 'sunglasses'> = {
 "jrt/card-tan": "all",
 "lab/card-black": "all",
 "lhasa/card-gold": "all",
+"mastiff/card-fawn": "all",
 "papillon/card-red": "all",
 "pug/card-fawn": "all",
 "setter/card-red": "all",
@@ -339,6 +353,8 @@ export const OWN_LAYERS: Record<string, 'all' | 'sunglasses'> = {
 "spitz/card-red": "all",
 "spitz/card-red-ears-soft": "sunglasses",
 "terrier/card-tan": "all",
+"tibetan/card-black-and-tan": "sunglasses",
+"tibetan/card-red": "all",
 "walker/card-red": "all",
 "walker/card-tan": "all"
 };
