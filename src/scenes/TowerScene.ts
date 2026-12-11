@@ -116,6 +116,8 @@ interface Boss {
   need: number;
   t: number;
   lastThrow: number;
+  /** the last throw was the first of a quick pair (so the next gap is a normal one) */
+  paired?: boolean;
   lastHit: number;
   lastTaunt: number;
   awayAt: number;
@@ -138,6 +140,10 @@ export class TowerScene extends Phaser.Scene {
   private uiTap = false;
   private clock = 0;
   private speedF = 1;
+  /** the lap's speed times this floor's pace (FLOORS[].pace): each floor up runs faster */
+  private get pace(): number {
+    return Math.min(TOWER.maxPace, this.speedF * FLOORS[Math.min(this.floor, FLOORS.length - 1)].pace);
+  }
 
   private TL = 0;
   private TR = 0;
@@ -594,7 +600,7 @@ export class TowerScene extends Phaser.Scene {
       return;
     }
     const r = this.ramp;
-    const speed = TOWER.runSpeed * this.speedF;
+    const speed = TOWER.runSpeed * this.pace;
     let nx = p.x + r.dir * speed * dt;
     // a dizzy boss on the ramp stops a pet that runs into it (jump to tag it)
     const b = this.boss;
@@ -680,7 +686,7 @@ export class TowerScene extends Phaser.Scene {
       if (sp.texture.key !== look.slide) sp.setTexture(look.slide);
     } else {
       if (!sp.anims.isPlaying || sp.anims.currentAnim?.key !== look.anim) sp.play(look.anim);
-      sp.anims.timeScale = this.speedF;
+      sp.anims.timeScale = this.pace;
     }
     this.petMarks.forEach((m, i) => {
       const k = look.marks[i];
@@ -863,7 +869,10 @@ export class TowerScene extends Phaser.Scene {
     b.lastThrow = b.t;
     sfx.whistle();
     const [lo, hi] = f.gapMs;
-    b.nextAt = b.t + Phaser.Math.Between(lo, hi) / this.speedF;
+    // (higher up, sometimes a quick second throw right behind the first)
+    const pair = b.paired ? false : Math.random() < f.pair;
+    b.paired = pair;
+    b.nextAt = b.t + (pair ? TOWER.pairMs : Phaser.Math.Between(lo, hi)) / this.pace;
     if (kind === 'charge') return this.bossCharge();
     const def = b.def;
     const key = def.things[kind];
@@ -882,7 +891,7 @@ export class TowerScene extends Phaser.Scene {
       t.state = 'fly';
       t.lift = PET.slideHeight * this.sizeF + h / 2 + 8;
       t.x = r.x1 - r.dir * 10;
-      t.vx = -r.dir * TOWER.flySpeed * this.speedF;
+      t.vx = -r.dir * TOWER.flySpeed * this.pace;
       t.y = this.surface(r, t.x) - t.lift;
       const from = { x: img.x, y: img.y };
       img.setPosition(from.x, from.y);
@@ -897,7 +906,7 @@ export class TowerScene extends Phaser.Scene {
   private launch(t: Thing, tx: number, ms: number, then: 'roll' | 'rest'): void {
     const r = t.ramp;
     tx = Phaser.Math.Clamp(tx, Math.min(r.x0, r.x1) + 50, Math.max(r.x0, r.x1) - 70);
-    t.land = { x: tx, t: 0, T: ms / 1000 / this.speedF, sx: t.x, sy: t.y, then };
+    t.land = { x: tx, t: 0, T: ms / 1000 / this.pace, sx: t.x, sy: t.y, then };
   }
 
   private bossCharge(): void {
@@ -925,7 +934,7 @@ export class TowerScene extends Phaser.Scene {
         // it runs down the ramp at the pet as a big "thing" (jump it)
         const w = b.img.displayWidth * 0.5;
         const h = b.img.displayHeight * 0.55;
-        const t: Thing = { kind: 'charge', img: b.img, ramp: r, x: tx, y: ty, vx: -r.dir * TOWER.chargeSpeed * this.speedF, vy: 0, state: 'roll', w, h, lift: 0 };
+        const t: Thing = { kind: 'charge', img: b.img, ramp: r, x: tx, y: ty, vx: -r.dir * TOWER.chargeSpeed * this.pace, vy: 0, state: 'roll', w, h, lift: 0 };
         this.things.push(t);
       },
     });
@@ -1114,7 +1123,7 @@ export class TowerScene extends Phaser.Scene {
         if (k >= 1) {
           t.land = undefined;
           t.state = L.then;
-          t.vx = L.then === 'roll' ? -r.dir * TOWER.rollSpeed * this.speedF : 0;
+          t.vx = L.then === 'roll' ? -r.dir * TOWER.rollSpeed * this.pace : 0;
           sfx.bonk();
         }
         continue;

@@ -37,6 +37,10 @@ export interface FloorDef {
    * low:    low gravity: jumps float (Zorp)
    */
   twist?: 'splash' | 'dark' | 'low';
+  /** how fast this floor runs: the pet, the thrown things and the boss's throws (1 = Floor 1), so each floor up is harder */
+  pace: number;
+  /** the chance a throw is followed at once by a second one (a quick pair), 0 to 1 */
+  pair: number;
   /** the stand-in art's colors: the sky at the top and bottom, the tower wall, and the ramp's main and edge colors */
   sky: [number, number];
   wall: number;
@@ -47,13 +51,13 @@ export interface FloorDef {
 
 /** The seven floors, bottom to top. */
 export const FLOORS: FloorDef[] = [
-  { world: 'hometown', boss: 'bandit', dodges: 4, gapMs: [1700, 2100], throws: ['roll', 'drop', 'roll', 'fly'], sky: [0x8fd3ff, 0xdff3ff], wall: 0xc9a77a, ramp: [0xb98a52, 0x7a5530], made: 'backyard fence and porch roof' },
-  { world: 'seaside', boss: 'otter', dodges: 5, gapMs: [1600, 2000], throws: ['roll', 'fly', 'drop', 'roll', 'fly'], twist: 'splash', sky: [0x5aa9e6, 0xffd9a8], wall: 0x9fb4bf, ramp: [0x9c8a72, 0x5e5140], made: 'pier planks and a lifeguard stand' },
-  { world: 'wild', boss: 'honk', dodges: 5, gapMs: [1500, 1900], throws: ['roll', 'fly', 'charge', 'drop', 'fly'], sky: [0x6fc3a0, 0xe8f6c8], wall: 0x6f8f4e, ramp: [0x7b5a36, 0x4c3620], made: 'jungle branches and vines' },
-  { world: 'farm', boss: 'billy', dodges: 6, gapMs: [1400, 1800], throws: ['drop', 'roll', 'fly', 'charge', 'roll', 'fly'], sky: [0x7fc6f0, 0xfbe9c8], wall: 0xb5573e, ramp: [0xd8b25a, 0x8f6a2a], made: 'hay loft beams and hay bales' },
-  { world: 'winter', boss: 'owl', dodges: 6, gapMs: [1400, 1750], throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], twist: 'dark', sky: [0x1c2550, 0x4a5a8c], wall: 0x50607e, ramp: [0x4a3a30, 0xe8f2ff], made: 'icy branches at night, with lanterns' },
-  { world: 'city', boss: 'vroom', dodges: 7, gapMs: [1300, 1650], throws: ['roll', 'charge', 'fly', 'drop', 'roll', 'fly', 'drop'], sky: [0x89a7c9, 0xf2d0b0], wall: 0x8a8f98, ramp: [0x9aa1aa, 0xf2c230], made: 'scaffolding and fire escapes' },
-  { world: 'space', boss: 'saucer', dodges: 7, gapMs: [1250, 1550], throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'fly', 'drop'], twist: 'low', sky: [0x0b1030, 0x2b2f6a], wall: 0x6b6e80, ramp: [0xa7a9b4, 0x5f6170], made: 'moon rocks and a satellite dish' },
+  { world: 'hometown', boss: 'bandit', dodges: 4, gapMs: [1700, 2100], pace: 1.0, pair: 0, throws: ['roll', 'drop', 'roll', 'fly'], sky: [0x8fd3ff, 0xdff3ff], wall: 0xc9a77a, ramp: [0xb98a52, 0x7a5530], made: 'backyard fence and porch roof' },
+  { world: 'seaside', boss: 'otter', dodges: 5, gapMs: [1550, 1950], pace: 1.05, pair: 0, throws: ['roll', 'fly', 'drop', 'roll', 'fly'], twist: 'splash', sky: [0x5aa9e6, 0xffd9a8], wall: 0x9fb4bf, ramp: [0x9c8a72, 0x5e5140], made: 'pier planks and a lifeguard stand' },
+  { world: 'wild', boss: 'honk', dodges: 5, gapMs: [1450, 1800], pace: 1.1, pair: 0.15, throws: ['roll', 'fly', 'charge', 'drop', 'fly'], sky: [0x6fc3a0, 0xe8f6c8], wall: 0x6f8f4e, ramp: [0x7b5a36, 0x4c3620], made: 'jungle branches and vines' },
+  { world: 'farm', boss: 'billy', dodges: 6, gapMs: [1350, 1700], pace: 1.15, pair: 0.2, throws: ['drop', 'roll', 'fly', 'charge', 'roll', 'fly'], sky: [0x7fc6f0, 0xfbe9c8], wall: 0xb5573e, ramp: [0xd8b25a, 0x8f6a2a], made: 'hay loft beams and hay bales' },
+  { world: 'winter', boss: 'owl', dodges: 6, gapMs: [1300, 1600], pace: 1.2, pair: 0.25, throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'drop'], twist: 'dark', sky: [0x1c2550, 0x4a5a8c], wall: 0x50607e, ramp: [0x4a3a30, 0xe8f2ff], made: 'icy branches at night, with lanterns' },
+  { world: 'city', boss: 'vroom', dodges: 7, gapMs: [1200, 1500], pace: 1.26, pair: 0.3, throws: ['roll', 'charge', 'fly', 'drop', 'roll', 'fly', 'drop'], sky: [0x89a7c9, 0xf2d0b0], wall: 0x8a8f98, ramp: [0x9aa1aa, 0xf2c230], made: 'scaffolding and fire escapes' },
+  { world: 'space', boss: 'saucer', dodges: 8, gapMs: [1100, 1400], pace: 1.32, pair: 0.35, throws: ['fly', 'roll', 'drop', 'fly', 'roll', 'fly', 'drop'], twist: 'low', sky: [0x0b1030, 0x2b2f6a], wall: 0x6b6e80, ramp: [0xa7a9b4, 0x5f6170], made: 'moon rocks and a satellite dish' },
 ];
 
 /** The numbers that shape the climb (game px, px/s, ms). */
@@ -81,6 +85,10 @@ export const TOWER = {
   paws: 3,
   /** after a bump: can't be bumped again for this long */
   safeMs: 1400,
+  /** the gap before the second throw of a quick pair (FLOORS[].pair), before the floor's pace */
+  pairMs: 750,
+  /** the fastest the climb ever runs (a top floor on a later lap) */
+  maxPace: 1.6,
   /** how fast things roll down a ramp, and fly at the pet */
   rollSpeed: 250,
   flySpeed: 420,
