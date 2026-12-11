@@ -588,6 +588,35 @@ const SONGS: Record<string, Song> = {
     order: ['A', 'A', 'B', 'B'],
   },
 
+  // The Boss Tower (11 Dec): a climbing tune, brave and bouncy, a little faster on each floor (playTower)
+  tower: {
+    title: 'Up the Boss Tower',
+    bpm: 150,
+    key: 65,
+    scale: 'dorian',
+    lead: 'p25',
+    alt: 'p50',
+    bass: 'root8',
+    harm: 'arp',
+    harmWave: 'p12',
+    drums: 'four',
+    parts: {
+      A: {
+        chords: '1 7 6 7',
+        melody: "1 . 2 . 3 . 5 . | 4 . 3 . 2 . 7, . | 6, . 1 . 3 . 6 . | 5 . 4 . 2 . . .",
+      },
+      B: {
+        chords: '4 5 1 5',
+        melody: "4 . 6 . 1' . 6 . | 5 . 7 . 2' . 7 . | 1' . 7 . 6 . 5 . | 2' . . . 7 . 5 .",
+      },
+      C: {
+        chords: '1 3 4 5',
+        melody: "5 . 5 . 1' . 5 . | 3 . 5 . 7 . 5 . | 4 . 6 . 1' . 2' . | 3' . . . - - - -",
+      },
+    },
+    order: ['A', 'A', 'B', 'C'],
+  },
+
   bonus: {
     title: 'Backyard Fetch',
     bpm: 150,
@@ -1093,6 +1122,11 @@ export function playBoss(id: string): void {
   play(BOSS_MUSIC[id] ?? BOSS_MUSIC.bandit);
 }
 
+/** Starts the Boss Tower's music: a bit faster on each floor (floor 7 = the summit). */
+export function playTower(floor: number): void {
+  play({ song: 'tower', bpm: 150 + Math.min(7, Math.max(0, floor)) * 4, transpose: floor >= 7 ? 2 : 0 });
+}
+
 /** Starts the backyard bonus round's music. */
 export function playBonus(): void {
   play({ song: 'bonus' });
@@ -1232,5 +1266,6 @@ export function allPlays(): Record<string, Play> {
   Object.entries(LEVEL_MUSIC).forEach(([k, v]) => (out[`level ${k}`] = v));
   Object.entries(BOSS_MUSIC).forEach(([k, v]) => (out[`boss ${k}`] = v));
   out.bonus = { song: 'bonus' };
+  out.tower = { song: 'tower' };
   return out;
 }

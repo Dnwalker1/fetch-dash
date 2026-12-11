@@ -651,6 +651,12 @@ export class BonusScene extends Phaser.Scene {
         savePet(this.choice);
         this.scene.start('game', { level: b.after, boss: id, auto: true });
       },
+      playTower: () => {
+        closeCards();
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.start('tower', { auto: true });
+      },
       playDaily: () => {
         closeCards();
         saveProgress(this.progress);

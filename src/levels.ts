@@ -1,5 +1,6 @@
 import { EASY_START, GROUND_Y } from './config';
 import type { LedgeStyle } from './art/ledges';
+import type { TowerSave } from './tower';
 import { BOSSES } from './bosses';
 import type { RideKind } from './rides';
 import type { HorizonZone } from './art/horizon3d';
@@ -1567,6 +1568,12 @@ export interface Progress {
   order?: number[];
   /** Secrets found (each pays its one-time prize once): 'super-bounce' */
   found?: string[];
+  /** The Boss Tower (tower.ts): its checkpoint, wins, best time, stars and letters */
+  tower?: TowerSave;
+  /** Which lap of the game (Start over after the tower begins the next one); left out = 1 */
+  lap?: number;
+  /** The most stars on each level in earlier laps (the map's stars start fresh on each lap) */
+  pastStars?: Record<number, number>;
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1637,6 +1644,9 @@ export function loadProgress(): Progress {
         daily: raw.daily && typeof raw.daily.last === 'string' ? { last: raw.daily.last, streak: Number(raw.daily.streak) || 0, best: Number(raw.daily.best) || 0 } : undefined,
         challenges: raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : undefined,
         found: Array.isArray(raw.found) ? raw.found.filter((f: unknown) => typeof f === 'string') : undefined,
+        tower: raw.tower && typeof raw.tower === 'object' && typeof raw.tower.floor === 'number' ? raw.tower : undefined,
+        lap: Number(raw.lap) > 1 ? Math.floor(Number(raw.lap)) : undefined,
+        pastStars: raw.pastStars && typeof raw.pastStars === 'object' ? raw.pastStars : undefined,
       };
       p.order = [...ORDER];
       const was = savedOrder(raw);
@@ -1652,6 +1662,7 @@ export function loadProgress(): Progress {
         p.stars = remap(p.stars);
         p.letters = remap(p.letters);
         if (p.challenges) p.challenges = remap(p.challenges);
+        if (p.pastStars) p.pastStars = remap(p.pastStars);
         p.done = p.done.map(moved).filter((d): d is number => !!d);
         p.current = moved(p.current) ?? 1;
         const opened = moved(p.unlocked) ?? 1;

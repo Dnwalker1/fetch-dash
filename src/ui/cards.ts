@@ -81,6 +81,7 @@ import {
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
 import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
+import { FLOORS, champion, floorWorld, lapOf, startOver, towerGates, towerOpen, towerSave } from '../tower';
 
 /**
  * The cards shown over the game: make your hero (start), meet your hero
@@ -105,6 +106,8 @@ export interface CardHost {
   bossPic?(key: string): string;
   /** Starts today's Daily Trail (daily.ts). */
   playDaily?(): void;
+  /** Starts the Boss Tower climb (tower.ts), from its last checkpoint. */
+  playTower?(): void;
 }
 
 export interface BonusResult {
@@ -1477,13 +1480,16 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   // The boss that stands in the way is what Play starts (the map still has every open level)
   const due = bossDue(p);
   const boss = due && due.after === p.current && host.playBoss ? due : undefined;
-  const play = () => (boss ? host.playBoss!(boss.id) : host.play(host.progress().current));
+  // every boss beaten and the tower not won yet: Play climbs it
+  const tower = !boss && host.playTower && towerOpen(p) && !champion(p);
+  const play = () => (boss ? host.playBoss!(boss.id) : tower ? host.playTower!() : host.play(host.progress().current));
   const r = show(
     `<div class="homescr${opts.reveal ? ' reveal' : ''}">
       <img class="logo" src="./art/logo.webp" alt="Fetch Dash" />
       <div class="hero">
         ${petPicture(c, 'home')}
         <button class="plate edit" title="Edit ${esc(name)}">${esc(name.toUpperCase())} <small>✎ edit</small></button>
+        ${champion(p) ? `<button class="champbadge" data-open="tower" title="Champion: beat the Boss Tower">🏆 Champion${lapOf(p) > 1 ? ` · Lap ${lapOf(p)}` : ''}</button>` : ''}
       </div>
       <div class="topbar">
         ${hero?.portrait ? `<button class="round portraitbtn seeportrait" title="${esc(cap(name))}'s hero portrait" aria-label="See ${esc(cap(name))}'s hero portrait"><img src="${esc(hero.portrait)}" alt="" /></button>` : ''}
@@ -1506,7 +1512,9 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         ${
           boss
             ? `<button class="lvlribbon" data-open="map">${boss.icon} Boss · ${esc(boss.name)}</button>`
-            : `<button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>`
+            : tower
+              ? `<button class="lvlribbon" data-open="tower">🏰 The Boss Tower</button>`
+              : `<button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>`
         }
         <button class="btn primary play">Play ▶</button>
         ${dailyButton(host)}
@@ -1634,6 +1642,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       const to = b.dataset.open;
       if (to === 'pet') openSetup(host, { canGoBack: true, step: 0 });
       else if (to === 'map') openMap(host);
+      else if (to === 'tower') openMap(host, WORLD_LIST.length);
       else if (to === 'wardrobe') openWardrobe(host);
       else if (to === 'treats') openTreats(host);
       else if (to === 'merch') openMerch(host);
@@ -2064,7 +2073,7 @@ export function openAwards(host: CardHost): void {
     'Awards',
     `<div class="row warm gamesrow"></div>
      <h2>Your scores</h2>
-     <div class="scores">${boards.map((b) => `<div><b>${b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
+     <div class="scores">${boards.map((b) => `<div><b>${b.def.key === 'tower_time' ? (b.value ? clockTime(b.value * 1000) : '–') : b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
      <h2>Achievements · ${got} of ${list.length}</h2>
      <ul class="awardlist">${rows}</ul>`,
   );
@@ -2117,6 +2126,8 @@ export function openSettings(host: CardHost): void {
 // The trail map: pick a level
 // ---------------------------------------------------------------------------
 export function openMap(host: CardHost, worldIx?: number): void {
+  // (one page past the last world: the Boss Tower)
+  if (worldIx === WORLD_LIST.length) return openTowerPage(host);
   const hero = loadHero();
   const p = host.progress();
   const name = displayName(hero, host.choice().species);
@@ -2197,7 +2208,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
       <div class="map" style="background: ${patches}, var(--parchment)">
         <span class="maptitle">${W.icon} World ${wi + 1}: ${esc(W.name)} · ${worldDone} of ${WL.length} done</span>
         ${wi > 0 ? `<button class="wnav prev" aria-label="World ${wi}: ${esc(WORLD_LIST[wi - 1].name)}">‹</button>` : ''}
-        ${!lastWorld ? `<button class="wnav next" aria-label="World ${wi + 2}: ${esc(WORLD_LIST[wi + 1].name)}">›</button>` : ''}
+        ${!lastWorld ? `<button class="wnav next" aria-label="World ${wi + 2}: ${esc(WORLD_LIST[wi + 1].name)}">›</button>` : '<button class="wnav next tower" aria-label="The Boss Tower">›</button>'}
         <svg viewBox="0 0 1000 260" preserveAspectRatio="none" aria-hidden="true">
           <path class="road" d="${trailPath(full)}" />
           <path class="walked" d="${trailPath(walked)}" />
@@ -2207,7 +2218,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
         ${bonusStops}
         ${bossStops}
         <span class="jar" title="Treats from bonus rounds">${cat ? '🐟' : '🦴'} Treat jar: ${p.bonusTreats}</span>
-        ${lastWorld ? `<span class="ball" style="left:${ballPt.x / 10}%; top:${ballPt.y / 2.6}%">🎾</span>` : ''}
+        ${lastWorld ? `<span class="ball" style="left:${ballPt.x / 10}%; top:${ballPt.y / 2.6}%" title="On to the Boss Tower">🏰</span>` : ''}
         <span class="compass">🧭</span>
         <div class="mappet"><img class="flip" alt="" /></div>
       </div>
@@ -2713,8 +2724,10 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     [`Streak bonus (${res.streaks} × ${BONUS.streak.bonus})`, res.streaks * BONUS.streak.bonus],
   ];
   const ahead = next && !step.gated ? next : undefined;
-  const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : ahead ? `Level ${ahead.id}: ${ahead.name} ▶` : 'Trail map ▶';
-  const go = () => adBreak(() => (boss ? host.playBoss!(boss.id) : ahead ? host.play(ahead.id) : openHome(host)));
+  // after the last world's bonus game: on to the Boss Tower (once every boss is beaten)
+  const tower = !boss && !ahead && res.after && host.playTower && towerOpen(host.progress()) ? true : false;
+  const primary = boss ? `${boss.icon} Boss: ${boss.short} ▶` : ahead ? `Level ${ahead.id}: ${ahead.name} ▶` : tower ? '🏰 The Boss Tower ▶' : 'Trail map ▶';
+  const go = () => adBreak(() => (boss ? host.playBoss!(boss.id) : ahead ? host.play(ahead.id) : tower ? host.playTower!() : openHome(host)));
   const r = show(
     `<div class="card end won bonusend">
       <div class="cols">
@@ -2727,6 +2740,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
             <li class="sum"><span>Bonus treats</span><b>${treat} +${res.total}</b></li>
           </ul>
           <p class="jarline">Treat jar: <b>${res.jar}</b> ${treat}</p>
+          ${tower ? '<p class="jarline towerline">🏰 The bosses carried the Golden Ball to the top of the Boss Tower. Climb past all seven to win the game!</p>' : ''}
           <div class="actions">
             ${next ? '<button class="btn ghost levels-btn">Map</button>' : ''}
             <button class="btn ghost toss">${res.rows ? 'Play again' : 'Toss again'}</button>
@@ -2786,6 +2800,246 @@ async function savePicture(hero: Hero, name: string, levelName: string, res: Run
     a.click();
   } catch {
     // The picture can't be drawn here (another site's image); open it instead
+    window.open(hero.portrait, '_blank', 'noopener');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The Boss Tower (tower.ts): its page on the trail map, the end of a climb
+// (the win screen that ends the game), and Start over
+// ---------------------------------------------------------------------------
+
+export interface TowerResult {
+  won: boolean;
+  /** floors beaten when the climb ended (7 = all) */
+  floor: number;
+  /** the floor the climb started from (0 = the bottom) */
+  from: number;
+  /** where the next climb starts (floors beaten, kept by the flags) */
+  checkpoint: number;
+  treats: number;
+  ms: number;
+  bestMs?: number;
+  newBest: boolean;
+  pawsLost: number;
+  saves: number;
+  stars: number;
+  /** the Champion chest (the first win only) */
+  chest: number;
+  jar: number;
+  /** the tower's F-E-T-C-H letters found so far */
+  letters: string;
+}
+
+function clockTime(ms: number): string {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** The Boss Tower's page on the trail map: one page past Outer Space. */
+function openTowerPage(host: CardHost): void {
+  const hero = loadHero();
+  const p = host.progress();
+  const name = displayName(hero, host.choice().species);
+  const save = towerSave(p);
+  const open = towerOpen(p);
+  const gates = towerGates(p);
+  const won = champion(p);
+  const pic = (key: string) => host.bossPic?.(key) ?? `./art/boss/${key}.webp`;
+  const floors = FLOORS.map((f, i) => {
+    const b = bossById(f.boss)!;
+    const past = i < save.floor;
+    const gate = gates.includes(b);
+    return `<div class="tfloor${past ? ' past' : ''}${gate ? ' gate' : ''}${i === save.floor && open ? ' here' : ''}">
+        <img src="${pic(past ? (b.art.beaten ?? b.art.dizzy) : b.art.ride)}" alt="" />
+        <span><b>${i + 1}</b> ${esc(floorWorld(i))} · ${esc(b.short)}</span>
+        <em>${past ? '🚩' : gate ? '🔒' : ''}</em>
+      </div>`;
+  })
+    .reverse()
+    .join('');
+  const last = WORLD_LIST.length - 1;
+  const r = show(
+    `<div class="card home mapcard towercard">
+      <div class="maphead">
+        ${heroMedal(hero)}
+        <div class="who">
+          <h1>${esc(cap(name))}</h1>
+          <p class="lead">${won ? `🏆 Champion${lapOf(p) > 1 ? ` · Lap ${lapOf(p)}` : ''}` : 'The last climb of the game.'}</p>
+        </div>
+        <img class="headlogo" src="./art/logo.webp" alt="Fetch Dash" />
+        <div class="headbtns">
+          <button class="btn ghost homebtn">‹ Home</button>
+        </div>
+      </div>
+      <div class="map towermap">
+        <span class="maptitle">🏰 The Boss Tower · 7 floors, 7 bosses${save.wins ? ` · Won ${save.wins === 1 ? 'once' : `${save.wins} times`}` : ''}</span>
+        <button class="wnav prev" aria-label="World ${last + 1}: ${esc(WORLD_LIST[last].name)}">‹</button>
+        <div class="tower">
+          <div class="tsummit"><span class="goldball">🎾</span> The Golden Ball</div>
+          ${floors}
+        </div>
+        <div class="tside">
+          <p>${
+            !open
+              ? `Beat every boss on the trail to open the tower.<br><small>Still to beat: ${gates.map((b) => `${b.icon} ${esc(b.short)}`).join(', ')}</small>`
+              : `Climb past all seven bosses and catch the Golden Ball!<br><small>Jump what rolls or lands, slide under what flies. Dodge enough and the boss gets dizzy: jump into it. A flag on every floor keeps your place.</small>`
+          }</p>
+          ${save.bestMs ? `<p class="best">Best climb <b>${clockTime(save.bestMs)}</b> · ${starRow(save.stars ?? 0)}</p>` : ''}
+          ${won ? '<button class="btn ghost restart">↺ Start over (Lap ' + (lapOf(p) + 1) + ')</button>' : ''}
+        </div>
+      </div>
+      <div class="mapfoot">
+        <div class="info"><b>🏰 The Boss Tower</b><small>${open ? (save.floor ? `Your flag is on Floor ${save.floor + 1}: the climb starts there` : 'The climb starts at the bottom') : `🔒 Beat ${gates.length === 1 ? esc(gates[0].name) : `${gates.length} more bosses`} first`}</small></div>
+        <button class="btn primary play">${open ? (save.floor ? `Climb from Floor ${save.floor + 1} ▶` : 'Climb the Boss Tower ▶') : `Play Level ${p.current} ▶`}</button>
+      </div>
+    </div>`,
+    () => go(),
+  );
+  const go = () => (open && host.playTower ? host.playTower() : host.play(host.progress().current));
+  r.querySelector('.play')?.addEventListener('click', go);
+  r.querySelector('.wnav.prev')?.addEventListener('click', () => openMap(host, last));
+  r.querySelector('.homebtn')?.addEventListener('click', () => openHome(host));
+  r.querySelector('.restart')?.addEventListener('click', () => openStartOver(host));
+  setHomeShowing(true);
+}
+
+/** Start over asks once: the trail locks again, and everything owned stays. */
+function openStartOver(host: CardHost): void {
+  const p = host.progress();
+  const lap = lapOf(p) + 1;
+  const r = show(
+    `<div class="card startover">
+      <h1>Start over from Level 1?</h1>
+      <p class="lead">Lap ${lap}: the trail locks again, the bosses steal the ball again, and everything runs a little faster.</p>
+      <p>Your treats, wardrobe, pet, portraits, achievements and purchases all stay, and so does your Champion trophy.</p>
+      <div class="actions">
+        <button class="btn ghost keep">Keep playing</button>
+        <button class="btn primary sure">Start over</button>
+      </div>
+    </div>`,
+  );
+  r.querySelector('.keep')?.addEventListener('click', () => openHome(host));
+  r.querySelector('.sure')?.addEventListener('click', () => {
+    startOver(host.progress());
+    track('start_over', { lap });
+    host.play(1);
+  });
+}
+
+/** The end of a climb: the win screen that ends the game, or a try that ran out of paws. */
+export function openTowerEnd(host: CardHost, res: TowerResult): void {
+  const hero = loadHero();
+  const p = host.progress();
+  const cat = host.choice().species === 'cat';
+  const name = displayName(hero, host.choice().species);
+  const pic = (key: string) => host.bossPic?.(key) ?? `./art/boss/${key}.webp`;
+  const again = () => adBreak(() => host.playTower?.());
+  if (!res.won) {
+    const at = res.checkpoint;
+    const r = show(
+      `<div class="card end towerend">
+        <div class="cols">
+          <div class="col left">${portraitBlock(host, hero, `Floor ${Math.min(res.floor + 1, FLOORS.length)} of ${FLOORS.length}`)}</div>
+          <div class="col right">
+            <h1>Out of paws on Floor ${Math.min(res.floor + 1, FLOORS.length)}!</h1>
+            <p class="lead">${at ? `Your flag on Floor ${at + 1} keeps your place: the next climb starts there.` : 'Dodge what the bosses throw: jump what rolls or lands, slide under what flies.'}</p>
+            <div class="stats">
+              <div><b>${res.floor - res.from}</b><span>Floors this climb</span></div>
+              <div><b>${res.treats}</b><span>Treats</span></div>
+              <div><b>${clockTime(res.ms)}</b><span>Time</span></div>
+              <div><b>${res.letters.length} of 5</b><span>Tower letters</span></div>
+            </div>
+            <p class="jarline">Treat jar: <b>${res.jar}</b> ${cat ? '🐟' : '🦴'}</p>
+            <div class="actions">
+              <button class="btn ghost levels-btn">Trail map</button>
+              <button class="btn primary again">${at ? `Climb from Floor ${at + 1} ▶` : 'Climb again ▶'}</button>
+            </div>
+          </div>
+        </div>
+      </div>`,
+      again,
+    );
+    startRunner(r, host);
+    seatSloths(r, false);
+    r.querySelector('.again')?.addEventListener('click', again);
+    r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openMap(host, WORLD_LIST.length)));
+    return;
+  }
+  const stars = Object.values(p.stars).reduce((a, b) => a + (Number(b) || 0), 0);
+  const bosses = FLOORS.map((f) => bossById(f.boss)!);
+  const r = show(
+    `<div class="card end won towerend champion">
+      <div class="cols">
+        <div class="col left">${portraitBlock(host, hero, 'Champion!')}</div>
+        <div class="col right">
+          <h1>You beat Fetch Dash!</h1>
+          <p class="lead">${esc(cap(name))} climbed past all seven bosses and caught the Golden Ball.</p>
+          <div class="bossline">${bosses.map((b) => `<img src="${pic(b.art.beaten ?? b.art.dizzy)}" alt="${esc(b.short)}" title="${esc(b.name)}" />`).join('')}</div>
+          <div class="goals">
+            <div class="bigstars">${starRow(res.stars)}</div>
+            <ul>
+              <li class="ok">Catch the Golden Ball</li>
+              <li class="${res.pawsLost === 0 ? 'ok' : ''}">No bumps</li>
+              <li class="${res.from === 0 && res.saves === 0 ? 'ok' : ''}">All the way up in one go</li>
+            </ul>
+          </div>
+          ${res.chest ? `<p class="jarline">Champion chest <b>+${res.chest}</b> ${cat ? '🐟' : '🦴'} in the jar · and a 🏆 on your home screen</p>` : ''}
+          <div class="stats">
+            <div><b>${stars}</b><span>Stars of ${LEVELS.length * 3}</span></div>
+            <div><b>${p.done.length} of ${LEVELS.length}</b><span>Levels</span></div>
+            <div><b>${res.treats}</b><span>Treats</span></div>
+            <div><b>${clockTime(res.ms)}</b><span>${res.from > 0 ? `From Floor ${res.from + 1}` : res.newBest ? 'New best time!' : res.bestMs ? `Best ${clockTime(res.bestMs)}` : 'Tower time'}</span></div>
+          </div>
+          <p class="credits">Fetch Dash · made by Goodwookie Productions · thanks for playing!</p>
+          <div class="actions">
+            <button class="btn ghost keep">Keep playing</button>
+            ${hero?.portrait ? '<button class="btn ghost share">Save picture</button>' : ''}
+            <button class="btn primary restart">↺ Start over</button>
+          </div>
+          <div class="shop">
+            <p>${hero?.portrait ? `A champion deserves a shirt: put ${esc(name)} on one.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+            ${shopButton(hero, name, 'tower-won')}
+            ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+          </div>
+        </div>
+      </div>
+    </div>`,
+    () => openHome(host),
+  );
+  startRunner(r, host);
+  seatSloths(r, true);
+  r.querySelector('.keep')?.addEventListener('click', () => adBreak(() => openHome(host)));
+  r.querySelector('.restart')?.addEventListener('click', () => openStartOver(host));
+  r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
+  r.querySelector('.share')?.addEventListener('click', () => hero && void saveChampionPicture(hero, name));
+}
+
+/** The hero portrait with a "beat Fetch Dash" strip, saved as a picture to share. */
+async function saveChampionPicture(hero: Hero, name: string): Promise<void> {
+  try {
+    const img = await loadImage(hero.portrait!);
+    const S = 960;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S + 170;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0, S, S);
+    g.fillStyle = '#16202A';
+    g.fillRect(0, S, S, 170);
+    g.fillStyle = '#FFD34A';
+    g.fillRect(0, S, S, 8);
+    g.textAlign = 'center';
+    g.font = 'bold 50px Arial, sans-serif';
+    g.fillText(`🏆 ${cap(name)} beat Fetch Dash!`, S / 2, S + 78);
+    g.font = '28px Arial, sans-serif';
+    g.fillStyle = '#D9C8A2';
+    g.fillText('Champion of the Boss Tower  ·  Fetch Dash by Goodwookie', S / 2, S + 130);
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/jpeg', 0.9);
+    a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-champion.jpg`;
+    a.click();
+  } catch {
     window.open(hero.portrait, '_blank', 'noopener');
   }
 }

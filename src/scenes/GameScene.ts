@@ -36,6 +36,7 @@ import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
 import { paintBossArt2 } from '../art/bossArt2';
+import { firstLap, lapSpeed } from '../tower';
 import { paintWorldProps, paintWorldScenery } from '../art/worldArt';
 import { paintWorldProps2, paintWorldScenery2 } from '../art/worldArt2';
 import { paintNearArt } from '../art/nearArt';
@@ -903,6 +904,12 @@ export class GameScene extends Phaser.Scene {
     // Daily Trail: today's trail, shorter (a copy of the level, so its own length is untouched)
     this.daily = data?.daily ? todaysRun(this.progress) : undefined;
     if (this.daily) this.level = { ...levelById(this.daily.level), goalMeters: this.daily.goalMeters };
+    // Lap 2 and on (Start over, after the Boss Tower): every level runs a little faster
+    const lapF = lapSpeed(this.progress);
+    if (lapF > 1) {
+      const sp = this.level.speed;
+      this.level = { ...this.level, speed: { ...sp, start: Math.round(sp.start * lapF), max: Math.round(sp.max * lapF) } };
+    }
     this.state = 'ready';
     this.baseSpeed = this.level.speed.start;
     this.speedFactor = 1;
@@ -1241,6 +1248,12 @@ export class GameScene extends Phaser.Scene {
         saveProgress(this.progress);
         savePet(this.choice);
         this.scene.restart({ level: b.after, boss: id, auto: true });
+      },
+      playTower: () => {
+        closeCards();
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.start('tower', { auto: true });
       },
     };
   }
@@ -6901,7 +6914,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setupBoss(def: BossDef): void {
-    this.baseSpeed = def.speed;
+    this.baseSpeed = def.speed * lapSpeed(this.progress);
     // just the boss and what it throws: no tunnels, climbs, water, runs into the screen, bonuses or secrets
     this.nextDigAt = Infinity;
     this.nextClimbAt = Infinity;
@@ -7374,7 +7387,8 @@ export class GameScene extends Phaser.Scene {
     if (won) {
       if (!bossBeaten(p, def)) {
         p.bosses.push(def.id);
-        chest = def.chest;
+        // (the first-win chest pays on the first lap only: Start over can't win it again)
+        chest = firstLap(p) ? def.chest : 0;
         p.bonusTreats += chest;
       }
       p.unlocked = Math.max(p.unlocked, Math.min(LEVELS.length, def.after + 1));
