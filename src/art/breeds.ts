@@ -150,7 +150,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['up', 'soft'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'collie',
@@ -162,7 +162,7 @@ export const BREEDS: Breed[] = [
       'blue-merle': { label: 'Blue merle', layers: [L('coat', 0xf3efea), L('mark-black-light', 0x9ca3ae), L('mark-merle', DARK)] },
     },
     variants: { ears: ['tipped', 'prick', 'drop'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'doxie',
@@ -174,7 +174,7 @@ export const BREEDS: Breed[] = [
       dapple: { label: 'Dapple', layers: [L('coat', 0xc67a35), L('mark-blacktan', DARK), L('mark-dapple', 0xbfb3a2, 0.8)] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'beagle',
@@ -185,7 +185,7 @@ export const BREEDS: Breed[] = [
       lemon: { label: 'Lemon', layers: [L('coat-light', 0xfff8ec), L('mark-tan-light', 0xf3d08a), L('mark-black-light', 0xefcb7e)] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'frenchie',
@@ -197,7 +197,7 @@ export const BREEDS: Breed[] = [
       cream: { label: 'Cream', layers: [L('coat', 0xffdfae), L('mark-mask-light', 0xb0906f)] },
     },
     variants: { tail: ['stub', 'screw'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
   },
   {
     // Pug and flat-faced mixes: grown from the Frenchie body with OpenAI (Dec 3 2026, tools/mypet/newbody.py).
@@ -407,7 +407,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -423,7 +423,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['folded', 'prick'], tail: ['docked', 'natural'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
     fit: 1,
   },
   {
@@ -439,7 +439,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['rose', 'cropped'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.05,
   },
   {
@@ -455,7 +455,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -471,7 +471,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['drop', 'prick'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.8,
   },
   {
@@ -487,7 +487,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['upright', 'folded'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.8,
   },
   {
@@ -503,7 +503,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['prick', 'soft'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -538,7 +538,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -554,7 +554,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['drop', 'cropped'], tail: ['docked', 'natural'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
     fit: 1.1,
   },
 ];
