@@ -5,8 +5,8 @@
 // "ready" picture instead: every layer it draws in the game (coat, markings,
 // ears, tail, bandana or neck item, cape, sunglasses), tinted and stacked the
 // way breeds.ts does for the run flipbook, cropped and centered like a card
-// picture. Don (10 Dec) chose this for now; painting the items onto the card
-// pictures is for a later build.
+// picture. Since Elon painted the items as card layers (cardWear.ts, 10 Dec)
+// this is only used when a card picture has no layers, such as a My Pet's.
 
 import { BANDANAS, breedLayerUrl, layersFor, type DogChoice } from '../art/breeds';
 import type { PetChoice } from '../art/pets';
