@@ -216,8 +216,9 @@ painted by Elon (batch 6, 3 December) and in the game; the code stand-ins stay a
 
 The final level (`src/scenes/TowerScene.ts`, plan in `src/tower.ts`): a climb up a tower
 of 7 floors, one per world, each with its boss throwing from a balcony, and the Golden
-Ball on top. Everything is painted in code for now (`src/art/towerArt.ts`); a painted
-file drops in when its key is added to `TOWER_FILES` in `src/art/artFiles.ts`. The bosses
+Ball on top. **All 21 painted by Elon (11 December) and in the game** (`public/art/tower/`,
+listed in `TOWER_FILES` in `src/art/artFiles.ts`); the code stand-ins in `src/art/towerArt.ts`
+stay as the fallback. The bosses
 and their thrown things are the existing `boss` pictures. Same house style; no copying
 any other game's look (no girders, barrels or apes): Fetch Dash's own materials per world.
 

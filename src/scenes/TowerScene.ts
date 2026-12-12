@@ -252,7 +252,7 @@ export class TowerScene extends Phaser.Scene {
       .tileSprite(GAME_WIDTH / 2, 0, tw + 70, GAME_HEIGHT + 4, 'tower-wall')
       .setOrigin(0.5, 0)
       .setTileScale(artScale(this, 'tower-wall'))
-      .setTint(FLOORS[this.floor].wall)
+      .setTint(this.wallTint(this.floor))
       .setDepth(-30);
 
     // the first ramps (a flat start, then up we go)
@@ -350,7 +350,7 @@ export class TowerScene extends Phaser.Scene {
   private restyleBackdrop(floor: number): void {
     const from = [...this.skyCols] as [number, number];
     const to = FLOORS[floor].sky;
-    const wall0 = FLOORS[Math.max(0, floor - 1)].wall;
+    const wall0 = this.wallTint(Math.max(0, floor - 1));
     this.tweens.addCounter({
       from: 0,
       to: 1,
@@ -359,7 +359,7 @@ export class TowerScene extends Phaser.Scene {
         const k = tw.getValue() ?? 1;
         this.skyCols = [mixRgb(from[0], to[0], k), mixRgb(from[1], to[1], k)];
         this.drawSky();
-        this.wall.setTint(mixRgb(wall0, FLOORS[floor].wall, k));
+        this.wall.setTint(mixRgb(wall0, this.wallTint(floor), k));
       },
     });
   }
@@ -652,6 +652,19 @@ export class TowerScene extends Phaser.Scene {
     if (this.boss && (this.boss.mode === 'throw' || this.boss.mode === 'enter')) this.bossToBalcony(next, true);
   }
 
+  /** The wall's tint for a floor (softened over Elon's painted wall, which has darker mortar than the stand-in). */
+  private wallTint(floor: number): number {
+    const c = FLOORS[Math.min(floor, FLOORS.length - 1)].wall;
+    return artFromFile('tower-wall') ? mixRgb(c, 0xffffff, 0.3) : c;
+  }
+
+  /** The boss's speech bubble (one at a time: a new one clears the last). */
+  private bubble?: Phaser.GameObjects.Container;
+  private bossSays(text: string, b: Boss, ms?: number): void {
+    if (this.bubble?.active) this.bubble.destroy();
+    this.bubble = speechBubble(this, text, () => this.bossHead(b), HUD - 10, ms);
+  }
+
   /** On a new ramp: the checkpoint flag, if there's one, and the ramps above. */
   private landed(): void {
     this.keepRamps();
@@ -660,7 +673,7 @@ export class TowerScene extends Phaser.Scene {
       flag.setTexture('tower-flag-1');
       this.tweens.add({ targets: flag, scaleY: { from: flag.scaleY * 0.6, to: flag.scaleY }, duration: 300, ease: 'Back.easeOut' });
       sfx.ding();
-      this.toast(`Checkpoint! All paws back`, '#1f6f2a');
+      if (this.phase === 'play') this.toast(`Checkpoint! All paws back`, '#1f6f2a');
     }
   }
 
@@ -744,7 +757,7 @@ export class TowerScene extends Phaser.Scene {
         b.mode = 'throw';
         b.ramp = r;
         b.lastTaunt = b.t;
-        speechBubble(this, def.moves.taunts[0], () => this.bossHead(b), HUD - 10);
+        this.bossSays(def.moves.taunts[0], b);
         b.nextAt = b.t + 1100;
       },
     });
@@ -918,7 +931,7 @@ export class TowerScene extends Phaser.Scene {
     const sy = b.y;
     const tx = r.x1 - r.dir * 60;
     const ty = this.surface(r, tx);
-    speechBubble(this, b.def.moves.taunts[1] ?? b.def.moves.taunts[0], () => this.bossHead(b), HUD - 10, 900);
+    this.bossSays(b.def.moves.taunts[1] ?? b.def.moves.taunts[0], b, 900);
     this.tweens.addCounter({
       from: 0,
       to: 1,
@@ -957,7 +970,7 @@ export class TowerScene extends Phaser.Scene {
     b.mode = 'fall';
     b.ramp = r;
     sfx.bonk();
-    speechBubble(this, `${b.def.short} is dizzy!`, () => this.bossHead(b), HUD - 10, 1100);
+    this.bossSays(`${b.def.short} is dizzy!`, b, 1100);
     const sx = b.x;
     const sy = b.y;
     const ty = this.surface(r, at);
@@ -981,7 +994,7 @@ export class TowerScene extends Phaser.Scene {
 
   private bossMissed(): void {
     const b = this.boss!;
-    speechBubble(this, b.def.moves.missed, () => this.bossHead(b), HUD - 10);
+    this.bossSays(b.def.moves.missed, b);
     b.need += 2;
     b.mode = 'throw';
     b.img.setDepth(5);
@@ -997,7 +1010,7 @@ export class TowerScene extends Phaser.Scene {
     sfx.bark(2);
     starBurst(this, b.x, b.y - b.img.displayHeight * 0.5, HUD - 20, 10);
     this.cameras.main.shake(160, 0.006);
-    speechBubble(this, b.def.moves.bye, () => this.bossHead(b), HUD - 10, 1500);
+    this.bossSays(b.def.moves.bye, b, 1500);
     // a bounce off it, up and on
     this.pet.vy = TOWER.jump * 0.7;
     this.pet.ground = false;

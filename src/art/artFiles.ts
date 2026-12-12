@@ -127,9 +127,12 @@ export const ledgeArtKeys = (style: string): string[] =>
 /**
  * The Boss Tower's painted pictures, in public/art/tower/ (tower.ts TOWER_ART
  * names them all, sizes in src/art/towerArt.ts and docs/painting-list.md).
- * None painted yet (11 Dec 2026): add each key here as Elon's file lands.
+ * All 21 painted by Elon (11 Dec 2026).
  */
-const TOWER_FILES: string[] = [];
+const TOWER_FILES: string[] = [
+  ...[1, 2, 3, 4, 5, 6, 7].flatMap((n) => [`tower-ramp-${n}`, `tower-balcony-${n}`]),
+  'tower-spring', 'tower-flag-0', 'tower-flag-1', 'tower-pedestal', 'tower-ball', 'tower-top', 'tower-wall',
+];
 const FILES = new Map<string, string>([
   ...TOWER_FILES.map((k): [string, string] => [k, 'tower']),
   ...LEVEL_ART.map((k): [string, string] => [k, 'props']),
