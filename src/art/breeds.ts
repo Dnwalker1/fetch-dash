@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { neckLayers, wearsNeck, type NeckPick } from './neck';
-import { faceLayers, type FacePick } from './face';
+import { darkCoat, faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
 import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
 
@@ -36,7 +36,7 @@ import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
  * via size), each in all 11 poses, and per-body sizes (`fit`) turned on.
  */
 
-export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound' | 'walker' | 'setter' | 'afghan' | 'lhasa';
+export type BreedId = 'lab' | 'gsd' | 'collie' | 'doxie' | 'beagle' | 'frenchie' | 'golden' | 'terrier' | 'bully' | 'doodle' | 'fluffy' | 'smallsmooth' | 'spitz' | 'corgi' | 'spaniel' | 'athletic' | 'pug' | 'bulldog' | 'dane' | 'jrt' | 'papillon' | 'bullterrier' | 'sighthound' | 'walker' | 'setter' | 'afghan' | 'lhasa' | 'mastiff' | 'tibetan';
 export type BreedState = 'run' | 'jump' | 'slide';
 
 /** One coat layer: its tint (none for painted black) and see-through amount. */
@@ -81,8 +81,11 @@ export interface Breed {
   id: BreedId;
   label: string;
   defaultCoat: string;
-  /** coat name -> layers, back to front */
-  coats: Record<string, { label: string; layers: CoatLayer[] }>;
+  /**
+   * coat name -> layers, back to front. A coat painted in full color (no tint, such as
+   * the Mastiff's brindle) gives its chip colors in swatch and swatch2.
+   */
+  coats: Record<string, { label: string; layers: CoatLayer[]; swatch?: number; swatch2?: number }>;
   /** shape groups ('ears', 'tail'): options, default first */
   variants: Partial<Record<'ears' | 'tail', string[]>>;
   /** optional Lab features */
@@ -147,7 +150,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['up', 'soft'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'collie',
@@ -159,7 +162,7 @@ export const BREEDS: Breed[] = [
       'blue-merle': { label: 'Blue merle', layers: [L('coat', 0xf3efea), L('mark-black-light', 0x9ca3ae), L('mark-merle', DARK)] },
     },
     variants: { ears: ['tipped', 'prick', 'drop'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'doxie',
@@ -171,7 +174,7 @@ export const BREEDS: Breed[] = [
       dapple: { label: 'Dapple', layers: [L('coat', 0xc67a35), L('mark-blacktan', DARK), L('mark-dapple', 0xbfb3a2, 0.8)] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'beagle',
@@ -182,7 +185,7 @@ export const BREEDS: Breed[] = [
       lemon: { label: 'Lemon', layers: [L('coat-light', 0xfff8ec), L('mark-tan-light', 0xf3d08a), L('mark-black-light', 0xefcb7e)] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
   },
   {
     id: 'frenchie',
@@ -194,7 +197,7 @@ export const BREEDS: Breed[] = [
       cream: { label: 'Cream', layers: [L('coat', 0xffdfae), L('mark-mask-light', 0xb0906f)] },
     },
     variants: { tail: ['stub', 'screw'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
   },
   {
     // Pug and flat-faced mixes: grown from the Frenchie body with OpenAI (Dec 3 2026, tools/mypet/newbody.py).
@@ -233,6 +236,41 @@ export const BREEDS: Breed[] = [
     coats: {
       fawn: { label: 'Fawn', layers: [L('coat', 0xdcb57c)] },
       blue: { label: 'Blue', layers: [L('coat', 0x9a9fa6)] },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
+    fit: 1.2,
+  },
+  {
+    // English Mastiff, Cane Corso, Bullmastiff, mastiff mixes: grown from the Great Dane body (Dec 10 2026, newbody.py).
+    // Heavy build, short blunt muzzle, jowls; the dark mask is painted into the coat. Brindle is painted in full color.
+    id: 'mastiff',
+    label: 'Mastiff',
+    defaultCoat: 'fawn',
+    coats: {
+      fawn: { label: 'Fawn', layers: [L('coat', 0xdcb57c)] },
+      apricot: { label: 'Apricot', layers: [L('coat', 0xc98c55)] },
+      gray: { label: 'Gray', layers: [L('coat', 0x8e9196)] },
+      brindle: { label: 'Brindle', layers: [L('coat-brindle')], swatch: 0x9a7350, swatch2: 0x2e2420 },
+      black: { label: 'Black', layers: [L('coat-black')] },
+    },
+    variants: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
+    fit: 1.2,
+  },
+  {
+    // Tibetan Mastiff and other giant long-coated guardians (Leonberger, Caucasian Shepherd, Newfoundland-type):
+    // grown from the Husky body (Dec 10 2026, newbody.py). Mane, trousers, curled bushy tail. Black and tan painted in full color.
+    id: 'tibetan',
+    label: 'Tibetan Mastiff',
+    defaultCoat: 'red',
+    coats: {
+      red: { label: 'Red', layers: [L('coat', 0xb0622f)] },
+      gold: { label: 'Gold', layers: [L('coat', 0xd9a05b)] },
+      cream: { label: 'Cream', layers: [L('coat', 0xeed9b5)] },
+      blue: { label: 'Blue gray', layers: [L('coat', 0x8e9196)] },
+      'black-and-tan': { label: 'Black and tan', layers: [L('coat-blacktan')], swatch: 0x2b2724, swatch2: 0xb5743c },
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
@@ -369,7 +407,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -385,7 +423,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['folded', 'prick'], tail: ['docked', 'natural'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
     fit: 1,
   },
   {
@@ -401,7 +439,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['rose', 'cropped'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1.05,
   },
   {
@@ -417,7 +455,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -433,7 +471,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['drop', 'prick'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.8,
   },
   {
@@ -449,7 +487,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['upright', 'folded'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 0.8,
   },
   {
@@ -465,7 +503,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['prick', 'soft'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -500,7 +538,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: {},
-    features: {},
+    features: { chest: true, socks: true, blaze: true, tailtip: true },
     fit: 1,
   },
   {
@@ -516,7 +554,7 @@ export const BREEDS: Breed[] = [
       black: { label: 'Black', layers: [L('coat-black')] },
     },
     variants: { ears: ['drop', 'cropped'], tail: ['docked', 'natural'] },
-    features: {},
+    features: { chest: true, socks: true, blaze: true },
     fit: 1.1,
   },
 ];
@@ -641,7 +679,7 @@ export function layersFor(c: DogChoice): CoatLayer[] {
     const out = [L(myPetLayer(c.myPet!)), ...backLayers(c.back, b.id)];
     if (wearsNeck(c.neck, b.id)) out.push(...neckLayers(c.neck, b.id));
     else if (c.bandana && BANDANAS[c.bandana] !== undefined) out.push(L('acc-bandana', BANDANAS[c.bandana]));
-    out.push(...faceLayers(c.face, b.id));
+    out.push(...faceLayers(c.face, b.id, darkCoat((b.coats[c.coat] ?? b.coats[b.defaultCoat]).layers)));
     return out;
   }
   const painted = paintedLayer(c);
@@ -669,8 +707,8 @@ export function layersFor(c: DogChoice): CoatLayer[] {
   }
   // a body with its ears in the coat has a ball layer per coat picture (each painting holds the ball in its own spot)
   if (!painted) out.push(L(b.earsInCoat ? coatLayers[0].layer.replace(/^coat/, 'detail') : 'detail'));
-  // sunglasses go last, over the eyes and the ear options
-  out.push(...faceLayers(c.face, b.id));
+  // sunglasses go last, over the eyes and the ear options (a painted look keeps its coat in its name)
+  out.push(...faceLayers(c.face, b.id, painted ? /black/.test(painted) : darkCoat(body)));
   return out;
 }
 
@@ -689,12 +727,14 @@ export function breedLayerUrl(b: BreedId, layer: string, pose: string): string {
 
 /** The chip color for a coat. */
 export function coatSwatch(b: Breed, coat: string): number {
-  return b.coats[coat]?.layers[0].tint ?? BLACK_SWATCH;
+  const c = b.coats[coat];
+  return c?.swatch ?? c?.layers[0].tint ?? BLACK_SWATCH;
 }
 
 /** The chip's second color: the first marking layer, so two-tone coats (Collie, Beagle) read apart. */
 export function coatSwatch2(b: Breed, coat: string): number {
-  return b.coats[coat]?.layers[1]?.tint ?? coatSwatch(b, coat);
+  const c = b.coats[coat];
+  return c?.swatch2 ?? c?.layers[1]?.tint ?? coatSwatch(b, coat);
 }
 
 /** True once every layer this dog draws is loaded. */

@@ -21,7 +21,7 @@ from refine import PETS
 
 BASE = {
     'pug': 'frenchie', 'bulldog': 'bully', 'dane': 'athletic', 'jrt': 'smallsmooth', 'papillon': 'fluffy',
-    'bullterrier': 'bully', 'sighthound': 'athletic', 'walker': 'athletic', 'setter': 'golden', 'afghan': 'sighthound', 'lhasa': 'fluffy', 'cat-fold': 'cat-chunky', 'cat-persian': 'cat-longhair', 'cat-exotic': 'cat-chunky', 'corgi': 'doxie',
+    'bullterrier': 'bully', 'sighthound': 'athletic', 'walker': 'athletic', 'setter': 'golden', 'afghan': 'sighthound', 'lhasa': 'fluffy', 'mastiff': 'dane', 'tibetan': 'spitz', 'cat-fold': 'cat-chunky', 'cat-persian': 'cat-longhair', 'cat-exotic': 'cat-chunky', 'corgi': 'doxie',
 }
 # layer -> which part of the outline lines it up
 HEAD = ['acc-bandana', 'acc-goodwookie-detail', 'acc-collar', 'acc-collar-detail', 'acc-bowtie', 'acc-bowtie-detail',

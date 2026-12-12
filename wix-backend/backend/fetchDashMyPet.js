@@ -106,7 +106,9 @@ Shape rules:
 - Siamese, Oriental, pointed and Bengal-type cats use Cat (slim). A short coat uses a short-hair cat body even when the cat looks fluffy.
 - A small dog uses a small body (Small smooth, Jack Russell, Papillon, Small fluffy, Terrier, Corgi, Dachshund, Beagle, Frenchie, Pug), never the Collie or a big body.
 - Papillon is only for a fine-boned toy dog with a long silky coat, big butterfly ears with long fringes AND a plumed tail over the back. Terriers and terrier mixes (Jack Russell, Rat Terrier, Fox Terrier, Chihuahua or Min Pin mixes) with a short or wiry coat and a sturdy body use the Jack Russell body, even when their ears stand up or have a little fringe.
-- Very tall dogs (Great Dane, Mastiff) use the Great Dane body; Greyhounds and Whippets the Greyhound body.
+- Tall, lean giants (Great Dane, Irish Wolfhound) use the Great Dane body; Greyhounds and Whippets the Greyhound body.
+- Heavy, short-coated mastiffs with a big square head, short blunt muzzle and jowls (English Mastiff, Cane Corso, Bullmastiff, Dogue de Bordeaux, Boerboel) use the Mastiff body when the list has it, else the Great Dane body.
+- Giant dogs in a thick long coat with a mane round the neck (Tibetan Mastiff, Leonberger, Caucasian Shepherd) use the Tibetan Mastiff body when the list has it.
 - A long, silky coat that hangs toward the ground: a big sighthound (Afghan, long-haired Saluki) uses the Afghan body; a small dog in a long coat (Lhasa, Shih Tzu or Maltese not clipped short) uses the Lhasa body.
 - Setters (Irish, Gordon, English) use the Setter body, not the Spaniel or Golden.
 - A cat whose ears fold flat forward on a round head (Scottish Fold) uses Cat (fold).

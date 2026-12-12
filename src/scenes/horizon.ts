@@ -60,6 +60,8 @@ export interface HorizonHost {
   petScale: number;
   jumpTexture: string;
   runAnim: string;
+  /** the run frame that reads most like standing (for riding in the mine cart) */
+  standFrame?: number;
   /** the pet seen from behind, if it's painted that way and loaded (else the side-on pet runs in) */
   back?: BackLook;
   treatKey: string;
@@ -123,6 +125,8 @@ const DUCK_MS = 620;
 /** The crouch from behind (until a back-view slide is painted): which step of the run, and how much it squashes. */
 const DUCK_FRAME = 3;
 const DUCK_SQUASH = { x: 1.12, y: 0.6 };
+/** The step of the run from behind the pet holds while it rides in the mine cart (legs under it, inside the tub). */
+const CART_FRAME = 0;
 
 interface Thing {
   img: Img;
@@ -740,6 +744,17 @@ export class HorizonRun {
     } else if (this.ducking) {
       sp.anims.stop();
       sp.setTexture(this.host.slideTexture);
+    } else if (this.cart) {
+      // Riding in the mine cart: the pet stands in the tub instead of running
+      // (a running stride bobbing over the rim looked like a glitch). It still
+      // leans into a lane change, and rattles along with the cart.
+      const turning = this.clock - this.laneAt < this.host.tune.laneMs + 80;
+      const anim = back ? (turning ? (this.lane < this.laneFrom ? back.leanLeft : back.leanRight) : back.anim) : this.host.runAnim;
+      const frames = this.host.scene.anims.get(anim)?.frames ?? [];
+      const f = frames[Math.min(frames.length - 1, back ? CART_FRAME : (this.host.standFrame ?? 0))]?.frame;
+      sp.anims.stop();
+      if (f) sp.setTexture(f.texture.key, f.name);
+      sp.y += Math.sin(this.clock / 70) * 1.2;
     } else {
       // from behind, the pet leans into a lane change
       const turning = this.clock - this.laneAt < this.host.tune.laneMs + 80;

@@ -71,7 +71,7 @@ LOOK = {
     'beagle': 'beagle/tricolor', 'frenchie': 'frenchie/fawn/tail-stub', 'pug': 'pug/fawn', 'bulldog': 'bulldog/fawn',
     'dane': 'dane/fawn', 'jrt': 'jrt/tan', 'papillon': 'papillon/red', 'bullterrier': 'bullterrier/red',
     'sighthound': 'sighthound/fawn', 'walker': 'walker/tan', 'setter': 'setter/red', 'afghan': 'afghan/gold',
-    'lhasa': 'lhasa/gold', 'golden': 'golden/golden', 'smallsmooth': 'smallsmooth/tan/ears-folded',
+    'lhasa': 'lhasa/gold', 'mastiff': 'mastiff/fawn', 'tibetan': 'tibetan/red', 'golden': 'golden/golden', 'smallsmooth': 'smallsmooth/tan/ears-folded',
     'cat': 'cat/ginger', 'cat-longhair': 'cat-longhair/ginger', 'cat-persian': 'cat-persian/cream',
     'cat-chunky': 'cat-chunky/grey', 'cat-exotic': 'cat-exotic/cream', 'cat-fold': 'cat-fold/grey', 'cat-slim': 'cat-slim/cream',
 }

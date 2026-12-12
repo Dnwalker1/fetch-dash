@@ -20,6 +20,7 @@ import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
 import { SLOTH, isChewy as isChewyPet, slothFit, slothRides } from '../art/rider';
 import { TOPPER, TOPPERS, crownFromAlpha, setWornTopper, topperById, topperIconUrl, wornTopper, type WornTopper } from '../art/topper';
 import { gamePet, gamePetNow, hatPicture, wantsGamePet } from './gamePet';
+import { cardWear, cardWearNow, wearsOnCard } from './cardWear';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
@@ -333,27 +334,35 @@ function startRunner(r: HTMLElement, host: CardHost): void {
 // ---------------------------------------------------------------------------
 
 /** The pet maker's steps, in order. */
-const STEPS = ['Pet', 'Body', 'Coat', 'Extras', 'Photo'] as const;
-const STEP_HINT = [
-  'Two quick choices, then the fun part.',
-  'Pick the shape closest to your pet. For a mix, go with its body type.',
-  'Colors and shapes for this body.',
-  'All optional. More things to wear unlock as you play.',
-  'Optional. You can add a photo any time from My Pet.',
-];
+// Don, 11 Dec: the photo comes second, right after the name, to bring the
+// player's own pet into the game (and on to a Hero Portrait). Skipping it
+// builds the pet by hand from the body up.
+const STEPS = ['Pet', 'Photo', 'Body', 'Coat', 'Extras'] as const;
+type StepName = (typeof STEPS)[number];
+const STEP_HINT: Record<StepName, string> = {
+  Pet: 'Two quick choices, then the fun part.',
+  Photo: 'Optional. Skip it to build your pet yourself.',
+  Body: 'Pick the shape closest to your pet. For a mix, go with its body type.',
+  Coat: 'Colors, shapes and white markings for this body.',
+  Extras: 'All optional. More things to wear unlock as you play.',
+};
+/** The pet maker's step numbers, for the buttons that open it on a step. */
+export const PHOTO_STEP = STEPS.indexOf('Photo');
+const BODY_STEP = STEPS.indexOf('Body');
 /** The step the pet maker is on (kept while the card redraws after each tap). */
 let setupStep = 0;
 /** The size filter on the Body step. */
 let bodyFilter: 'all' | BodySize = 'all';
 
 /**
- * The pet maker: five short steps (Pet, Body, Coat, Extras, Photo) with the
+ * The pet maker: five short steps (Pet, Photo, Body, Coat, Extras) with the
  * pet on the left, changing with every tap. Every tap saves the choice and
  * redraws the card on the same step.
  */
 export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: number }): void {
   if (opts.step !== undefined) setupStep = Math.max(0, Math.min(STEPS.length - 1, opts.step));
   const step = setupStep;
+  const stepName = STEPS[step];
   // Once per visit, take the server's count of free portraits (it's the one
   // that counts) and redraw the card if it differs from the device's.
   if (LIVE && !serverCountChecked) {
@@ -378,7 +387,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const mp: MyPetCtx = {
     choice: () => host.choice(),
     setChoice: (n) => host.setChoice(n),
-    back: () => openSetup(host, { canGoBack: opts.canGoBack, step: 4 }),
+    back: () => openSetup(host, { canGoBack: opts.canGoBack, step: PHOTO_STEP }),
     redraw: () => openSetup(host, { canGoBack: opts.canGoBack }),
     show: (html) => show(html),
     esc,
@@ -397,6 +406,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const band = LIVE ? loadAgeBand() : '18+';
   const ageOff = band !== undefined && !portraitsAllowed(band);
   const canPortrait = !ageOff && allow.totalLeft > 0;
+  // a photo can be added for the portrait, or for My Pet (painting the pet into the game) once the portraits are used
+  const canPhoto = !ageOff && (allow.totalLeft > 0 || myPetOn());
 
   const seg = (field: string, value: string, items: [string, string][]) =>
     items.map(([v, label]) => `<button class="seg${value === v ? ' on' : ''}" data-${field}="${v}">${label}</button>`).join('');
@@ -417,7 +428,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
 
   // ---- each step's content ----
   let pane = '';
-  if (step === 0) {
+  if (stepName === 'Pet') {
     // The pets that already have portraits, to switch between them
     const petRow = pets.length
       ? `<div class="field">Your pets <div class="segs pets">${pets
@@ -437,8 +448,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <button class="sp${c.species === 'dog' ? ' on' : ''}" data-species="dog"><img src="art/pets/lab/card-yellow.webp" alt="" />Dog</button>
         <button class="sp${c.species === 'cat' ? ' on' : ''}" data-species="cat"><img src="art/pets/cat/card-ginger.webp" alt="" />Cat</button>
       </div>
-      ${canPortrait ? `<div class="shortcut"><p><b>Have a photo of your pet?</b> Add it and Design Your Pet paints them as an Arcade Hero.</p><button class="btn navy" data-step="4">Add a photo</button></div>` : ''}`;
-  } else if (step === 1) {
+      `;
+  } else if (stepName === 'Body') {
     const list = bodiesFor(c.species);
     const tiles = list
       .filter((b) => bodyFilter === 'all' || b.size === bodyFilter)
@@ -456,23 +467,29 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       <div class="segs">${seg('filter', bodyFilter, [['all', 'All'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])}</div>
       <div class="bodies">${tiles}</div>
       <div class="field">Size in the game <div class="segs">${seg('size', c.size, [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])}</div></div>`;
-  } else if (step === 2) {
+  } else if (stepName === 'Coat') {
     if (c.species === 'dog' && breed && dog) {
       const coats = Object.entries(breed.coats)
         .map(([k, v]) => {
           const pic = cardArtUrl({ ...c, dog: { ...dog, coat: k } });
           const hex = `#${coatSwatch(breed, k).toString(16).padStart(6, '0')}`;
-          return `<button class="coattile${dog.coat === k ? ' on' : ''}" data-coat="${k}" style="--swatch:${hex}">${pic ? `<img src="${pic}" alt="" />` : '<i class="swatchpic"></i>'}<span>${esc(v.label)}</span></button>`;
+          // (the coat the player's painted pet is on shows that pet, marked as theirs)
+          const mine = pic?.startsWith('blob:') || pic?.startsWith('data:');
+          return `<button class="coattile${dog.coat === k ? ' on' : ''}${mine ? ' mine' : ''}" data-coat="${k}" style="--swatch:${hex}">${pic ? `<img src="${pic}" alt="" />` : '<i class="swatchpic"></i>'}<span>${esc(v.label)}</span>${mine ? '<em class="mine-tag">🎨 Your pet</em>' : ''}</button>`;
         })
         .join('');
       const shapes = (['ears', 'tail'] as const)
         .filter((g) => breed.variants[g])
         .map((g) => `<div class="field">${g === 'ears' ? 'Ears' : 'Tail'} <div class="segs">${seg(`shape-${g}`, shapeOption(dog, g)!, breed.variants[g]!.map((o): [string, string] => [o, cap(o)]))}</div></div>`)
         .join('');
-      pane = `<h2>Coat and markings</h2>
+      // the white markings painted for this body (whitemarks.py); the old "Coming soon" row is gone (Don, 11 Dec)
+      const markings = FEATURES.filter((f) => breed.features[f.id])
+        .map((f) => `<button class="seg${dog[f.id] ? ' on' : ''}" data-feature="${f.id}">${f.label}</button>`)
+        .join('');
+      pane = `<h2>${markings ? 'Coat and markings' : 'Coat'}</h2>
         <div class="field">Coat <span class="coatname">${esc(breed.coats[dog.coat].label)}</span><div class="coats">${coats}</div>${matchNote(c)}</div>
         ${shapes}
-        <div class="field">Markings <span class="soon-tag">Coming soon</span><div class="segs">${['White chest', 'White socks', 'Face blaze', 'Spots'].map((m) => `<button class="seg" disabled>${m}</button>`).join('')}</div></div>`;
+        ${markings ? `<div class="field">Markings <div class="segs">${markings}</div></div>` : ''}`;
     } else if (c.species === 'cat') {
       const coats = (Object.keys(PALETTES) as string[])
         .map((k) => `<button class="coattile${c.palette === k ? ' on' : ''}" data-palette="${k}"><img src="art/pets/${catBodyOf(c).dir}/card-${k}.webp" alt="" /><span>${PALETTES[k].label}</span></button>`)
@@ -484,27 +501,33 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     } else {
       pane = `<h2>Coat</h2><p class="lead">Chewy is painted in his own colors. Pick another body to choose a coat, or go on to Extras.</p>`;
     }
-  } else if (step === 3) {
+  } else if (stepName === 'Extras') {
     const hexOf = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+    // the colored bandana: breed dogs and every cat (cats' bandanas were painted for all 7 cat bodies on 4 Dec)
+    const chips = (on: string | undefined, attr: string) =>
+      `<div class="field">Bandana <div class="chips"><button class="chip coat none${on ? '' : ' on'}" ${attr}="" title="No bandana" aria-label="No bandana"></button>${Object.entries(BANDANAS)
+        .map(([k, v]) => `<button class="chip coat${on === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)} bandana" style="--coat:${hexOf(v)}"></button>`)
+        .join('')}</div>${c.neck ? '<span class="note">Off while a Wardrobe neck item is on.</span>' : ''}</div>`;
     const bandanas =
       breed && dog
-        ? `<div class="field">Bandana <div class="chips"><button class="chip coat none${dog.bandana ? '' : ' on'}" data-bandana="" title="No bandana" aria-label="No bandana"></button>${Object.entries(BANDANAS)
-            .map(([k, v]) => `<button class="chip coat${dog.bandana === k ? ' on' : ''}" data-bandana="${k}" title="${cap(k)}" aria-label="${cap(k)} bandana" style="--coat:${hexOf(v)}"></button>`)
-            .join('')}</div></div>`
-        : `<p class="note">Bandanas come to ${isChewy ? 'Chewy' : 'cats'} with Elon's next pictures.</p>`;
-    const toggles =
-      breed && dog
-        ? FEATURES.filter((f) => breed.features[f.id])
-            .map((f) => `<button class="seg${dog[f.id] ? ' on' : ''}" data-feature="${f.id}">${f.label}</button>`)
-            .join('')
-        : '';
+        ? chips(dog.bandana, 'data-bandana')
+        : c.species === 'cat'
+          ? chips(c.catBandana, 'data-cat-bandana')
+          : `<p class="note">Bandanas come to Chewy with Elon's next pictures.</p>`;
     pane = `<h2>Extras</h2>
       <label class="sloth"><input type="checkbox"${slothRides(c) ? ' checked' : ''} />
         <img src="art/sloth/side.webp" alt="" />
         <span>Bring the sloth along <small>${isChewy ? 'He rides on Chewy\'s head in the game.' : `He rides on ${c.species === 'cat' ? 'your cat' : 'your pup'}'s head, in the game and in the portrait.`}</small></span></label>
       ${bandanas}
-      ${toggles ? `<div class="field">Details <div class="segs">${toggles}</div></div>` : ''}
-      <p class="note">Hats, collars, sunglasses and the hero cape are in the Wardrobe on the home screen.</p>`;
+      <p class="note">Hats, collars, sunglasses and the hero cape are in the Wardrobe on the home screen.</p>
+      ${
+        canPortrait && hasPhoto
+          ? `<div class="shortcut portraitname"><p><b>✨ Free Hero Portrait</b> Design Your Pet paints ${esc(displayName(hero, c.species))} from your photo as an Arcade Hero. Tap <b>Make my hero</b>.</p>
+               <p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name, c.species)}${knownNameVerdict(name) === 'no' ? `<p class="error namebad">${esc(messageFor('text_rejected'))}</p>` : ''}</div>`
+          : canPortrait
+            ? `<div class="shortcut"><p><b>✨ Free Hero Portrait</b> Add a photo and Design Your Pet paints ${esc(displayName(hero, c.species))} as an Arcade Hero, for the end cards and a shirt.</p><button class="btn navy" data-step="${PHOTO_STEP}">📷 Add a photo</button></div>`
+            : ''
+      }`;
   } else {
     // The example portrait is Chewy (with the sloth). For any other pet, the
     // photo box shows that pet instead, so it never looks like the wrong breed.
@@ -518,7 +541,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     const photoBox = ageOff
       ? `<div class="drop used"><img src="${hero?.portrait ?? './hero-example.webp'}" alt="" /></div>
          <p class="small">${ageLine(band!)}</p>`
-      : allow.totalLeft > 0
+      : canPhoto
         ? `<label class="drop${hasPhoto ? ' has' : ''}">
              ${hasPhoto ? `<img src="${photoUrl}" alt="" />` : example}
              <input type="file" accept="image/*" />
@@ -527,11 +550,13 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         : `<div class="drop used"><img src="${hero?.portrait ?? './hero-example.webp'}" alt="" /></div>
            <p class="small">You've used all ${TOTAL_PORTRAITS} free hero portraits.</p>
            <button class="btn gold more">Keep designing in Design Your Pet</button>`;
-    pane = `<h2>Hero portrait <span class="note">optional</span></h2>
+    const who = esc(displayName(hero, c.species));
+    pane = `<h2>Bring ${who} into the game <span class="note">optional</span></h2>
       <div class="photostep">
         <div class="col">${photoBox}</div>
         <div class="col">
-          <p class="lead">Add a photo and Design Your Pet paints ${esc(displayName(hero, c.species))} as an Arcade Hero, for the end cards and the shirt.</p>
+          <p class="lead">${photoLead(who, myPetOn(), canPortrait)}</p>
+          ${hasPhoto ? '' : `<p class="small">No photo handy? <b>Skip</b> and build ${who} yourself.</p>`}
           ${canPortrait ? `<p class="small allow">${allowanceLine(name)}</p>${nameAckBox(name, c.species)}${knownNameVerdict(name) === 'no' ? `<p class="error namebad">${esc(messageFor('text_rejected'))}</p>` : ''}` : ''}
           <p class="fine">Use a photo of just your pet${LIVE ? '' : '. This preview makes a stand-in portrait on your device; the real one comes from Design Your Pet'}.</p>
           ${myPetBox(mp, photoFile)}
@@ -544,7 +569,9 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const steps = STEPS.map((l, i) => `<button class="${i < step ? 'done' : i === step ? 'now' : ''}" data-step="${i}"><i>${i < step ? '✓' : i + 1}</i>${l}</button>`).join('');
   const left = step === 0 ? (opts.canGoBack ? '<button class="btn ghost back">Back</button>' : '<button class="btn ghost skip">Skip, just play</button>') : `<button class="btn ghost" data-step="${step - 1}">‹ Back</button>`;
   const right =
-    step < STEPS.length - 1
+    stepName === 'Photo' && !hasPhoto && canPhoto
+      ? `<button class="btn ghost" data-step="${BODY_STEP}">Skip, build my own ›</button><button class="btn primary addpic">📷 Add a photo</button>`
+      : step < STEPS.length - 1
       ? `<button class="btn primary" data-step="${step + 1}">Next: ${STEPS[step + 1]} ›</button>`
       : canPortrait && hasPhoto
         ? '<button class="btn ghost save">Skip the portrait</button><button class="btn primary go">✨ Make my hero</button>'
@@ -561,7 +588,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         <div class="pane">${pane}</div>
       </div>
       ${lastError ? `<p class="error">${esc(lastError)}</p>` : ''}
-      <div class="mk-foot">${left}<span class="hint">${step === 0 && !opts.canGoBack ? 'First design your pet, then add a photo for a free hero portrait. Every step is optional.' : STEP_HINT[step]}</span>${right}</div>
+      <div class="mk-foot">${left}<span class="hint">${step === 0 && !opts.canGoBack ? 'Name your pet, then add a photo to bring them into the game. Every step is optional.' : STEP_HINT[stepName]}</span>${right}</div>
     </div>`,
   );
   lastError = '';
@@ -722,6 +749,16 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       }),
     ),
   );
+  r.querySelectorAll<HTMLButtonElement>('[data-cat-bandana]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const n = { ...host.choice() };
+      const k = b.getAttribute('data-cat-bandana');
+      if (k) n.catBandana = k;
+      else delete n.catBandana;
+      host.setChoice(n);
+      redraw();
+    }),
+  );
   r.querySelectorAll<HTMLButtonElement>('[data-feature]').forEach((b) =>
     b.addEventListener('click', () =>
       setDog((d) => {
@@ -773,6 +810,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
       });
     });
   }
+  // the footer's Add a photo opens the photo box (the age screen first, when it hasn't been answered)
+  r.querySelector('.addpic')?.addEventListener('click', () => r.querySelector<HTMLLabelElement>('label.drop')?.click());
   r.querySelector<HTMLInputElement>('input[type=file]')?.addEventListener('change', async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
@@ -870,6 +909,17 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   if (step === 0 && !opts.canGoBack && !name) nameInput?.focus({ preventScroll: true });
 }
 
+/** What a photo does on the Photo step: as much as this player can use. */
+function photoLead(who: string, myPet: boolean, portrait: boolean): string {
+  const does = [
+    ...(myPet ? ['match the body and coat', `paint ${who} into the game`] : []),
+    ...(portrait ? ['make a free <b>Hero Portrait</b> for the end cards and a shirt'] : []),
+  ];
+  if (!does.length) return `Build ${who} by hand on the next steps: body, coat and extras.`;
+  const list = does.length > 1 ? `${does.slice(0, -1).join(', ')} and ${does[does.length - 1]}` : does[0];
+  return `Add a photo of ${who} and we'll ${list}. You can change anything after.`;
+}
+
 /** A body's picture for its tile: this pet's coat when it's the same body, else the body's first coat. */
 function bodyCard(c: PetChoice, id: string): string | undefined {
   if (c.species === 'cat') return `art/pets/${catBodyById(id).dir}/card-${c.palette}.webp`;
@@ -894,9 +944,13 @@ function petPicture(c: PetChoice, cls = ''): string {
   // as it stands on the trail (gamePet.ts; Don, 10 Dec)
   const worn = wornTopper();
   const hat = worn && topperById(worn.id) ? `<img class="hat" alt="" style="visibility: hidden" data-hat="${esc(JSON.stringify(worn))}" data-on-sloth="${sloth ? 1 : 0}" />` : '';
-  const game = wantsGamePet(c);
-  const src = (game && gamePetNow(c)) || card;
-  return `<div class="petpic ${cls}${game ? ' gamepet' : ''}"><img class="card-art" src="${src}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}"${game && src === card ? ` data-game="${esc(JSON.stringify(c))}"` : ''} />${sloth}${hat}</div>`;
+  // Wardrobe items painted onto the card picture (Elon's layers, cardWear.ts; Dec 10). A pet whose card
+  // picture has no layers (a My Pet) still shows as it stands on the trail.
+  const dressed = wearsOnCard(c, card);
+  const game = !dressed && wantsGamePet(c);
+  const src = (dressed && cardWearNow(c, card)) || (game && gamePetNow(c)) || card;
+  const later = src === card && (dressed || game) ? ` data-${dressed ? 'wear' : 'game'}="${esc(JSON.stringify(c))}"` : '';
+  return `<div class="petpic ${cls}${game ? ' gamepet' : ''}"><img class="card-art" src="${src}" alt="" data-fallback="${esc('<img class="flip" alt="" />')}"${later} />${sloth}${hat}</div>`;
 }
 
 /**
@@ -936,10 +990,23 @@ function seatSloths(r: HTMLElement, cheer = false): void {
     if (!pet) return;
     const sloth = box.querySelector<HTMLImageElement>('img.rider');
     const hat = box.querySelector<HTMLImageElement>('img.hat');
-    if (!sloth && !hat && !pet.dataset.game) return;
+    if (!sloth && !hat && !pet.dataset.game && !pet.dataset.wear) return;
     if (sloth && cheer) sloth.src = 'art/sloth/cheer.webp';
     if (sloth) sloth.style.visibility = 'hidden';
     if (hat) hat.style.visibility = 'hidden';
+    // the card picture with the Wardrobe items on, once it's made (cardWear.ts)
+    if (pet.dataset.wear) {
+      try {
+        const c = JSON.parse(pet.dataset.wear) as PetChoice;
+        const card = pet.getAttribute('src') ?? '';
+        void cardWear(c, card).then((url) => {
+          if (url && pet.isConnected && pet.getAttribute('src') === card) pet.src = url;
+        });
+      } catch {
+        // the plain card picture stays
+      }
+      delete pet.dataset.wear;
+    }
     // the pet as it stands on the trail, once it's made (gamePet.ts)
     if (pet.dataset.game) {
       try {
@@ -1454,7 +1521,8 @@ export function openTitle(onPlay: () => void): void {
 const ICON = {
   paw: '<svg viewBox="0 0 40 40" fill="#c8641f" stroke="#5a2c10" stroke-width="2"><ellipse cx="20" cy="27" rx="9" ry="7.5"/><ellipse cx="9" cy="17" rx="3.6" ry="4.6"/><ellipse cx="16" cy="10.5" rx="3.6" ry="4.8"/><ellipse cx="24" cy="10.5" rx="3.6" ry="4.8"/><ellipse cx="31" cy="17" rx="3.6" ry="4.6"/></svg>',
   map: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M5 9l9-3 12 4 9-3v24l-9 3-12-4-9 3z" fill="#f3e2b4"/><path d="M14 6v24M26 10v24" fill="none"/><path d="M9 25c4-1 5-6 9-6s5 4 9 2" fill="none" stroke="#a85433" stroke-dasharray="2 2"/></svg>',
-  bandana: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M5 11q15 7 30 0l-2 5Q26 34 20 34 14 34 7 16z" fill="#24346a"/><circle cx="14" cy="19" r="1.6" fill="#fff" stroke="none"/><circle cx="24" cy="22" r="1.6" fill="#fff" stroke="none"/><circle cx="19" cy="27" r="1.6" fill="#fff" stroke="none"/></svg>',
+  // a knotted red bandana with its two tails (Don, 11 Dec: the old cup shape read as underwear)
+  bandana: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M31 9.5L37.5 3.5 38.5 11z" fill="#c8342c"/><path d="M31.5 12.5L39 16 33.5 20.5z" fill="#c8342c"/><path d="M4 13.5Q18 19.5 32 12.5L21.8 36Q20 39 18.2 36Z" fill="#d23b31"/><path d="M1.5 8.5Q17 15 32 7.5L32.5 13Q17 20.5 3 14Z" fill="#a82a23"/><circle cx="32.4" cy="10.4" r="3.3" fill="#a82a23"/><g fill="#fff" stroke="none"><circle cx="11" cy="20" r="1.7"/><circle cx="19" cy="23" r="1.7"/><circle cx="26.5" cy="19.5" r="1.4"/><circle cx="15.5" cy="28.5" r="1.5"/><circle cx="23" cy="29" r="1.3"/><circle cx="19.5" cy="33.5" r="1.1"/><circle cx="7" cy="11.5" r="0.9"/><circle cx="14" cy="13.8" r="0.9"/><circle cx="21" cy="14" r="0.9"/><circle cx="27.5" cy="11.6" r="0.9"/></g></svg>',
   jar: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><rect x="11" y="5" width="18" height="5" rx="1.5" fill="#a85433"/><path d="M10 12h20q3 0 3 4v15q0 5-5 5H12q-5 0-5-5V16q0-4 3-4z" fill="#eaf4f7"/><g transform="translate(12 19) scale(.42)"><path d="M8 3a5 5 0 0 1 4.6 3h14.8A5 5 0 1 1 32 12a5 5 0 1 1-4.6 2H12.6A5 5 0 1 1 8 8a5 5 0 1 1 0-5z" fill="#f6e7c6" stroke="#7a5a28" stroke-width="3"/></g></svg>',
   shirt: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M14 5l-9 5 3 8 4-2v19h16V16l4 2 3-8-9-5q-2 4-6 4t-6-4z" fill="#fff"/><circle cx="20" cy="21" r="4.5" fill="#c79a3e"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" fill="#ffd76a" stroke="#16202a" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5a3.5 3.5 0 0 1-3.5 3.5" fill="none"/><path d="M12 13v4M8.5 21h7l-1-4h-5z"/></svg>',
@@ -1558,7 +1626,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
     r.querySelector('.homescr')?.appendChild(big);
   }));
   const guide = r.querySelector<HTMLElement>('.guide');
-  guide?.querySelector('.gostep')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: guide.dataset.guide === 'photo' ? 4 : 0 }));
+  guide?.querySelector('.gostep')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: guide.dataset.guide === 'photo' ? PHOTO_STEP : 0 }));
   guide?.querySelector('.later')?.addEventListener('click', () => {
     guideLater(guide.dataset.guide as GuideStep);
     guide.classList.add('gone');
@@ -2040,7 +2108,7 @@ export function openMerch(host: CardHost): void {
        </div>
      </div>`,
   );
-  r.querySelector('.addphoto')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 4 }));
+  r.querySelector('.addphoto')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: PHOTO_STEP }));
   r.querySelectorAll<HTMLButtonElement>('[data-print]').forEach((b) =>
     b.addEventListener('click', () => {
       merchPrint = b.dataset.print === 'back' ? 'back' : 'front';
@@ -2233,8 +2301,14 @@ export function openMap(host: CardHost, worldIx?: number): void {
   // The bonus round picked on the map, if one is
   let bonusPick: number | undefined;
   let bossPick: string | undefined;
-  const go = () =>
-    bossPick && host.playBoss ? host.playBoss(bossPick) : bonusPick && host.playBonus ? host.playBonus(bonusPick) : host.play(host.progress().current);
+  /** the level the pet stands on (a world paged to by the arrows shows its first level without moving the player's place) */
+  let levelPick = p.current;
+  const go = () => {
+    if (bossPick && host.playBoss) return host.playBoss(bossPick);
+    if (bonusPick && host.playBonus) return host.playBonus(bonusPick);
+    host.progress().current = levelPick;
+    host.play(levelPick);
+  };
   const standPet = (at: { x: number; y: number }) => {
     const pet = r.querySelector<HTMLElement>('.mappet');
     if (pet) {
@@ -2264,6 +2338,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
       const before = levelById(b.after);
       bossPick = undefined;
       host.progress().current = b.after;
+      levelPick = b.after;
       if (info) {
         info.innerHTML = `<b>${b.icon} Boss chase · ${esc(b.name)}</b>
           <small>${esc(b.short)} got away! Win Level ${b.after} again and chase ${b.he === 'it' ? 'it' : 'him'} at the end</small>`;
@@ -2293,11 +2368,12 @@ export function openMap(host: CardHost, worldIx?: number): void {
   };
 
   // Show the picked level's name, stars and best score, and stand the pet on its stop
-  const pick = (id: number) => {
+  const pick = (id: number, browsing = false) => {
     bonusPick = undefined;
     bossPick = undefined;
     const prog = host.progress();
-    prog.current = id;
+    levelPick = id;
+    if (!browsing) prog.current = id;
     const l = levelById(id);
     highlight(id);
     standPet(pts[Math.max(0, Math.min(WL.length - 1, local(id) - 1))]);
@@ -2312,8 +2388,13 @@ export function openMap(host: CardHost, worldIx?: number): void {
     if (play) play.textContent = `Play Level ${id} ▶`;
   };
   // (the boss that's next stands out: the pet waits at its stop)
+  // Opened from home: the player's place. Paging through the worlds with the
+  // arrows: each world starts on its first level (Don, 11 Dec), and the
+  // player's place stays put until a stop is tapped or Play is pressed.
   const due = bossDue(p);
-  if (due && p.current === due.after && bossAt.has(due.id)) pickBoss(due.id);
+  const browsing = worldIx !== undefined;
+  if (browsing && worldOpen) pick(first, true);
+  else if (due && p.current === due.after && bossAt.has(due.id)) pickBoss(due.id);
   else if (W.ids.includes(p.current)) pick(p.current);
   else if (worldOpen) pick(Math.min(p.unlocked, lastId));
   else {

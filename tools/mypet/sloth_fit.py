@@ -30,13 +30,13 @@ SINK = 0.07
 DOG_STAND, CAT_STAND = 2, 4
 
 FIT = {
-    'dane': 1.2, 'jrt': 0.8, 'papillon': 0.75, 'sighthound': 1.05, 'walker': 1.1, 'afghan': 1.05, 'lhasa': 0.8,
+    'dane': 1.2, 'jrt': 0.8, 'papillon': 0.75, 'sighthound': 1.05, 'walker': 1.1, 'afghan': 1.05, 'lhasa': 0.8, 'mastiff': 1.2, 'tibetan': 1.2,
     'bully': 1.05, 'fluffy': 0.8, 'smallsmooth': 0.8, 'corgi': 0.9, 'athletic': 1.1,
     'cat-chunky': 1.05, 'cat-exotic': 1.05, 'cat-fold': 1.05, 'cat-slim': 0.95,
 }
 
 DOGS = ['lab', 'golden', 'gsd', 'collie', 'beagle', 'doxie', 'frenchie', 'pug', 'bulldog', 'dane', 'jrt', 'papillon', 'bullterrier',
-        'sighthound', 'walker', 'setter', 'afghan', 'lhasa', 'terrier', 'bully', 'doodle', 'fluffy', 'smallsmooth', 'spitz', 'corgi',
+        'sighthound', 'walker', 'setter', 'afghan', 'lhasa', 'mastiff', 'tibetan', 'terrier', 'bully', 'doodle', 'fluffy', 'smallsmooth', 'spitz', 'corgi',
         'spaniel', 'athletic']
 CATS = ['cat', 'cat-longhair', 'cat-persian', 'cat-chunky', 'cat-exotic', 'cat-fold', 'cat-slim']
 

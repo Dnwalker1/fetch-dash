@@ -39,7 +39,7 @@ import { paintBossArt2 } from '../art/bossArt2';
 import { firstLap, lapSpeed } from '../tower';
 import { paintWorldProps, paintWorldScenery } from '../art/worldArt';
 import { paintWorldProps2, paintWorldScenery2 } from '../art/worldArt2';
-import { paintNearArt } from '../art/nearArt';
+import { NEAR_W, paintNearArt } from '../art/nearArt';
 import { paintStreetArt, paintZoneArt } from '../art/horizon3d';
 import { RIDE, RIDES, type RideDef } from '../rides';
 import { SKY_ART } from './SkyScene';
@@ -1684,6 +1684,9 @@ export class GameScene extends Phaser.Scene {
     this.braking = false;
     // (Don, 2 Dec: a bubble still on at the finish stayed on the home screen)
     this.clearBonuses();
+    // (and nothing close up left frozen in front of the pet on the end screen)
+    // (at once: the tweens are paused just below)
+    this.clearNears(true);
     this.holdTimer?.remove();
     this.pauseBtn?.setVisible(false);
     this.tweens.killTweensOf(this.petSprite);
@@ -1867,6 +1870,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.petSprite);
     this.petSprite.setAlpha(1);
     this.stopSlide();
+    this.clearNears();
     // the boss got there first (or grabs it now, if the pet somehow beat it there)
     if (this.thief && !this.stolen) this.thiefGrabs();
     if (this.stolen) {
@@ -3455,6 +3459,7 @@ export class GameScene extends Phaser.Scene {
         petScale: this.look.scale * SIZE_SCALE[this.choice.size],
         jumpTexture: this.look.jump,
         runAnim: this.look.anim,
+        standFrame: this.look.stand,
         back: this.backLook,
         treatKey: cat ? 'fish' : 'bone',
         tune: { laneMs: tune.laneMs, jump: tune.horizonJump },
@@ -5049,6 +5054,8 @@ export class GameScene extends Phaser.Scene {
       return false;
     });
     if (!this.nearKey || this.tut || this.horizon || this.horizonAt < Infinity || this.tunnel || this.rocket) return;
+    // (none in the last stretch: one must be off the screen before the pet reaches the ball and stops, or it stands over the win)
+    if (this.goalPx() - this.distancePx < this.nearClearPx()) return;
     this.nearInMs -= deltaMs;
     if (this.nearInMs > 0) return;
     this.nearInMs = Phaser.Math.Between(NEAR.everyS[0] * 1000, NEAR.everyS[1] * 1000);
@@ -5057,6 +5064,20 @@ export class GameScene extends Phaser.Scene {
     const k = Phaser.Math.FloatBetween(1, 1.35);
     img.setScale(img.scaleX * k * (Math.random() < 0.5 ? -1 : 1), img.scaleY * k);
     this.nears.push(img);
+  }
+
+  /** How far before the ball the last near thing may come in: far enough to cross the whole screen, at its biggest, before the finish. */
+  private nearClearPx(): number {
+    return (GAME_WIDTH + 70 + NEAR_W * 1.35 * 0.5 + 80) / NEAR.speed + 120;
+  }
+
+  /** The win: a near thing still on the screen slips away, so nothing stands in front of the pet with the ball. */
+  private clearNears(now = false): void {
+    for (const n of this.nears) {
+      if (now) n.destroy();
+      else this.tweens.add({ targets: n, alpha: 0, duration: 220, onComplete: () => n.destroy() });
+    }
+    this.nears = [];
   }
 
   // ---------- Rides ----------

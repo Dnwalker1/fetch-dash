@@ -94,6 +94,17 @@ NEW = {
     'corgi-full': dict(base='doxie', stack=['coat'], tint='#e6cfa8', species='dog',
                        what=CORGI.format(ears=CORGI_UP, tail=CORGI_FULL),
                        light='a pale cream coat, one even color'),
+    # Giant mastiffs (Dec 10 2026): English Mastiff / Cane Corso / Bullmastiff from the Great Dane, and the
+    # Tibetan Mastiff (heavy mane, curled bushy tail) from the Husky. `extra` paints more coats in full color,
+    # kept as their own untinted layers (coat-<name>) on the light coat's outline.
+    'mastiff': dict(base='dane', stack=['coat'], tint='#dcb57c', species='dog', own_ball=True,
+                    what='an English Mastiff / Cane Corso: a giant, massive, heavy-boned dog, clearly heavier and more powerful than the dog in image 1: a huge broad square head with a short, deep, blunt square muzzle (about a third of the head), a clear stop, a few soft wrinkles on the forehead, heavy hanging upper lips and droopy jowls below the jaw line, small soft drop ears hanging flat against the cheeks, a thick muscular neck with a little loose skin at the throat, a very broad deep chest down to the elbows, a wide strong back, thick straight heavy-boned legs with big round paws, and a thick tapering tail carried low. A short smooth coat that lies flat. No collar',
+                    light='a pale fawn coat with a dark black mask over the whole muzzle, around the eyes and on the ears; no other markings',
+                    extra={'brindle': 'A brindle coat: a warm fawn base covered all over the body, neck, legs and tail with many irregular dark black-brown tiger stripes running from the back down the sides, the same dark black mask over the muzzle and on the ears. No white patches.'}),
+    'tibetan': dict(base='spitz', stack=['coat', 'ears-soft'], tint='#c27a45', species='dog', own_ball=True,
+                    what='a Tibetan Mastiff: a giant, massive, heavy-boned guardian dog, clearly bigger and heavier than the dog in image 1, covered in a very thick, long, coarse double coat: a huge lion-like mane of long fur round the neck, throat and shoulders that frames the head, a broad massive head with a short deep square muzzle and slightly droopy lips, medium V-shaped drop ears hanging close to the head and half hidden in the mane, thick feathered trousers of long fur on the backs of the hind legs, thick straight heavy legs with big paws, and a big bushy plumed tail curled up over the back. The long fur must sway and flow with each pose. No collar',
+                    light='a pale cream coat, one even color',
+                    extra={'blacktan': 'A black-and-tan coat: deep rich black fur on the head, mane, back, sides and tail, with warm tan points: a tan spot over the eye, tan on the sides of the muzzle and the throat, tan lower legs and paws, and tan under the tail. The eye stays a warm dark brown with a small light catchlight. No white patches.'}),
     'fold': dict(base='cat-chunky', stack=['coat'], tint='#d8d2c8', species='cat',
                  what='a Scottish Fold cat: a big perfectly round head with round cheeks, big round eyes, a short nose, and small ears folded flat forward and down against the skull like a cap, so the head reads as a round ball with no ear points sticking up; a round cobby body, a thick plush short coat and a thick tail',
                  light='a pale silver-cream coat, one even color'),
@@ -176,19 +187,21 @@ def take_cells(out_rgba: np.ndarray, grid: dict, rig_cells: dict) -> dict:
     return res
 
 
-def paint(nid: str, black: bool, args, budget, dest: Path, ref: bytes) -> dict:
+def paint(nid: str, black: bool, args, budget, dest: Path, ref: bytes, extra: str | None = None) -> dict:
     spec = NEW[nid]
     base, species = spec['base'], spec['species']
     has_black = (PETS / base / 'coat-black-run.webp').exists()
-    if black and has_black:
+    if extra:
+        stack, tint = spec['stack'], spec['tint']
+    elif black and has_black:
         stack = [('coat-black' if l == 'coat' else (f'{l}-black' if (PETS / base / f'{l}-black-run.webp').exists() else l)) for l in spec['stack']]
         tint = None
     else:
         stack, tint = spec['stack'], ('#3b3632' if black else spec['tint'])
     cells = {p: rig.cells(compose(base, stack, tint, p), p) for p in rig.poses()}
-    color_rule = BLACK_RULE if black else f'Paint {spec["light"]}. No white patches, no other markings.'
+    color_rule = spec['extra'][extra] if extra else (BLACK_RULE if black else f'Paint {spec["light"]}. No white patches, no other markings.')
     res, side_png = {}, None
-    tag0 = 'black' if black else 'light'
+    tag0 = extra or ('black' if black else 'light')
     for g in G.plan('one') + G.plan('back'):
         tag = f'{tag0}-{"back" if g["back"] else "side"}'
         gin = G.build(cells, g, transparent=True)
@@ -210,8 +223,17 @@ def paint(nid: str, black: bool, args, budget, dest: Path, ref: bytes) -> dict:
     return res
 
 
-def write_layers(nid: str, light: dict, black: dict, dest: Path) -> None:
+def _yellow(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    """The tennis ball's yellow-green, never fawn, red or tan fur (only the front half of a catch cell holds it)."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    m = (alpha > 0.3) & (g > 0.45) & (b < 0.45 * g) & (g > 0.85 * r)
+    m[:, : m.shape[1] // 2] = False
+    return m
+
+
+def write_layers(nid: str, light: dict, black: dict, dest: Path, extras: dict | None = None) -> None:
     spec = NEW[nid]
+    extras = extras or {}
     base = spec['base']
     L = dest / 'layers'
     L.mkdir(parents=True, exist_ok=True)
@@ -221,6 +243,7 @@ def write_layers(nid: str, light: dict, black: dict, dest: Path) -> None:
         oldb = _load(base, 'coat-black', p) if (PETS / base / f'coat-black-{p}.webp').exists() else None
         bdet = _load(base, 'detail', p)
         coat, coatb, det, alphas = [], [], [], []
+        ext = {k: [] for k in extras}
         for i in range(ps['n']):
             oc = old[:, i * w:(i + 1) * w]
             m0 = oc[..., 3] > 0.5
@@ -232,8 +255,23 @@ def write_layers(nid: str, light: dict, black: dict, dest: Path) -> None:
             ball_zone = np.asarray(Image.fromarray((ball * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9)), dtype=np.float32) / 255.0 > 0.5
             r = light[(p, i)]
             a = r['alpha'].copy()
-            red = ball_zone & (np.linalg.norm(r['rgb'] - ball_rgb, axis=-1) < 0.3)
-            a[red | (ball & (a < 0.5))] = 0
+            own = None
+            if spec.get('own_ball') and p == 'catch':
+                # the ball the model painted in the new mouth (the base's ball sits where the old mouth was):
+                # it goes in the detail layer as painted, one pixel bigger, and out of every coat
+                own = _yellow(r['rgb'], r['alpha'])
+                if own.any():
+                    from scipy import ndimage
+                    lab, n = ndimage.label(own)
+                    own = lab == (1 + int(np.argmax(ndimage.sum(own, lab, range(1, n + 1)))))
+                    own = np.asarray(Image.fromarray((own * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)), dtype=np.float32) / 255.0 > 0.5
+                    ball_px, _ = C._fill(r['rgb'], _yellow(r['rgb'], r['alpha']) & own, own, steps=3)
+                    a[own] = 0
+                else:
+                    own = None
+            else:
+                red = ball_zone & (np.linalg.norm(r['rgb'] - ball_rgb, axis=-1) < 0.3)
+                a[red | (ball & (a < 0.5))] = 0
             m = a > 0.5
             lum = r['rgb'] @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
             # the coat's own brightness (not the dark mask) lines up with the base coat's
@@ -256,14 +294,24 @@ def write_layers(nid: str, light: dict, black: dict, dest: Path) -> None:
                         rgb = np.clip((rgb - mu_) / sd_ * np.maximum(osd_, sd_ * 0.8) + omu_, 0, 1)
                 # same outline as the light coat, so every coat has one shape; edges the black
                 # picture left empty take the black fur next to them
-                rgb, _ = C._fill(rgb, (ab > 0.6) & (a > 0.02), a > 0.02, steps=12)
+                rgb, _ = C._fill(rgb, (ab > 0.6) & (a > 0.02) & ~_yellow(rb['rgb'], ab), a > 0.02, steps=12)
                 coatb.append(np.concatenate([rgb, a[..., None]], -1))
+            for k, got in extras.items():
+                re = got[(p, i)]
+                # painted in full color on the light coat's outline (one shape for every coat)
+                rgb, _ = C._fill(re['rgb'], (re['alpha'] > 0.6) & (a > 0.02) & ~_yellow(re['rgb'], re['alpha']), a > 0.02, steps=12)
+                ext[k].append(np.concatenate([rgb, a[..., None]], -1))
             dc = np.zeros_like(oc)
-            dc[ball] = bd[ball]
+            if own is not None:
+                dc[own] = np.concatenate([ball_px, r['alpha'][..., None]], -1)[own]
+            elif not spec.get('own_ball'):
+                dc[ball] = bd[ball]
             det.append(dc)
         rig.to_image(rig.strip_of(coat)).save(L / f'coat-{p}.webp', lossless=True)
         if coatb:
             rig.to_image(rig.strip_of(coatb)).save(L / f'coat-black-{p}.webp', lossless=True)
+        for k, strip in ext.items():
+            rig.to_image(rig.strip_of(strip)).save(L / f'coat-{k}-{p}.webp', lossless=True)
         rig.to_image(rig.strip_of(det)).save(L / f'detail-{p}.webp', lossless=True)
         if spec['species'] == 'cat':
             # the base body's patterns, cut to the new outline
@@ -289,6 +337,7 @@ def sheet(nid: str, dest: Path) -> None:
         tinted[..., :3] *= _hex(spec['tint'])
         nb = dest / 'layers' / f'coat-black-{p}.webp'
         rows += [b, rig.to_image(tinted)] + ([Image.open(nb).convert('RGBA')] if nb.exists() else [])
+        rows += [Image.open(dest / 'layers' / f'coat-{k}-{p}.webp').convert('RGBA') for k in spec.get('extra', {})]
     W = max(r.width for r in rows)
     H = sum(r.height + 6 for r in rows)
     out = Image.new('RGBA', (W, H), (226, 232, 222, 255))
@@ -317,7 +366,8 @@ def main(argv=None) -> None:
         t0 = budget.total
         light = paint(nid, False, args, budget, dest, ref)
         black = {} if args.no_black else paint(nid, True, args, budget, dest, ref)
-        write_layers(nid, light, black, dest)
+        extras = {k: paint(nid, False, args, budget, dest, ref, k) for k in NEW[nid].get('extra', {})}
+        write_layers(nid, light, black, dest, extras)
         sheet(nid, dest)
         ms = {f'{p}-{i}': v['m'] for (p, i), v in light.items()}
         (dest / 'report.json').write_text(json.dumps({'id': nid, 'cost': round(budget.total - t0, 4), 'cells': ms}, indent=1))
