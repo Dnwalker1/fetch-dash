@@ -38,6 +38,8 @@ function cardKey(card: string): string | undefined {
  * layer was left empty on purpose (a detail layer), or undefined if none lines up.
  */
 export function wearLayerUrl(card: string, layer: string): string | null | undefined {
+  // (the dark-coat glasses of the game are the same card layer, lifted when it's drawn: see compose)
+  layer = layer.replace(/^acc-sunglasses-dark$/, 'acc-sunglasses');
   const key = cardKey(card);
   const base = key && CARD_BASE[key];
   if (!key || !base) return undefined;
@@ -46,6 +48,15 @@ export function wearLayerUrl(card: string, layer: string): string | null | undef
   const use = own === 'all' || (own === 'sunglasses' && layer === 'acc-sunglasses') ? base : FIRST_BASE[body];
   if (!use) return undefined;
   return EMPTY_LAYERS.has(`${body}/${use}--${layer}`) ? null : `art/pets/${body}/wear/${use}--${layer}.webp`;
+}
+
+/** True when this card picture has its own sunglasses layer (Elon painted those to show on its coat). */
+function ownSunglasses(card: string): boolean {
+  const key = cardKey(card);
+  const base = key && CARD_BASE[key];
+  if (!key || !base) return false;
+  const own = OWN_LAYERS[`${key.split('/')[0]}/${base}`];
+  return own === 'all' || own === 'sunglasses';
 }
 
 /** True when this pet wears Wardrobe items that can be painted on its card picture. */
@@ -116,6 +127,23 @@ async function compose(card: string, layers: CoatLayer[]): Promise<string | unde
   layers.forEach((l, i) => {
     const img = imgs[i];
     if (!img) return;
+    if (l.layer === 'acc-sunglasses-dark' && !ownSunglasses(card)) {
+      // A dark coat: the near-black lenses vanished on black fur (Don, 11 Dec), so they're
+      // lifted to a mirrored steel blue with a soft silver edge, like the game's -dark layers
+      t.globalCompositeOperation = 'source-over';
+      t.clearRect(0, 0, SIZE, SIZE);
+      t.drawImage(img, 0, 0, SIZE, SIZE);
+      t.globalCompositeOperation = 'source-atop';
+      t.fillStyle = 'rgba(110, 150, 200, 0.45)';
+      t.fillRect(0, 0, SIZE, SIZE);
+      t.globalCompositeOperation = 'source-over';
+      g.save();
+      g.shadowColor = 'rgba(205, 205, 215, 0.85)';
+      g.shadowBlur = 5;
+      g.drawImage(tmp, 0, 0);
+      g.restore();
+      return;
+    }
     if (l.tint === undefined) {
       g.drawImage(img, 0, 0, SIZE, SIZE);
       return;

@@ -3446,6 +3446,7 @@ export class GameScene extends Phaser.Scene {
         petScale: this.look.scale * SIZE_SCALE[this.choice.size],
         jumpTexture: this.look.jump,
         runAnim: this.look.anim,
+        standFrame: this.look.stand,
         back: this.backLook,
         treatKey: cat ? 'fish' : 'bone',
         tune: { laneMs: tune.laneMs, jump: tune.horizonJump },
