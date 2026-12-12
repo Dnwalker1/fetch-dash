@@ -3,6 +3,7 @@ import { BonusScene } from './scenes/BonusScene';
 import { GameScene } from './scenes/GameScene';
 import { MiniScene } from './scenes/MiniScene';
 import { SkyScene } from './scenes/SkyScene';
+import { TowerScene } from './scenes/TowerScene';
 import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, SAFE_SIDE_PX } from './config';
 import { startGames } from './awards';
 import { loadProgress } from './levels';
@@ -42,8 +43,12 @@ const start = () => {
     arcade: { gravity: { x: 0, y: 2000 }, fixedStep: false, debug: false },
   },
   // The first scene listed starts. ?bonus=1 opens the Backyard Toss bonus round straight away (for testing),
-  // and ?bonus=frisbee (rain, firefly, snowdig, flirt, spacefetch) one of the others.
-  scene: new URLSearchParams(location.search).has('bonus') ? [BonusScene, GameScene, MiniScene, SkyScene] : [GameScene, BonusScene, MiniScene, SkyScene],
+  // and ?bonus=frisbee (rain, firefly, snowdig, flirt, spacefetch) one of the others. ?tower opens the Boss Tower.
+  scene: new URLSearchParams(location.search).has('bonus')
+    ? [BonusScene, GameScene, MiniScene, SkyScene, TowerScene]
+    : new URLSearchParams(location.search).has('tower')
+      ? [TowerScene, GameScene, BonusScene, MiniScene, SkyScene]
+      : [GameScene, BonusScene, MiniScene, SkyScene, TowerScene],
 });
   // Android's Back button asks the game first (back.ts)
   backButton(game);

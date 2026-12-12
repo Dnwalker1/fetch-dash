@@ -212,6 +212,33 @@ painted by Elon (batch 6, 3 December) and in the game; the code stand-ins stay a
 | `sky-star` | 40 x 40 | The big gold treat: a shiny gold star. |
 | `sky-bg` | 1280 x 540 | Optional: the sky above the clouds, blue at the top to warm gold low down, a big soft sun upper right. |
 
+## The Boss Tower (11 December, folder `tower`)
+
+The final level (`src/scenes/TowerScene.ts`, plan in `src/tower.ts`): a climb up a tower
+of 7 floors, one per world, each with its boss throwing from a balcony, and the Golden
+Ball on top. **All 21 painted by Elon (11 December) and in the game** (`public/art/tower/`,
+listed in `TOWER_FILES` in `src/art/artFiles.ts`); the code stand-ins in `src/art/towerArt.ts`
+stay as the fallback. The bosses
+and their thrown things are the existing `boss` pictures. Same house style; no copying
+any other game's look (no girders, barrels or apes): Fetch Dash's own materials per world.
+
+| Key | Size (game px) | What it is |
+| --- | --- | --- |
+| `tower-ramp-1` | 420 x 48 | Hometown floor's ramp piece: backyard fence boards and porch roof shingles, top edge 8 px down. Tiled end to end along a slope, so the left and right ends must join. |
+| `tower-ramp-2` | 420 x 48 | Seaside: weathered pier planks with rope (lifeguard-stand colors on the balcony). |
+| `tower-ramp-3` | 420 x 48 | Wild Trails: a jungle branch wrapped in vines and leaves. |
+| `tower-ramp-4` | 420 x 48 | Farm and Mountains: a hay-loft beam with tufts of hay. |
+| `tower-ramp-5` | 420 x 48 | Winter Nights: an icy branch with snow on top and a tiny lantern glow. |
+| `tower-ramp-6` | 420 x 48 | Big City: scaffolding planks and fire-escape grating, warm brick red and teal. |
+| `tower-ramp-7` | 420 x 48 | Outer Space: a moon-rock ledge, pale grey with craters (a little satellite dish on the balcony). |
+| `tower-balcony-1` .. `-7` | 260 x 80 each | The small ledge a boss throws from, sticking out of the tower's side, one per world in the same materials, top 14 px down, underside tapering in. |
+| `tower-spring` | 80 x 40 | The spring pad at each ramp's high end: a red cushioned top on a coiled spring, sitting on the bottom edge. |
+| `tower-flag-0` / `tower-flag-1` | 60 x 90 each | The checkpoint flag: down (furled, grey) and raised (a paw-print pennant flying). Pole at x 10, on the bottom edge. |
+| `tower-pedestal` | 180 x 120 | The Golden Ball's stand at the summit: a gold and cream plinth with a paw print. |
+| `tower-ball` | 64 x 64 | The Golden Ball: a shiny gold tennis ball with a paw print. |
+| `tower-top` | 1024 x 300 | The summit platform seen from the side, walkable floor 220 px down, bunting and two poles; sky shows through above. |
+| `tower-wall` | 256 x 256 | The tower's wall behind the ramps, tiled every way: pale stone blocks (the game tints it per floor), so keep it light and low in contrast. |
+
 ## Still to add
 
 - Earlier wishes still open: rear-view slides (docs/horizon-3d.md, rear-view notes in

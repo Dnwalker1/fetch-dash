@@ -22,9 +22,11 @@
 import { track } from './analytics';
 import { missionsBonus, missionsRun } from './missions';
 import { allLetters, LEVELS, type Progress } from './levels';
+import { champion, starsEver } from './tower';
 
 export interface RunResult {
-  mode: 'level' | 'boss' | 'daily';
+  /** a trail, a boss chase, the Daily Trail, or the Boss Tower (tower.ts) */
+  mode: 'level' | 'boss' | 'daily' | 'tower';
   level: number;
   boss?: string;
   won: boolean;
@@ -80,7 +82,8 @@ export interface AwardDef {
 }
 
 const artLevel = (art: number) => LEVELS.find((l) => l.art === art)?.id ?? -1;
-const totalStars = (p: Progress) => Object.values(p.stars).reduce((a, b) => a + (Number(b) || 0), 0);
+// (stars from earlier laps count too: Start over gives the map a fresh set)
+const totalStars = (p: Progress) => Object.values(starsEver(p)).reduce((a, b) => a + (Number(b) || 0), 0);
 const lettersDone = (p: Progress) => LEVELS.filter((l) => allLetters(p, l.id)).length;
 const beat = (id: string) => (c: Ctx) => Number(c.p.bosses.includes(id));
 
@@ -94,7 +97,7 @@ export const AWARDS: AwardDef[] = [
   { key: 'good_listener', name: 'Good Listener', desc: 'Call your pet back from 10 distractions', points: 10, steps: 10, icon: '📣', value: (c) => c.s.calls },
   { key: 'power_pup', name: 'Power Pup', desc: 'Switch on a bonus like Zoomies or the Magnet Bone', points: 5, steps: 1, icon: '⚡', value: (c) => c.s.powers },
   { key: 'not_a_scratch', name: 'Not a Scratch', desc: 'Finish a trail without losing a paw', points: 10, steps: 1, icon: '🐾', value: (c) => c.s.cleanWins },
-  { key: 'perfect_trail', name: 'Perfect Trail', desc: 'Earn all three stars on a trail', points: 10, steps: 1, icon: '⭐', value: (c) => Number(Object.values(c.p.stars).some((n) => n >= 3)) },
+  { key: 'perfect_trail', name: 'Perfect Trail', desc: 'Earn all three stars on a trail', points: 10, steps: 1, icon: '⭐', value: (c) => Number(Object.values(starsEver(c.p)).some((n) => n >= 3)) },
   { key: 'treat_collector', name: 'Treat Collector', desc: 'Catch 500 treats', points: 10, steps: 500, icon: '🦴', value: (c) => c.s.treats },
   { key: 'spell_it_out', name: 'Spell It Out', desc: 'Find all five F E T C H letters on one trail', points: 10, steps: 1, icon: '🔍', value: (c) => lettersDone(c.p) },
   { key: 'backyard_bonus', name: 'Backyard Bonus', desc: 'Play a Backyard Toss bonus round', points: 5, steps: 1, icon: '🥏', value: (c) => c.s.bonusRounds },
@@ -115,6 +118,8 @@ export const AWARDS: AwardDef[] = [
   { key: 'treat_hoarder', name: 'Treat Hoarder', desc: 'Catch 5000 treats', points: 25, steps: 5000, icon: '🍖', value: (c) => c.s.treats },
   { key: 'squirrel_brain', name: 'Squirrel Brain', desc: 'Let your pet run off after a distraction', points: 5, steps: 1, hidden: true, icon: '🐿️', value: (c) => c.s.ranOff },
   { key: 'comeback_kid', name: 'Comeback Kid', desc: 'Beat a boss after it got away once', points: 15, steps: 1, hidden: true, icon: '💪', value: (c) => c.s.comeback },
+  // The Boss Tower (11 Dec): the end of the game
+  { key: 'top_of_the_tower', name: 'Top of the Tower', desc: 'Climb the Boss Tower past all seven bosses and catch the Golden Ball', points: 50, steps: 1, icon: '🏆', value: (c) => Number(champion(c.p)) },
 ];
 
 export interface BoardDef {
@@ -124,12 +129,14 @@ export interface BoardDef {
   value(c: Ctx): number;
 }
 
-/** The leaderboards. Higher is better on all of them. */
+/** The leaderboards. Higher is better on all of them except Tower Time (fewer seconds is better). */
 export const BOARDS: BoardDef[] = [
   { key: 'trail_score', name: 'Trail Score', desc: 'Your best scores on every trail, added up', value: (c) => Object.values(c.p.best).reduce((a, b) => a + (Number(b) || 0), 0) },
   { key: 'most_stars', name: 'Most Stars', desc: 'Stars earned on all trails', value: (c) => totalStars(c.p) },
   { key: 'daily_trail', name: 'Daily Trail', desc: "Today's best Daily Trail score", value: (c) => (c.s.daily?.date === today() ? c.s.daily.score : 0) },
   { key: 'treats_caught', name: 'Treats Caught', desc: 'Every treat caught since the start', value: (c) => c.s.treats },
+  // (fewer seconds is better: set this one to "Smaller is better" in Play Console and App Store Connect)
+  { key: 'tower_time', name: 'Tower Time', desc: 'Your fastest Boss Tower climb from the bottom in one go, in seconds', value: (c) => Math.ceil((c.p.tower?.bestMs ?? 0) / 1000) },
 ];
 
 // ---------- Saved stats ----------

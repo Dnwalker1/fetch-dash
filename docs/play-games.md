@@ -13,6 +13,11 @@ and achievements), tied to the ghost-run idea.
 - **4 leaderboards** (`BOARDS`): Trail Score (best scores on every trail added
   up), Most Stars, Daily Trail (today's best; Play Games and Game Center keep
   daily, weekly and all-time lists by themselves) and Treats Caught.
+- **Boss Tower (11 Dec 2026)**: achievement `top_of_the_tower` (Top of the
+  Tower, 50 points, win the Boss Tower) and leaderboard `tower_time` (Tower
+  Time, seconds of the fastest climb from the bottom in one go). Tower Time
+  is the one board where **smaller is better**: set it that way in Play
+  Console and App Store Connect. Nothing is sent until a player has a time.
 - **An Awards screen**: the trophy button on the home screen. It lists every
   achievement with its progress bar, the player's four scores, and in the
   phone app a Play Games / Game Center row (Sign in, or Achievements and

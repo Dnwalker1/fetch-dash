@@ -1072,3 +1072,38 @@
 #ui .namebox .titles { flex-wrap: wrap; margin-bottom: 0.4em; }
 #ui .namebox .nameack { margin: 0; }
 #ui .namebox .titles .seg { flex: none; white-space: nowrap; font-size: 0.85em; padding: 0.25em 0.65em; }
+
+/* ---------- The Boss Tower (tower.ts): its map page, its end cards, the Champion badge ---------- */
+#ui .towermap { display: flex; align-items: stretch; gap: 2%; padding: 30px 56px 8px; background: linear-gradient(#2b2f6a, #7fb7e6 55%, #dff3ff) !important; }
+#ui .towermap .maptitle { color: #fff8e8; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+#ui .towermap .tower {
+  flex: 0 0 38%; display: flex; flex-direction: column; gap: 2px; justify-content: flex-end;
+  background: rgba(255, 250, 235, 0.16); border-radius: 10px 10px 0 0; padding: 4px;
+}
+#ui .tsummit { text-align: center; font: bold 0.8em inherit; color: #ffd76a; text-shadow: 0 1px 2px #000; }
+#ui .tsummit .goldball { filter: sepia(1) saturate(4) hue-rotate(5deg); }
+#ui .tfloor {
+  display: flex; align-items: center; gap: 6px; padding: 0 8px; min-height: 0; flex: 1;
+  background: rgba(255, 250, 235, 0.9); border-radius: 6px; font-size: 0.72em; color: var(--navy);
+}
+#ui .tfloor img { height: 100%; max-height: 26px; width: auto; }
+#ui .tfloor span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ui .tfloor.past { background: rgba(214, 240, 214, 0.95); }
+#ui .tfloor.gate { filter: grayscale(1); opacity: 0.65; }
+#ui .tfloor.here { box-shadow: 0 0 0 3px #ffd76a; }
+#ui .tside { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.4em; color: #16202a; }
+#ui .tside p { margin: 0; background: rgba(255, 250, 235, 0.9); border-radius: 10px; padding: 0.45em 0.7em; font-size: 0.85em; }
+#ui .tside small { color: var(--slate); }
+#ui .tside .restart { align-self: flex-start; }
+#ui .towerend .bossline { display: flex; gap: 4px; margin: 0.3em 0; }
+#ui .towerend .bossline img { width: calc((100% - 24px) / 7); max-width: 64px; height: auto; }
+#ui .towerend .credits { margin: 0.4em 0 0; font-size: 0.8em; color: var(--slate); font-style: italic; }
+#ui .towerend.champion h1 { color: #b8860b; }
+#ui .startover { width: min(560px, 92vw); }
+#ui .startover .actions { justify-content: flex-end; }
+#ui .champbadge {
+  margin-top: calc(1.5 * var(--u)); border: 2px solid #b8860b; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(#fff3b0, #ffd34a); color: #4a3608; font: bold calc(3.4 * var(--u)) inherit; padding: 0.15em 0.8em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+#ui .towerline { color: var(--navy); font-weight: bold; }

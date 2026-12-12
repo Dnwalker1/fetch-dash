@@ -124,7 +124,17 @@ const LEVEL_ART: string[] = [
 /** A climbing style's pieces and pillar (the ones in the art list). */
 export const ledgeArtKeys = (style: string): string[] =>
   ['l', 'm0', 'm1', 'm2', 'r', 'pillar'].map((p) => (p === 'pillar' ? `ledge-pillar-${style}` : `ledge-${style}-${p}`)).filter((k) => LEVEL_ART.includes(k));
+/**
+ * The Boss Tower's painted pictures, in public/art/tower/ (tower.ts TOWER_ART
+ * names them all, sizes in src/art/towerArt.ts and docs/painting-list.md).
+ * All 21 painted by Elon (11 Dec 2026).
+ */
+const TOWER_FILES: string[] = [
+  ...[1, 2, 3, 4, 5, 6, 7].flatMap((n) => [`tower-ramp-${n}`, `tower-balcony-${n}`]),
+  'tower-spring', 'tower-flag-0', 'tower-flag-1', 'tower-pedestal', 'tower-ball', 'tower-top', 'tower-wall',
+];
 const FILES = new Map<string, string>([
+  ...TOWER_FILES.map((k): [string, string] => [k, 'tower']),
   ...LEVEL_ART.map((k): [string, string] => [k, 'props']),
   ...PROPS.map((k): [string, string] => [k, 'props']),
   ...HORIZON_ART.map((k): [string, string] => [k, 'horizon']),

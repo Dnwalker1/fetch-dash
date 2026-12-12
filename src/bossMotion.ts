@@ -343,9 +343,9 @@ export function speechBubble(scene: Phaser.Scene, text: string, at: () => { x: n
     const p = at();
     if (!p || !c.active) return;
     // (kept on screen, below the top bar)
-    const cam = scene.cameras.main;
-    const right = cam.width / cam.zoom;
-    c.setPosition(Phaser.Math.Clamp(p.x, w / 2 + 8, right - w / 2 - 8), Math.max(h + 78, p.y));
+    // (by the camera's view, so it holds in the Boss Tower too, where the camera climbs)
+    const v = scene.cameras.main.worldView;
+    c.setPosition(Phaser.Math.Clamp(p.x, v.x + w / 2 + 8, v.x + v.width - w / 2 - 8), Math.max(v.y + h + 78, p.y));
   };
   follow();
   scene.events.on(Phaser.Scenes.Events.UPDATE, follow);

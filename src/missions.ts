@@ -206,14 +206,14 @@ const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0
 export function missionsRun(p: Progress, r: RunResult): void {
   const done = add(p, {
     runs: 1,
-    wins: r.won && r.mode !== 'boss' ? 1 : 0,
-    clean: r.won && r.clean && r.mode !== 'boss' ? 1 : 0,
+    wins: r.won && r.mode !== 'boss' && r.mode !== 'tower' ? 1 : 0,
+    clean: r.won && r.clean && r.mode !== 'boss' && r.mode !== 'tower' ? 1 : 0,
     treats: num(r.treats),
     meters: num(r.meters),
     powers: num(r.powers),
     calls: num(r.calls),
     daily: r.mode === 'daily' && r.won ? 1 : 0,
-    boss: r.mode === 'boss' && r.won ? 1 : 0,
+    boss: (r.mode === 'boss' || r.mode === 'tower') && r.won ? 1 : 0,
   });
   doneNotes(done);
 }
