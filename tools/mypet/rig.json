@@ -1216,6 +1216,211 @@
    ]
   },
   {
+   "id": "mastiff/fawn",
+   "species": "dog",
+   "label": "Mastiff, fawn",
+   "dir": "public/art/pets/mastiff/",
+   "choice": {
+    "breed": "mastiff",
+    "coat": "fawn"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#dcb57c"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "mastiff/apricot",
+   "species": "dog",
+   "label": "Mastiff, apricot",
+   "dir": "public/art/pets/mastiff/",
+   "choice": {
+    "breed": "mastiff",
+    "coat": "apricot"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#c98c55"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "mastiff/gray",
+   "species": "dog",
+   "label": "Mastiff, gray",
+   "dir": "public/art/pets/mastiff/",
+   "choice": {
+    "breed": "mastiff",
+    "coat": "gray"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#8e9196"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "mastiff/brindle",
+   "species": "dog",
+   "label": "Mastiff, brindle",
+   "dir": "public/art/pets/mastiff/",
+   "choice": {
+    "breed": "mastiff",
+    "coat": "brindle"
+   },
+   "layers": [
+    {
+     "layer": "coat-brindle"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "mastiff/black",
+   "species": "dog",
+   "label": "Mastiff, black",
+   "dir": "public/art/pets/mastiff/",
+   "choice": {
+    "breed": "mastiff",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "tibetan/red",
+   "species": "dog",
+   "label": "Tibetan Mastiff, red",
+   "dir": "public/art/pets/tibetan/",
+   "choice": {
+    "breed": "tibetan",
+    "coat": "red"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#b0622f"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "tibetan/gold",
+   "species": "dog",
+   "label": "Tibetan Mastiff, gold",
+   "dir": "public/art/pets/tibetan/",
+   "choice": {
+    "breed": "tibetan",
+    "coat": "gold"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#d9a05b"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "tibetan/cream",
+   "species": "dog",
+   "label": "Tibetan Mastiff, cream",
+   "dir": "public/art/pets/tibetan/",
+   "choice": {
+    "breed": "tibetan",
+    "coat": "cream"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#eed9b5"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "tibetan/blue",
+   "species": "dog",
+   "label": "Tibetan Mastiff, blue gray",
+   "dir": "public/art/pets/tibetan/",
+   "choice": {
+    "breed": "tibetan",
+    "coat": "blue"
+   },
+   "layers": [
+    {
+     "layer": "coat",
+     "tint": "#8e9196"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "tibetan/black-and-tan",
+   "species": "dog",
+   "label": "Tibetan Mastiff, black and tan",
+   "dir": "public/art/pets/tibetan/",
+   "choice": {
+    "breed": "tibetan",
+    "coat": "black-and-tan"
+   },
+   "layers": [
+    {
+     "layer": "coat-blacktan"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
+   "id": "tibetan/black",
+   "species": "dog",
+   "label": "Tibetan Mastiff, black",
+   "dir": "public/art/pets/tibetan/",
+   "choice": {
+    "breed": "tibetan",
+    "coat": "black"
+   },
+   "layers": [
+    {
+     "layer": "coat-black"
+    },
+    {
+     "layer": "detail"
+    }
+   ]
+  },
+  {
    "id": "jrt/white",
    "species": "dog",
    "label": "Jack Russell, white",

@@ -75,6 +75,8 @@ export const SLOTH_FIT: Record<string, { size?: number; sink?: number }> = {
   frenchie: { size: 0.95, sink: 0.14 },
   bulldog: { size: 0.95 },
   dane: { size: 0.85 },
+  mastiff: { size: 0.85 },
+  tibetan: { size: 0.85, sink: 0.1 },
   papillon: { size: 0.85, sink: 0.24 },
   bullterrier: { size: 0.9, sink: 0.16 },
   sighthound: { size: 0.85 },
