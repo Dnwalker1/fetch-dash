@@ -57,7 +57,7 @@ export const TOPPER = {
   /** the picture's height as a share of the standing pet's height (the same 256 canvas as the sloth) */
   size: { dog: 0.5, cat: 0.5 },
   /** how far down into the head it sits (share of the standing pet's height), so the band covers the top of the skull */
-  sink: { side: 0.09, back: 0.07 },
+  sink: { side: 0.11, back: 0.08 },
   /** on the sloth's head: this much of the size */
   onSloth: 0.8,
   /** how far down into the rider sloth's head (share of the pet's height) */
@@ -70,6 +70,14 @@ export const TOPPER = {
    * don't count as the top of the head (the sloth's headTop takes the ear tip).
    */
   skull: 0.085,
+  /**
+   * Side-on, the skull is looked for between these distances behind the nose
+   * (shares of the pet's height), and the hat follows the slope of the skull
+   * there (over this span each way, this much of it, at most this many radians).
+   */
+  face: { back: 0.42, front: 0.1, span: 0.1, follow: 0.8, maxTilt: 0.45, forward: 0.03 },
+  /** the soft shadow a topper casts on the head: how far down (share of the pet's height) and how dark */
+  shade: { drop: 0.05, alpha: 0.4 },
   /** the top of the rider sloth's head in each of Elon's pictures (share of width, height; see SLOTH in rider.ts) */
   slothCrown: {
     side: { x: 0.58, y: 0.24 },
@@ -164,6 +172,8 @@ export interface Crown {
   /** the top of the head, in the frame's own pixels from its top-left */
   x: number;
   y: number;
+  /** how the top of the skull slopes (radians, clockwise = the front lower), so a hat can sit along it */
+  tilt?: number;
 }
 
 /**
@@ -172,7 +182,7 @@ export interface Crown {
  * behind it is in the middle half. Within that, the highest point where a disk
  * of radius `r` fits inside the outline, then up by `r` to the outline.
  */
-export function crownFromAlpha(alpha: Uint8Array, w: number, h: number, back: boolean, r: number): Crown | undefined {
+export function crownFromAlpha(alpha: Uint8Array, w: number, h: number, back: boolean, r: number, face = false): Crown | undefined {
   // distance to the outside (3-4 chamfer, in thirds of a pixel)
   const INF = 1 << 28;
   const d = new Int32Array(w * h);
@@ -205,8 +215,28 @@ export function crownFromAlpha(alpha: Uint8Array, w: number, h: number, back: bo
   }
   if (x1 < 0) return undefined;
   const bw = x1 - x0 + 1;
-  const from = Math.ceil(back ? x0 + bw * 0.25 : x1 - bw * 0.4);
-  const to = Math.floor(back ? x0 + bw * 0.75 : x1);
+  let from = Math.ceil(back ? x0 + bw * 0.25 : x1 - bw * 0.4);
+  let to = Math.floor(back ? x0 + bw * 0.75 : x1);
+  // Side-on (Dec 13): look just behind the nose, so the hat sits on the skull
+  // and not on a raised neck or shoulders (the Dane and the cat run head-low).
+  const H = r / TOPPER.skull;
+  if (face && !back) {
+    let yTop = -1;
+    for (let i = 0; i < w * h && yTop < 0; i++) if (alpha[i] > 128) yTop = Math.floor(i / w);
+    let nose = -1;
+    for (let y = Math.max(0, yTop); y < Math.min(h, yTop + 0.6 * H); y++) {
+      for (let x = w - 1; x > nose; x--) {
+        if (alpha[y * w + x] > 128) {
+          nose = x;
+          break;
+        }
+      }
+    }
+    if (nose > 0) {
+      from = Math.max(x0, Math.round(nose - TOPPER.face.back * H));
+      to = Math.max(from, Math.round(nose - TOPPER.face.front * H));
+    }
+  }
   // (a disk of radius r fits where the nearest outside pixel is more than r away)
   const need = Math.round(r * 3) + 3;
   const tops: number[] = [];
@@ -231,16 +261,49 @@ export function crownFromAlpha(alpha: Uint8Array, w: number, h: number, back: bo
       n++;
     }
   });
-  return { x: sx / n, y: Math.max(0, top - r) };
+  const cx = sx / n;
+  if (!face || back) return { x: cx, y: Math.max(0, top - r) };
+  // the slope of the skull around that point (a straight line through the disk tops)
+  const span = TOPPER.face.span * H;
+  let n2 = 0;
+  let mx = 0;
+  let my = 0;
+  tops.forEach((t, i) => {
+    const x = from + i;
+    if (t < h && Math.abs(x - cx) <= span) {
+      n2++;
+      mx += x;
+      my += t;
+    }
+  });
+  let tilt = 0;
+  if (n2 > 3) {
+    mx /= n2;
+    my /= n2;
+    let sxy = 0;
+    let sxx = 0;
+    tops.forEach((t, i) => {
+      const x = from + i;
+      if (t < h && Math.abs(x - cx) <= span) {
+        sxy += (x - mx) * (t - my);
+        sxx += (x - mx) ** 2;
+      }
+    });
+    if (sxx > 0) tilt = Math.atan(sxy / sxx) * TOPPER.face.follow;
+  }
+  tilt = Math.max(-TOPPER.face.maxTilt, Math.min(TOPPER.face.maxTilt, tilt));
+  // a little forward of the very top, toward the brow, and down the slope with it
+  const fwd = TOPPER.face.forward * H;
+  return { x: cx + fwd, y: Math.max(0, top - r + fwd * Math.tan(tilt)), tilt };
 }
 
 const crowns = new Map<string, Crown | null>();
 let canvas: HTMLCanvasElement | undefined;
 
 /** The top of the pet's head in one frame of a picture, for a pet `baseH` pixels tall. Read once per frame and kept. */
-export function crownTop(scene: Phaser.Scene, key: string, frame: string | number, back: boolean, baseH: number): Crown | undefined {
+export function crownTop(scene: Phaser.Scene, key: string, frame: string | number, back: boolean, baseH: number, face = false): Crown | undefined {
   const r = Math.max(2, Math.round(TOPPER.skull * baseH));
-  const id = `${key}|${frame}|${back ? 'b' : 's'}|${r}`;
+  const id = `${key}|${frame}|${back ? 'b' : 's'}|${r}|${face ? 'f' : ''}`;
   const known = crowns.get(id);
   if (known !== undefined) return known ?? undefined;
   let out: Crown | null = null;
@@ -258,11 +321,51 @@ export function crownTop(scene: Phaser.Scene, key: string, frame: string | numbe
       const px = ctx.getImageData(0, 0, w, h).data;
       const alpha = new Uint8Array(w * h);
       for (let i = 0; i < w * h; i++) alpha[i] = px[i * 4 + 3];
-      out = crownFromAlpha(alpha, w, h, back, r) ?? null;
+      out = crownFromAlpha(alpha, w, h, back, r, face) ?? null;
     }
   } catch {
     out = null; // a picture we can't read: no topper on it
   }
   crowns.set(id, out);
   return out ?? undefined;
+}
+
+/**
+ * A soft black copy of a topper picture, for the shadow it casts on the head
+ * (made once per picture: filled black, then blurred by shrinking and growing).
+ */
+export function topperShadeKey(scene: Phaser.Scene, key: string): string | undefined {
+  const out = `${key}-shade`;
+  if (scene.textures.exists(out)) return out;
+  if (!scene.textures.exists(key)) return undefined;
+  try {
+    const img = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+    const w = img.width;
+    const h = img.height;
+    const black = document.createElement('canvas');
+    black.width = w;
+    black.height = h;
+    const b = black.getContext('2d')!;
+    b.drawImage(img, 0, 0);
+    b.globalCompositeOperation = 'source-in';
+    b.fillStyle = '#000';
+    b.fillRect(0, 0, w, h);
+    const small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(w / 10));
+    small.height = Math.max(1, Math.round(h / 10));
+    const sm = small.getContext('2d')!;
+    sm.imageSmoothingEnabled = true;
+    sm.drawImage(black, 0, 0, small.width, small.height);
+    const soft = document.createElement('canvas');
+    soft.width = w;
+    soft.height = h;
+    const so = soft.getContext('2d')!;
+    so.imageSmoothingEnabled = true;
+    so.imageSmoothingQuality = 'high';
+    so.drawImage(small, 0, 0, w, h);
+    scene.textures.addCanvas(out, soft);
+    return out;
+  } catch {
+    return undefined;
+  }
 }

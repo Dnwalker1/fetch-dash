@@ -5,7 +5,10 @@ Toppers are wardrobe items that sit on the pet's head: the ball cap, flower crow
 ## How the game places them
 
 - For every frame, `crownTop` (`src/art/topper.ts`) finds the top of the head: the highest spot where a disk 0.085 of the pet's height fits inside the outline. On side-on pets it looks in the front 40% of the body, and from behind in the middle half. Thin upright ears and a raised tail drop out, so the hat lands on the skull. (The sloth's `headTop` takes the ear tip.)
-- The topper's seat (the middle of its bottom edge) goes on that point, sunk a little into the head: 0.09 of the pet's height side-on, 0.07 from behind. It tilts and flips with the pet.
+- Side-on (Dec 13), the search runs only from 0.42 to 0.1 of the pet's height behind the nose (the frontmost point in the top part of the picture), so a head-low runner (the Dane, the cat) doesn't get the hat on its neck. The seat moves 0.03 forward toward the brow, and the hat tilts along the slope of the skull there (80% of it, at most 0.45 rad).
+- The topper's seat (the middle of its bottom edge) goes on that point, sunk into the head: 0.11 of the pet's height side-on, 0.08 from behind. It tilts and flips with the pet.
+- A soft black copy of the topper, dropped 0.05 of the pet's height and cut to the pet's outline (a WebGL bitmap mask), is its shadow on the head (`topperShadeKey`). Not on the sloth.
+- Headbands' legs are faded out in the side and back pictures (`fade_legs` in the paint tool), so the band seems to go round the head.
 - Its size comes from the standing pet's height: the 256 canvas is 0.5 of it.
 - With the sloth riding, the topper goes on the sloth's head at 0.8 size (`TOPPER.slothCrown`). Chewy's painted sloth is found by `crownTop` like a head.
 - Poses: the side picture for run, jump, ready, catch and swim; the back picture for the runs into the screen; the flat picture for the slide. Toppers are hidden in the dive.

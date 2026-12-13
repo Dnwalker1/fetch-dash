@@ -1137,6 +1137,7 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         let hx: number;
         let hy: number;
         let size = TOPPER.size.dog;
+        let lean = 0;
         if (slothBox) {
           const cr = TOPPER.slothCrown.side;
           // the crown point turned with him about his seat
@@ -1149,16 +1150,20 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         } else {
           const alpha = new Uint8Array(w * h);
           for (let i = 0; i < w * h; i++) alpha[i] = data[i * 4 + 3];
-          const cr = crownFromAlpha(alpha, w, h, false, Math.max(2, Math.round(TOPPER.skull * petH)));
+          const cr = crownFromAlpha(alpha, w, h, false, Math.max(2, Math.round(TOPPER.skull * petH)), true);
           if (!cr) return;
           hx = cr.x;
           hy = cr.y + TOPPER.sink.side * petH;
+          lean = cr.tilt ?? 0;
         }
         const hh = size * petH;
         const hw = hh * (hat.naturalWidth / hat.naturalHeight);
         hat.style.width = `${(hw / w) * 100}%`;
         hat.style.left = `${((hx - TOPPER.seat.side.x * hw) / w) * 100}%`;
         hat.style.top = `${((hy - TOPPER.seat.side.y * hh) / h) * 100}%`;
+        // turned about its seat, along the slope of the skull
+        hat.style.transformOrigin = `${TOPPER.seat.side.x * 100}% ${TOPPER.seat.side.y * 100}%`;
+        hat.style.transform = Math.abs(lean) > 0.01 ? `rotate(${lean}rad)` : '';
         hat.style.visibility = '';
       }
     };
