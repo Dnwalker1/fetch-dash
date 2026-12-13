@@ -15,6 +15,7 @@ import { HERO_STEPS, HeroError, LIVE, checkName, knownNameVerdict, type NameVerd
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
+import { grownUpCheck } from './grownUp';
 import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
@@ -2029,11 +2030,14 @@ export function openTreats(host: CardHost): void {
   });
   r.querySelectorAll<HTMLButtonElement>('.buy').forEach((b) =>
     b.addEventListener('click', () => {
-      b.disabled = true;
-      buy(b.dataset.product!, (res) => {
-        // a pack's treats come separately, as a grant
-        if (res === 'ok') return b.dataset.product === 'fd_remove_ads' ? again('Ads removed. Thank you!') : undefined;
-        again(res === 'pending' ? 'Your purchase is waiting for approval. The treats arrive once it goes through.' : res === 'failed' ? "That didn't go through. You weren't charged." : undefined);
+      // a grown-up first, for players under 13 (or who haven't said)
+      grownUpCheck('purchase', () => {
+        b.disabled = true;
+        buy(b.dataset.product!, (res) => {
+          // a pack's treats come separately, as a grant
+          if (res === 'ok') return b.dataset.product === 'fd_remove_ads' ? again('Ads removed. Thank you!') : undefined;
+          again(res === 'pending' ? 'Your purchase is waiting for approval. The treats arrive once it goes through.' : res === 'failed' ? "That didn't go through. You weren't charged." : undefined);
+        });
       });
     }),
   );

@@ -207,12 +207,13 @@ class Ads {
   }
 
   private async configure(): Promise<void> {
-    const under13 = this.age === 'under13';
+    // No age answer yet counts as under 13 (13 Dec 2026)
+    const under13 = this.age === undefined || this.age === 'under13';
     const minor = under13 || this.age === '13-17';
     await mobileAds().setRequestConfiguration({
-      // PG at most for everyone; G if the player told the game they're under 13
+      // PG at most for everyone; G if the player is (or may be) under 13
       maxAdContentRating: under13 ? MaxAdContentRating.G : MaxAdContentRating.PG,
-      // Not a children's app, but a player who says they're under 13 is treated as one
+      // Not a children's app, but a player who says they're under 13 (or hasn't said) is treated as one
       tagForChildDirectedTreatment: under13,
       tagForUnderAgeOfConsent: minor,
     });
@@ -225,7 +226,7 @@ class Ads {
     this.retryTimer = undefined;
     this.loading = true;
     const key = this.ageKey();
-    const minor = this.age !== undefined && this.age !== '18+';
+    const minor = this.age !== '18+'; // (no answer yet counts as under 13)
     void this.configure()
       .catch(() => undefined)
       .then(() => {
@@ -257,7 +258,7 @@ class Ads {
     if (!this.canRequest || !id || this.rewardLoading || this.rewardLoaded) return;
     this.rewardLoading = true;
     const key = this.ageKey();
-    const minor = this.age !== undefined && this.age !== '18+';
+    const minor = this.age !== '18+'; // (no answer yet counts as under 13)
     void this.configure()
       .catch(() => undefined)
       .then(() => {

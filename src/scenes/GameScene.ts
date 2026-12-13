@@ -26,6 +26,8 @@ import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, 
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTER_REPLAY_CHEST, LETTERS, LEVELS, replayChestOpen, takeReplayChest, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
+import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
+import { openAgeGate } from '../ui/ageGate';
 import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
@@ -1157,9 +1159,21 @@ export class GameScene extends Phaser.Scene {
       this.showReady();
     } else {
       this.showReady();
-      const next = () => {
+      const go = () => {
         if (!loadHero()) openSetup(this.cardHost(), { canGoBack: false });
         else openHome(this.cardHost());
+      };
+      // The first launch asks the age once (13 Dec 2026), before anything else
+      const next = () => {
+        if (loadAgeBand() || ageAsked()) return go();
+        markAgeAsked();
+        openAgeGate(
+          (b) => {
+            saveAgeBand(b);
+            go();
+          },
+          { title: 'Welcome to Fetch Dash!', onSkip: go },
+        );
       };
       if (titleShown) next();
       else {

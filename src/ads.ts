@@ -54,12 +54,14 @@ function send(msg: Record<string, unknown>): boolean {
   }
 }
 
-/** The age screen's answer (hero/age.ts), so players under 18 only get non-personalised ads. */
-function ageBand(): string | undefined {
+/** The age screen's answer (hero/age.ts), so players under 18 only get
+ * non-personalised ads. No answer yet counts as under 13 (13 Dec 2026): G-rated,
+ * child-directed, never personalised, until the player says otherwise. */
+function ageBand(): string {
   try {
-    return localStorage.getItem('fetch-dash-age') ?? undefined;
+    return localStorage.getItem('fetch-dash-age') ?? 'under13';
   } catch {
-    return undefined;
+    return 'under13';
   }
 }
 

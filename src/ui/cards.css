@@ -701,6 +701,11 @@
 #ui .agegate .when { display: flex; gap: 0.6em; justify-content: center; margin: 0.6em 0; }
 #ui .agegate select { font: inherit; padding: 0.35em 0.5em; border-radius: 8px; border: 2px solid var(--gold); background: #fff; }
 #ui .agegate .actions { display: flex; gap: 0.6em; justify-content: center; }
+#ui .grownup .actions { display: flex; gap: 0.6em; justify-content: center; }
+#ui .grownup .actions .btn { flex: none; min-width: 7em; }
+#ui .grownup .ask { color: var(--ink); font-size: 1.15em; margin: 0.4em 0; }
+#ui .grownup .answer { font: inherit; font-size: 1.3em; width: 5em; text-align: center; padding: 0.3em 0.4em; margin: 0.2em 0 0.6em; border-radius: 10px; border: 2px solid var(--gold); background: #fff; }
+#ui .grownup .wrong { color: #a8321f; margin: 0 0 0.5em; }
 
 /* ---------------------------------------------------------------------------
    Home screen (Nov 28 redesign): the pet, Play, and round buttons along the

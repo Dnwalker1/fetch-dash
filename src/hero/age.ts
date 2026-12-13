@@ -56,6 +56,34 @@ export function saveAgeBand(band: AgeBand, fromServer = false): void {
   analyticsAge();
 }
 
+const ASKED_KEY = 'fetch-dash-age-asked';
+
+/** The age screen has been shown once at launch (answered or "Not now"). */
+export function ageAsked(): boolean {
+  try {
+    return localStorage.getItem(ASKED_KEY) === '1';
+  } catch {
+    return true; // storage blocked: don't ask on every launch
+  }
+}
+
+export function markAgeAsked(): void {
+  try {
+    localStorage.setItem(ASKED_KEY, '1');
+  } catch {
+    // nothing to keep
+  }
+}
+
+/**
+ * Purchases and links out of the game need a grown-up for players who said
+ * they're under 13, and for players who haven't said (13 Dec 2026, Play
+ * Families policy and Apple's guidelines): an unknown age is treated as a child.
+ */
+export function needsGrownUp(band = loadAgeBand()): boolean {
+  return band === undefined || band === 'under13';
+}
+
 /** Portraits are on for this band. */
 export function portraitsAllowed(band: AgeBand | undefined): boolean {
   return band === '18+';
