@@ -14,6 +14,7 @@ import { prepareGame } from './prepareGame';
 import { store, storeStatusScript, type StoreStatus } from './store';
 import { stats } from './analytics';
 import { sharer } from './share';
+import { remote, remoteScript } from './remote';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -84,6 +85,12 @@ function Game() {
     void stats.start();
   }, []);
 
+  // Settings that change without a store update (remote.ts; Firebase Remote Config)
+  useEffect(() => {
+    void remote.start();
+    return remote.onChange((v) => web.current?.injectJavaScript(remoteScript(v)));
+  }, []);
+
   // Purchases (store.ts): prices, Remove ads and treat packs, ready before the game asks
   useEffect(() => {
     void store.start();
@@ -147,7 +154,7 @@ function Game() {
           domStorageEnabled
           // The ID goodwookie.com counts free hero portraits against (playerId.ts).
           // Given twice, in case a phone skips the early one; the game reads it late.
-          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript()}
+          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript() + remoteScript(remote.values)}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
           // shows an ad if one is due, then tells the game to carry on. It also
@@ -160,6 +167,7 @@ function Game() {
             store.handle(e.nativeEvent.data, reply);
             stats.handle(e.nativeEvent.data);
             sharer.handle(e.nativeEvent.data, reply);
+            remote.handle(e.nativeEvent.data, reply);
             if (e.nativeEvent.data === '{"fd":"app","type":"exit"}') BackHandler.exitApp();
           }}
           // Sound effects start on the first tap without asking.

@@ -16,6 +16,7 @@ import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
 import { grownUpCheck } from './grownUp';
+import { remoteStr } from '../remote';
 import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
@@ -65,7 +66,7 @@ import { shareLabel } from '../share';
 import { shareHeroPicture } from './sharePic';
 import {
   COUPON,
-  COUPONS_ON,
+  couponsOn,
   PRODUCTS,
   VIDEO_REWARDS,
   buy,
@@ -214,6 +215,8 @@ let keyHandler: ((e: KeyboardEvent) => void) | undefined;
 let photoFile: Blob | undefined;
 let photoUrl: string | undefined;
 let lastError = '';
+/** the pet maker step last counted (maker_step), -1 once it's closed */
+let lastMakerStep = -1;
 let serverCountChecked = false;
 
 function ui(): HTMLDivElement {
@@ -367,6 +370,11 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   if (opts.step !== undefined) setupStep = Math.max(0, Math.min(STEPS.length - 1, opts.step));
   const step = setupStep;
   const stepName = STEPS[step];
+  // the pet maker's funnel: each step once per visit to it
+  if (lastMakerStep !== step) {
+    lastMakerStep = step;
+    track('maker_step', { step: step + 1, name: stepName });
+  }
   // Once per visit, take the server's count of free portraits (it's the one
   // that counts) and redraw the card if it differs from the device's.
   if (LIVE && !serverCountChecked) {
@@ -837,6 +845,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const finish = () => {
     keepName();
     markPetDesigned();
+    lastMakerStep = -1;
+    track('maker_done', { species: host.choice().species });
     const h = loadHero();
     if (!h?.name) saveHero({ ...(h ?? {}), name: '' });
     setupStep = 0;
@@ -847,6 +857,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelector('.skip')?.addEventListener('click', () => {
     keepName();
     setupStep = 0;
+    lastMakerStep = -1;
+    track('maker_skip');
     host.play(host.progress().current);
   });
   r.querySelector<HTMLInputElement>('.sloth:not(.nameack) input')?.addEventListener('change', (e) => {
@@ -1578,7 +1590,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>`
           : ''
       }
-      ${opts.reveal ? "" : guideNote(hero, name)}
+      ${opts.reveal ? "" : guideNote(hero, name) || newsNote()}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1610,7 +1622,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
-  const meet = r.querySelector<HTMLElement>('.meet:not(.guide)');
+  const meet = r.querySelector<HTMLElement>('.meet:not(.guide):not(.news)');
   const shutMeet = () => {
     if (!meet?.isConnected || meet.classList.contains('gone')) return;
     meet.classList.add('gone');
@@ -1636,7 +1648,32 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
     guide.classList.add('gone');
     setTimeout(() => guide.remove(), 300);
   });
+  const news = r.querySelector<HTMLElement>('.news');
+  news?.querySelector('.shut')?.addEventListener('click', () => {
+    try {
+      localStorage.setItem(NEWS_SEEN_KEY, remoteStr('home_message'));
+    } catch {
+      // shown again next time
+    }
+    news.classList.add('gone');
+    setTimeout(() => news.remove(), 300);
+  });
   bindOpeners(r, host);
+}
+
+// The home screen's note from Remote Config (home_message, 13 Dec 2026): a
+// line Don can change without a store update. Closed, it stays away until
+// the message changes.
+const NEWS_SEEN_KEY = 'fetch-dash-news-seen';
+function newsNote(): string {
+  const msg = remoteStr('home_message');
+  if (!msg) return '';
+  try {
+    if (localStorage.getItem(NEWS_SEEN_KEY) === msg) return '';
+  } catch {
+    // show it
+  }
+  return `<div class="meet news" role="status"><div class="words">${esc(msg)}</div><button class="shut" aria-label="Close">×</button></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1721,6 +1758,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'awards') openAwards(host);
       else if (to === 'missions') openMissions(host);
       else if (to === 'home') openHome(host);
+      if (to && to !== 'home') track('card_open', { card: to });
     }),
   );
 }
@@ -1975,11 +2013,11 @@ export function openTreats(host: CardHost): void {
          <span class="code">${esc(mine.code)}</span> <button class="btn link copycode">Copy</button><br>
          <small>Use it at goodwookie.com by ${when(mine.expires)} on an order of $${COUPON.minimum} or more. Your next coupon: ${when(nextCouponDate().toISOString())}.</small></div>
          <a class="btn gold" href="${shopUrl('coupon')}" target="_blank" rel="noopener">Shop →</a></div>`
-    : `<div class="row warm"><div class="grow"><b>Treat rewards</b>${COUPONS_ON ? '' : ' <span class="soon-tag">Coming soon</span>'}<br>
+    : `<div class="row warm"><div class="grow"><b>Treat rewards</b>${couponsOn() ? '' : ' <span class="soon-tag">Coming soon</span>'}<br>
          <small>${COUPON.treats.toLocaleString()} treats get you a $${COUPON.dollars} Design Your Pet coupon, for a shirt or hoodie with your hero on it. One a month.</small>
          <div class="bar"><span style="width:${pct}%"></span></div>
          <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
-         ${COUPONS_ON && !toGo ? '<button class="btn gold getcoupon">Get my coupon</button>' : ''}</div>`;
+         ${couponsOn() && !toGo ? '<button class="btn gold getcoupon">Get my coupon</button>' : ''}</div>`;
 
   const videoRow = app
     ? `<div class="row"><div class="grow"><b>Free treats</b><br><small>Watch a short video for ${VIDEO_REWARDS.freeTreats} ${cat ? 'fish' : 'treats'}. ${left ? `${left} left today.` : 'Come back tomorrow for more.'}</small></div>
@@ -2111,7 +2149,7 @@ export function openMerch(host: CardHost): void {
          <p class="small printnote">${merchPrint === 'back' ? 'Big on the back, with the Goodwookie logo on the left chest.' : 'On the front, with the Goodwookie logo on the left sleeve.'}</p>
          <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
          ${why ? `<p class="small why">${why}</p>` : ''}
-         <p class="small">${COUPONS_ON ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
+         <p class="small">${couponsOn() ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
      </div>`,
   );

@@ -45,6 +45,30 @@ reports crashes with **Firebase Crashlytics**, both in the Firebase project
 | `feedback_open` | | Send feedback is tapped in Settings |
 | `share_picture` | where (end, end-won, boss-won, daily, tower) | Share picture is tapped on an end card |
 | `shop_click` | where (the link's utm_campaign) | a Design Your Pet link is tapped |
+| `tutorial_begin` / `tutorial_complete` | | the first-run tutorial starts / is finished |
+| `maker_step` | step (1-5), name (Pet, Photo, Body, Coat, Extras) | a pet maker step opens (once per step per visit) |
+| `maker_done` / `maker_skip` | species (done only) | the pet maker is saved / "Skip, just play" |
+| `card_open` | card (treats, merch, wardrobe, awards, missions, map, tower, pet) | a home-screen button opens a card |
+| `save_me_offer` | level, video, treats (can pay with treats) | the Save me card opens |
+| `save_me_treats` | level, price | Save me is paid with treats (videos: `video_reward` placement saveme) |
+| `mission_claim` | mission, treats | a mission reward is claimed |
+| `tower_start` / `tower_floor` / `tower_won` / `tower_lost` | floor | the Boss Tower |
+| `ad_impression` | ad_platform, ad_source, ad_format (interstitial, rewarded), ad_unit_name, value, currency, precision | AdMob says what one ad showing earned (sent by the app, real-ads builds only) |
+
+### Ad revenue
+
+`ad_impression` is Analytics' standard ad revenue event, so Firebase shows
+ad revenue per player and per day once it arrives. The app sends it from
+AdMob's "paid" event (`mobile/ads.ts`). If AdMob is ever linked to this
+Firebase project and DebugView shows two `ad_impression` events for one ad,
+turn `ad_revenue_events` off in Remote Config (docs/remote-config.md).
+
+### Funnels to set up (Firebase console, Analytics, Funnel exploration)
+
+- First launch: `first_open` > `tutorial_begin` > `tutorial_complete` > `level_end` (level 1) > `level_end` (level 5)
+- Pet maker: `maker_step` 1 > 2 > 3 > 4 > 5 > `maker_done`
+- Treats: `card_open` (treats) > `store_tap` > `store_result` (ok)
+- Merch: `card_open` (merch) > `shop_click`
 
 Firebase also counts sessions, first opens, screen time, app version and
 in-app purchases on its own.

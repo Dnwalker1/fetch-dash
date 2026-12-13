@@ -19,17 +19,36 @@ import mobileAds, {
   RewardedAd,
   RewardedAdEventType,
   TestIds,
+  type PaidEvent,
 } from 'react-native-google-mobile-ads';
 import { PermissionStatus, getTrackingPermissionsAsync, requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
 import { stats } from './analytics';
+import { remote } from './remote';
 
-/** How often the between-runs ad may show. */
+/** How often the between-runs ad may show. Both can be changed in Firebase
+ * Remote Config (remote.ts: ad_min_gap_seconds, ad_free_breaks); these are
+ * the limits a typo there can't get past. */
 export const AD_RULES = {
-  /** At least this long between two ads. */
-  minGapMs: 3 * 60_000,
-  /** Breaks each time the app opens before the first ad can show. */
-  freeBreaks: 2,
+  /** At least this long between two ads (3 minutes; 1 to 30 minutes from Remote Config). */
+  get minGapMs(): number {
+    const s = remote.values.ad_min_gap_seconds;
+    return Math.min(1800, Math.max(60, Number.isFinite(s) ? s : 180)) * 1000;
+  },
+  /** Breaks each time the app opens before the first ad can show (2; 1 to 10). */
+  get freeBreaks(): number {
+    const n = Math.round(remote.values.ad_free_breaks);
+    return Math.min(10, Math.max(1, Number.isFinite(n) ? n : 2));
+  },
 };
+
+/** An ad's earnings for that one showing (AdMob's paid event), as Analytics'
+ * standard ad_impression event, so Firebase can show ad revenue per player. */
+function paid(format: 'interstitial' | 'rewarded', unit: string, e: PaidEvent): void {
+  if (!remote.values.ad_revenue_events || !REAL_ADS) return;
+  const value = Number(e.value);
+  if (!Number.isFinite(value) || value <= 0) return;
+  stats.event('ad_impression', { ad_platform: 'AdMob', ad_source: 'AdMob', ad_format: format, ad_unit_name: unit, value, currency: e.currency || 'USD', precision: e.precision });
+}
 
 /**
  * Don's "Between runs" interstitial unit from AdMob, per platform (iOS
@@ -233,6 +252,7 @@ class Ads {
         this.ad?.destroy();
         // Players under 18 only get ads that aren't based on their activity
         const ad = InterstitialAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: minor });
+        ad.addAdEventListener(AdEventType.PAID, (e) => paid('interstitial', id, e));
         ad.addAdEventListener(AdEventType.LOADED, () => {
           this.loading = false;
           this.loaded = true;
@@ -263,6 +283,7 @@ class Ads {
       .catch(() => undefined)
       .then(() => {
         const ad = RewardedAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: minor });
+        ad.addAdEventListener(AdEventType.PAID, (e) => paid('rewarded', id, e));
         ad.addAdEventListener(RewardedAdEventType.LOADED, () => {
           this.rewardLoading = false;
           this.rewardLoaded = true;

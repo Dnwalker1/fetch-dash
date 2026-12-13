@@ -1654,6 +1654,7 @@ export class GameScene extends Phaser.Scene {
     if (this.level.id === 1 && !tutorialDone()) {
       // First run: the game stops at a fence, a branch and a squirrel to show each move
       this.tut = { step: 0, since: 0 };
+      track('tutorial_begin');
       this.obstacleQueue = [...TUTORIAL_OBSTACLES];
     } else if (this.boss) {
       this.startBoss();
@@ -3010,6 +3011,7 @@ export class GameScene extends Phaser.Scene {
       // all done: from here on it's a normal run
       this.tut = undefined;
       setTutorialDone(true);
+      track('tutorial_complete');
       this.time.delayedCall(900, () => this.toast('You\u2019re ready. Fetch that ball!', this.darkSky ? '#fff8e8' : '#1d2b1f'));
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
@@ -4820,8 +4822,10 @@ export class GameScene extends Phaser.Scene {
       this.weather.forEach((w) => w.resume());
       this.endRun('Bonk!');
     };
+    track('save_me_offer', { level: this.level.id, video, treats: this.progress.bonusTreats >= SAVE_ME.treats });
     openSaveMe(this.cardHost(), { price: SAVE_ME.treats, video, seconds: SAVE_ME.seconds }, {
       treats: () => {
+        track('save_me_treats', { level: this.level.id, price: SAVE_ME.treats });
         this.progress.bonusTreats -= SAVE_ME.treats;
         saveProgress(this.progress);
         unfreeze();
