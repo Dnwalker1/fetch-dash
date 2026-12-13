@@ -1,12 +1,21 @@
-// The neutral age screen, shown once before the first hero portrait.
-// Same words for everyone, no default month or year, and nothing says which
-// answer unlocks what. "Not now" keeps nothing, so it's asked next time.
+// The neutral age screen: once on the first launch (13 Dec 2026), and again
+// before the first hero portrait if it wasn't answered then. Same words for
+// everyone, no default month or year, and nothing says which answer unlocks
+// what. "Not now" keeps nothing; until there's an answer the game treats the
+// player as under 13 (child-safe ads, grown-up check before purchases).
 
 import { bandFromBirth, type AgeBand } from '../hero/age';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export function openAgeGate(onAnswer: (band: AgeBand) => void): void {
+export interface AgeGateOpts {
+  /** the heading (default: the hero portrait one) */
+  title?: string;
+  /** runs when the player closes it without an answer */
+  onSkip?: () => void;
+}
+
+export function openAgeGate(onAnswer: (band: AgeBand) => void, opts: AgeGateOpts = {}): void {
   document.querySelector('#ui .limitpop')?.remove();
   const now = new Date();
   const years = Array.from({ length: 100 }, (_, i) => now.getFullYear() - i);
@@ -15,7 +24,7 @@ export function openAgeGate(onAnswer: (band: AgeBand) => void): void {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.innerHTML = `<div class="box">
-      <h2>Before your first hero portrait</h2>
+      <h2>${opts.title ?? 'Before your first hero portrait'}</h2>
       <p>When were you born?</p>
       <div class="when">
         <select class="month" aria-label="Month"><option value="">Month</option>${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select>
@@ -34,9 +43,13 @@ export function openAgeGate(onAnswer: (band: AgeBand) => void): void {
   month.addEventListener('change', ready);
   year.addEventListener('change', ready);
   const close = () => box.remove();
-  box.querySelector('.close')!.addEventListener('click', close);
+  const skip = () => {
+    close();
+    opts.onSkip?.();
+  };
+  box.querySelector('.close')!.addEventListener('click', skip);
   box.addEventListener('click', (e) => {
-    if (e.target === box) close();
+    if (e.target === box) skip();
   });
   ok.addEventListener('click', () => {
     if (ok.disabled) return;

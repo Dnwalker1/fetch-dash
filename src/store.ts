@@ -14,6 +14,7 @@ import { rewardedReady, showRewarded } from './ads';
 import { HeroError, LIVE, messageFor, requestCoupon } from './hero/api';
 import { grantItem } from './wardrobe';
 import { track } from './analytics';
+import { remoteBool, remoteNum } from './remote';
 
 // ---------------------------------------------------------------------------
 // Videos for treats. Don's rule (Dec 6): a video is worth 1 cent to the
@@ -21,10 +22,14 @@ import { track } from './analytics';
 // $3 coupon), so a video gives 10 treats, about what the video earns.
 
 export const VIDEO_REWARDS = {
-  /** treats for one "watch a video" (Treats card and the run end card) */
-  freeTreats: 10,
-  /** videos a day on the Treats card */
-  perDay: 5,
+  /** treats for one "watch a video" (Treats card and the run end card); 10, or Remote Config video_treats */
+  get freeTreats(): number {
+    return remoteNum('video_treats');
+  },
+  /** videos a day on the Treats card; 5, or Remote Config videos_per_day */
+  get perDay(): number {
+    return remoteNum('videos_per_day');
+  },
 };
 
 const FREE_KEY = 'fetch-dash-free-videos';
@@ -140,6 +145,12 @@ export interface Product {
   label: string;
   /** treats a pack adds; 0 for Remove ads */
   treats: number;
+  /** Wardrobe items a pack adds too (wardrobe.ts UNLOCKS ids) */
+  items?: string[];
+  /** offered once per player: gone from the Treats card after it's bought */
+  once?: boolean;
+  /** the line under its name on the Treats card */
+  blurb?: string;
 }
 
 /** The store product IDs Don creates in Play Console, App Store Connect and RevenueCat. */
@@ -148,7 +159,45 @@ export const PRODUCTS: Product[] = [
   { id: 'fd_treats_3000', label: '3,000 treats', treats: 3000 },
   { id: 'fd_treats_10000', label: '10,000 treats', treats: 10000 },
   { id: 'fd_remove_ads', label: 'Remove ads', treats: 0 },
+  // One-time packs (13 Dec 2026, review action 5). Hidden until Don creates the
+  // products in Play Console, App Store Connect and RevenueCat (no price, no row).
+  {
+    id: 'fd_starter_pack',
+    label: 'Starter pack',
+    treats: 2500,
+    items: ['color-gold', 'ball-cap'],
+    once: true,
+    blurb: '2,500 treats, the gold color and the ball cap. Once per player.',
+  },
+  {
+    id: 'fd_hero_pack',
+    label: 'Hero pack',
+    treats: 6000,
+    items: ['color-orange', 'color-teal', 'color-navy', 'color-black', 'color-white', 'color-gold', 'sunglasses'],
+    once: true,
+    blurb: '6,000 treats, all 6 special colors and the sunglasses. Once per player.',
+  },
 ];
+
+const PACKS_KEY = 'fetch-dash-packs';
+
+/** The one-time packs this player has bought. */
+export function packsBought(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PACKS_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function addPackBought(id: string): void {
+  try {
+    localStorage.setItem(PACKS_KEY, JSON.stringify([...new Set([...packsBought(), id])]));
+  } catch {
+    // shown again; buying it again still adds what it says
+  }
+}
 
 export interface StoreStatus {
   /** the app's store is set up and answering */
@@ -274,6 +323,8 @@ function applyGrant(g: Grant): boolean {
   // remember the transaction first, so a crash between the two can't add it twice
   if (!addSeen(g.txn)) return false;
   p.bonusTreats += product.treats;
+  product.items?.forEach(grantItem);
+  if (product.once) addPackBought(product.id);
   saveProgress(p);
   [...grantListeners].forEach((fn) => fn(product));
   return true;
@@ -308,7 +359,8 @@ export const COUPON = { treats: 3000, dollars: 3, minimum: 25 };
  * and testGameCoupon made a real code on 8 Dec 2026. A build with VITE_COUPONS=0
  * switches them back to "Coming soon".
  */
-export const COUPONS_ON = LIVE && import.meta.env.VITE_COUPONS !== '0';
+/** Coupons are on (Remote Config coupons_on can switch them off, never on in a build without them). */
+export const couponsOn = (): boolean => LIVE && import.meta.env.VITE_COUPONS !== '0' && remoteBool('coupons_on');
 
 export interface SavedCoupon {
   code: string;
@@ -358,7 +410,7 @@ export async function getCoupon(p: Progress): Promise<{ coupon: SavedCoupon; spe
   const had = couponThisMonth();
   if (had) return { coupon: had, spent: false };
   if (p.bonusTreats < COUPON.treats) throw new HeroError('short', `You need ${COUPON.treats.toLocaleString()} treats.`);
-  if (!COUPONS_ON) throw new HeroError('coupon_unavailable', messageFor('coupon_unavailable'));
+  if (!couponsOn()) throw new HeroError('coupon_unavailable', messageFor('coupon_unavailable'));
   track('coupon_request');
   const a = await requestCoupon();
   const known = savedCoupons().some((c) => c.code === a.code);

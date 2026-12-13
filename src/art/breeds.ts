@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { neckLayers, wearsNeck, type NeckPick } from './neck';
+import { SPECIAL_COLORS } from './specialColors';
 import { darkCoat, faceLayers, type FacePick } from './face';
 import { backLayers, type BackPick } from './cape';
 import { isMyPetLayer, myPetLayer, myPetMeta, myPetUrl } from '../mypet/frames';
@@ -559,7 +560,8 @@ export const BREEDS: Breed[] = [
   },
 ];
 
-export const BANDANAS: Record<string, number> = {
+/** The six free bandana colors, then the special colors bought in the Wardrobe (specialColors.ts). */
+export const FREE_BANDANAS: Record<string, number> = {
   red: 0xc8362e,
   blue: 0x2f6fb5,
   green: 0x3e8e4e,
@@ -567,6 +569,7 @@ export const BANDANAS: Record<string, number> = {
   purple: 0x7a4fa8,
   pink: 0xe07aa6,
 };
+export const BANDANAS: Record<string, number> = { ...FREE_BANDANAS, ...SPECIAL_COLORS };
 
 const FEATURE_TINT: Record<Feature, number> = { chest: 0xf7f3ec, socks: 0xf7f3ec, blaze: 0xf7f3ec, tailtip: 0xf4efe6, muzzle: 0xd9d3ca };
 /** Swatch for painted black coats on the coat chips. */

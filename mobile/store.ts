@@ -21,6 +21,9 @@ export const PACKS: Record<string, number> = {
   fd_treats_1000: 1000,
   fd_treats_3000: 3000,
   fd_treats_10000: 10000,
+  // one-time packs (13 Dec 2026): treats plus Wardrobe items, which the game adds (src/store.ts)
+  fd_starter_pack: 2500,
+  fd_hero_pack: 6000,
 };
 export const REMOVE_ADS = 'fd_remove_ads';
 /**

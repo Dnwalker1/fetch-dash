@@ -1,3 +1,5 @@
+import { remoteNum } from './remote';
+
 // All the numbers that shape how the game feels live here,
 // so they are easy to tune while play-testing.
 
@@ -318,7 +320,11 @@ export const STREAK = { steps: [10, 25, 50] };
 
 /** Save me: keep going once a run after the last paw (treats from the jar, or a video in the app). */
 export const SAVE_ME = {
-  treats: 200, // what keeping going costs from the treat jar (Don, 7 Dec: a 200-treat second chance)
+  /** what keeping going costs from the treat jar (Don, 7 Dec: a 200-treat
+   * second chance; Remote Config save_me_treats can change it, src/remote.ts) */
+  get treats(): number {
+    return remoteNum('save_me_treats');
+  },
   seconds: 6, // the card closes by itself ("no thanks") after this long
   safeMs: 2500, // then the pet blinks and can't be bumped for this long
   clearPx: 520, // obstacles this close ahead are cleared away

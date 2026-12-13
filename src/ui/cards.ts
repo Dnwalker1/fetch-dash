@@ -1,6 +1,7 @@
 import { CHALLENGE_TREATS, challengeLine, challengesFor } from '../challenges';
 import './cards.css';
-import { ding } from '../audio/sfx';
+import { ding, isMuted, setMuted } from '../audio/sfx';
+import { isMusicOn, setMusicOn } from '../audio/music';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl, petCardUrl } from '../art/petLook';
@@ -14,6 +15,12 @@ import { HERO_STEPS, HeroError, LIVE, checkName, knownNameVerdict, type NameVerd
 import { makeDemoPortrait, matchPalette } from '../hero/demo';
 import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age';
 import { openAgeGate } from './ageGate';
+import { grownUpCheck } from './grownUp';
+import { remoteStr } from '../remote';
+import { colorUnlockId } from '../art/specialColors';
+import { moveCodeOn } from '../cloudSave';
+import { maybeAskRating, nudgesOn, planReminders, remindState, setReminders, shouldOfferReminders } from '../nudges';
+import { openMoveIn, openMoveOut } from './cloudUi';
 import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
@@ -24,7 +31,7 @@ import { cardWear, cardWearNow, wearsOnCard } from './cardWear';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
-import { UNLOCKS, claimItem, grantItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow } from '../wardrobe';
+import { UNLOCKS, claimItem, grantItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow, type Unlock } from '../wardrobe';
 import {
   MAX_PETS,
   PORTRAITS_PER_PET,
@@ -59,10 +66,13 @@ import {
 } from '../hero/store';
 import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
+import { shareLabel } from '../share';
+import { shareHeroPicture } from './sharePic';
 import {
   COUPON,
-  COUPONS_ON,
+  couponsOn,
   PRODUCTS,
+  packsBought,
   VIDEO_REWARDS,
   buy,
   couponThisMonth,
@@ -210,6 +220,8 @@ let keyHandler: ((e: KeyboardEvent) => void) | undefined;
 let photoFile: Blob | undefined;
 let photoUrl: string | undefined;
 let lastError = '';
+/** the pet maker step last counted (maker_step), -1 once it's closed */
+let lastMakerStep = -1;
 let serverCountChecked = false;
 
 function ui(): HTMLDivElement {
@@ -363,6 +375,11 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   if (opts.step !== undefined) setupStep = Math.max(0, Math.min(STEPS.length - 1, opts.step));
   const step = setupStep;
   const stepName = STEPS[step];
+  // the pet maker's funnel: each step once per visit to it
+  if (lastMakerStep !== step) {
+    lastMakerStep = step;
+    track('maker_step', { step: step + 1, name: stepName });
+  }
   // Once per visit, take the server's count of free portraits (it's the one
   // that counts) and redraw the card if it differs from the device's.
   if (LIVE && !serverCountChecked) {
@@ -506,6 +523,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     // the colored bandana: breed dogs and every cat (cats' bandanas were painted for all 7 cat bodies on 4 Dec)
     const chips = (on: string | undefined, attr: string) =>
       `<div class="field">Bandana <div class="chips"><button class="chip coat none${on ? '' : ' on'}" ${attr}="" title="No bandana" aria-label="No bandana"></button>${Object.entries(BANDANAS)
+        // special colors once bought in the Wardrobe (specialColors.ts)
+        .filter(([k]) => !colorUnlockId(k) || isUnlocked(colorUnlockId(k)!, host.progress()))
         .map(([k, v]) => `<button class="chip coat${on === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)} bandana" style="--coat:${hexOf(v)}"></button>`)
         .join('')}</div>${c.neck ? '<span class="note">Off while a Wardrobe neck item is on.</span>' : ''}</div>`;
     const bandanas =
@@ -513,7 +532,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         ? chips(dog.bandana, 'data-bandana')
         : c.species === 'cat'
           ? chips(c.catBandana, 'data-cat-bandana')
-          : `<p class="note">Bandanas come to Chewy with Elon's next pictures.</p>`;
+          : `<p class="note">Chewy always wears his own blue bandana.</p>`;
     pane = `<h2>Extras</h2>
       <label class="sloth"><input type="checkbox"${slothRides(c) ? ' checked' : ''} />
         <img src="art/sloth/side.webp" alt="" />
@@ -833,6 +852,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   const finish = () => {
     keepName();
     markPetDesigned();
+    lastMakerStep = -1;
+    track('maker_done', { species: host.choice().species });
     const h = loadHero();
     if (!h?.name) saveHero({ ...(h ?? {}), name: '' });
     setupStep = 0;
@@ -843,6 +864,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
   r.querySelector('.skip')?.addEventListener('click', () => {
     keepName();
     setupStep = 0;
+    lastMakerStep = -1;
+    track('maker_skip');
     host.play(host.progress().current);
   });
   r.querySelector<HTMLInputElement>('.sloth:not(.nameack) input')?.addEventListener('change', (e) => {
@@ -1114,6 +1137,7 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         let hx: number;
         let hy: number;
         let size = TOPPER.size.dog;
+        let lean = 0;
         if (slothBox) {
           const cr = TOPPER.slothCrown.side;
           // the crown point turned with him about his seat
@@ -1126,16 +1150,20 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         } else {
           const alpha = new Uint8Array(w * h);
           for (let i = 0; i < w * h; i++) alpha[i] = data[i * 4 + 3];
-          const cr = crownFromAlpha(alpha, w, h, false, Math.max(2, Math.round(TOPPER.skull * petH)));
+          const cr = crownFromAlpha(alpha, w, h, false, Math.max(2, Math.round(TOPPER.skull * petH)), true);
           if (!cr) return;
           hx = cr.x;
           hy = cr.y + TOPPER.sink.side * petH;
+          lean = cr.tilt ?? 0;
         }
         const hh = size * petH;
         const hw = hh * (hat.naturalWidth / hat.naturalHeight);
         hat.style.width = `${(hw / w) * 100}%`;
         hat.style.left = `${((hx - TOPPER.seat.side.x * hw) / w) * 100}%`;
         hat.style.top = `${((hy - TOPPER.seat.side.y * hh) / h) * 100}%`;
+        // turned about its seat, along the slope of the skull
+        hat.style.transformOrigin = `${TOPPER.seat.side.x * 100}% ${TOPPER.seat.side.y * 100}%`;
+        hat.style.transform = Math.abs(lean) > 0.01 ? `rotate(${lean}rad)` : '';
         hat.style.visibility = '';
       }
     };
@@ -1543,6 +1571,8 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   const p = host.progress();
   const c = host.choice();
   const name = displayName(hero, c.species);
+  // the waiting reminders start again from now (nudges.ts)
+  planReminders(p, cap(name));
   const l = levelById(p.current);
   const toClaim = missionsToClaim(p);
   // The boss that stands in the way is what Play starts (the map still has every open level)
@@ -1574,7 +1604,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>`
           : ''
       }
-      ${opts.reveal ? "" : guideNote(hero, name)}
+      ${opts.reveal ? "" : guideNote(hero, name) || newsNote()}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1606,7 +1636,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
-  const meet = r.querySelector<HTMLElement>('.meet:not(.guide)');
+  const meet = r.querySelector<HTMLElement>('.meet:not(.guide):not(.news)');
   const shutMeet = () => {
     if (!meet?.isConnected || meet.classList.contains('gone')) return;
     meet.classList.add('gone');
@@ -1632,7 +1662,32 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
     guide.classList.add('gone');
     setTimeout(() => guide.remove(), 300);
   });
+  const news = r.querySelector<HTMLElement>('.news');
+  news?.querySelector('.shut')?.addEventListener('click', () => {
+    try {
+      localStorage.setItem(NEWS_SEEN_KEY, remoteStr('home_message'));
+    } catch {
+      // shown again next time
+    }
+    news.classList.add('gone');
+    setTimeout(() => news.remove(), 300);
+  });
   bindOpeners(r, host);
+}
+
+// The home screen's note from Remote Config (home_message, 13 Dec 2026): a
+// line Don can change without a store update. Closed, it stays away until
+// the message changes.
+const NEWS_SEEN_KEY = 'fetch-dash-news-seen';
+function newsNote(): string {
+  const msg = remoteStr('home_message');
+  if (!msg) return '';
+  try {
+    if (localStorage.getItem(NEWS_SEEN_KEY) === msg) return '';
+  } catch {
+    // show it
+  }
+  return `<div class="meet news" role="status"><div class="words">${esc(msg)}</div><button class="shut" aria-label="Close">×</button></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1717,6 +1772,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'awards') openAwards(host);
       else if (to === 'missions') openMissions(host);
       else if (to === 'home') openHome(host);
+      if (to && to !== 'home') track('card_open', { card: to });
     }),
   );
 }
@@ -1773,6 +1829,25 @@ export function openMissions(host: CardHost): void {
 /** A note on the Wardrobe card after tapping a locked item: what it takes, and a Buy button for treat items. */
 let wardrobeNote: { id: string; text: string; buy?: number } | undefined;
 
+/** The seasonal shelf: this month's free item, and the next one coming (wardrobe.ts 'month' items). */
+function seasonalShelf(p: Progress, now = new Date()): string {
+  const months = Object.entries(UNLOCKS).filter((e): e is [string, Extract<Unlock, { kind: 'month' }>] => e[1].kind === 'month');
+  if (!months.length) return '';
+  const label = (id: string) => topperById(id)?.label ?? neckItemById(id)?.label ?? id;
+  const m = now.getMonth();
+  const here = months.filter(([, u]) => u.month === m);
+  const next = months
+    .filter(([, u]) => u.month !== m)
+    .sort((a, b) => ((a[1].month - m + 12) % 12) - ((b[1].month - m + 12) % 12))[0];
+  const owned = ownedItems();
+  const nowLine = here.length
+    ? here.map(([id]) => `${owned.has(id) ? '✓ ' : ''}<b>${esc(label(id))}</b>${owned.has(id) ? ' is yours' : ' is free this month, tap it below'}`).join(' · ')
+    : 'Nothing this month';
+  const nextLine = next ? ` · Next: <b>${esc(label(next[0]))}</b> in ${esc(next[1].name)}` : '';
+  void p;
+  return `<div class="row seasonal"><div class="grow">🗓 <b>Seasonal shelf</b>: ${nowLine}${nextLine}<br><small>Seasonal items are free in their month and yours to keep.</small></div></div>`;
+}
+
 export function openWardrobe(host: CardHost): void {
   const c = host.choice();
   const p = host.progress();
@@ -1805,7 +1880,12 @@ export function openWardrobe(host: CardHost): void {
   // (each color row says whose colors they are, so it isn't read as the item just above it)
   const chips = (attr: string, colors: Record<string, number>, cur: string | undefined, whose = '') =>
     `<div class="chips">${whose ? `<span class="chips-for">${esc(whose)} color</span>` : ''}${Object.entries(colors)
-      .map(([k, v]) => `<button class="chip coat${cur === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)}" style="--coat:${hexOf(v)}"></button>`)
+      .map(([k, v]) => {
+        // a special color not bought yet: a padlock, and a tap says its price (specialColors.ts)
+        const id = colorUnlockId(k);
+        const lock = id && !open(id) ? ` data-color-lock="${id}" data-label="${cap(k)} color"` : '';
+        return `<button class="chip coat${cur === k ? ' on' : ''}${lock ? (canBuy(id!) ? ' forsale' : ' locked') : ''}" ${attr}="${k}"${lock} title="${cap(k)}${lock ? ` · ${unlockHint(id!, p)}` : ''}" aria-label="${cap(k)}${lock ? ' (locked)' : ''}" style="--coat:${hexOf(v)}"></button>`;
+      })
       .join('')}</div>`;
 
   // hats (one picture fits every pet, so any pet can wear one)
@@ -1819,7 +1899,11 @@ export function openWardrobe(host: CardHost): void {
   const neckOn = c.neck?.id;
   const bandanas = dog
     ? Object.entries(BANDANAS)
-        .map(([k, v]) => `<button class="item${!neckOn && dog.bandana === k ? ' on' : ''}" data-bandana="${k}"><span class="swatch" style="background:${hexOf(v)}"></span><span>${cap(k)}</span></button>`)
+        .map(([k, v]) => {
+          const id = colorUnlockId(k);
+          const lock = id && !open(id);
+          return `<button class="item${!neckOn && dog.bandana === k ? ' on' : ''}${lock ? (canBuy(id!) ? ' forsale' : ' locked') : ''}" data-bandana="${k}"${lock ? ` data-color-lock="${id}" data-label="${cap(k)} color"` : ''}><span class="swatch" style="background:${hexOf(v)}"></span><span>${cap(k)}</span>${id ? tag(id) : ''}</button>`;
+        })
         .join('')
     : '';
   const neck = fits
@@ -1840,6 +1924,7 @@ export function openWardrobe(host: CardHost): void {
     'wardrobe',
     'Wardrobe',
     `<div class="tryon">${petPicture(c, 'try')}<div class="who"><b>${esc(cap(displayName(loadHero(), c.species)))}</b><p>Tap something to put it on. You'll see it on the trail.</p></div></div>
+     ${seasonalShelf(p)}
      <h2>Hats</h2><div class="items">${hats}</div>${hatColor}
      ${neck ? `<h2>Neck</h2><div class="items">${neck}</div>${neckColor}` : ''}
      ${face || back ? `<h2>Face and back</h2><div class="items">${face}${back}${sloth}</div>${backColor}` : `<h2>Rider</h2><div class="items">${sloth}</div>`}
@@ -1895,7 +1980,14 @@ export function openWardrobe(host: CardHost): void {
     host.setChoice(f(host.choice()));
     openWardrobe(host);
   };
-  const on = (sel: string, f: (b: HTMLButtonElement) => void) => r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
+  // a special color not bought yet: says its price (or offers to buy it) instead of putting it on
+  const on = (sel: string, f: (b: HTMLButtonElement) => void) =>
+    r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.colorLock && locked(b, b.dataset.colorLock)) return;
+        f(b);
+      }),
+    );
   on('[data-topper]', (b) => {
     const id = b.dataset.topper;
     if (locked(b, id)) return;
@@ -1971,11 +2063,11 @@ export function openTreats(host: CardHost): void {
          <span class="code">${esc(mine.code)}</span> <button class="btn link copycode">Copy</button><br>
          <small>Use it at goodwookie.com by ${when(mine.expires)} on an order of $${COUPON.minimum} or more. Your next coupon: ${when(nextCouponDate().toISOString())}.</small></div>
          <a class="btn gold" href="${shopUrl('coupon')}" target="_blank" rel="noopener">Shop →</a></div>`
-    : `<div class="row warm"><div class="grow"><b>Treat rewards</b>${COUPONS_ON ? '' : ' <span class="soon-tag">Coming soon</span>'}<br>
+    : `<div class="row warm"><div class="grow"><b>Treat rewards</b>${couponsOn() ? '' : ' <span class="soon-tag">Coming soon</span>'}<br>
          <small>${COUPON.treats.toLocaleString()} treats get you a $${COUPON.dollars} Design Your Pet coupon, for a shirt or hoodie with your hero on it. One a month.</small>
          <div class="bar"><span style="width:${pct}%"></span></div>
          <small>${toGo ? `${toGo.toLocaleString()} to go` : 'You have enough!'}</small></div>
-         ${COUPONS_ON && !toGo ? '<button class="btn gold getcoupon">Get my coupon</button>' : ''}</div>`;
+         ${couponsOn() && !toGo ? '<button class="btn gold getcoupon">Get my coupon</button>' : ''}</div>`;
 
   const videoRow = app
     ? `<div class="row"><div class="grow"><b>Free treats</b><br><small>Watch a short video for ${VIDEO_REWARDS.freeTreats} ${cat ? 'fish' : 'treats'}. ${left ? `${left} left today.` : 'Come back tomorrow for more.'}</small></div>
@@ -1987,7 +2079,10 @@ export function openTreats(host: CardHost): void {
     ? '<div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>In the Fetch Dash app for Android and iPhone.</small></div></div>'
     : !st.ready
       ? '<div class="row"><div class="grow"><b>Treat packs and Remove ads</b><br><small>The store is loading. Check your connection.</small></div></div>'
-      : PRODUCTS.filter((x) => x.treats > 0 && price(x.id))
+      : PRODUCTS.filter((x) => x.items && price(x.id) && !(x.once && packsBought().includes(x.id)))
+          .map((x) => `<div class="row warm pack"><div class="grow"><b>⭐ ${x.label}</b><br><small>${esc(x.blurb ?? '')}</small></div><button class="btn gold buy" data-product="${x.id}">${esc(price(x.id)!)}</button></div>`)
+          .join('') +
+        PRODUCTS.filter((x) => x.treats > 0 && !x.items && price(x.id))
           .map((x) => `<div class="row"><div class="grow"><b>${x.label}</b></div><button class="btn primary buy" data-product="${x.id}">${esc(price(x.id)!)}</button></div>`)
           .join('') +
         (st.removeAds
@@ -2019,18 +2114,21 @@ export function openTreats(host: CardHost): void {
   };
   // The app's store can answer after the card opens, and a pack's treats arrive on their own
   const offStatus = onStoreStatus(() => again());
-  const offGrant = onGrant((x) => again(`Thank you! ${x.label} added to your jar.`));
+  const offGrant = onGrant((x) => again(x.items ? `Thank you! ${x.label}: treats in your jar, new items in the Wardrobe.` : `Thank you! ${x.label} added to your jar.`));
   r.querySelector('.watch')?.addEventListener('click', (e) => {
     (e.currentTarget as HTMLButtonElement).disabled = true;
     watchForTreats(p, (got) => again(got ? `+${got} treats!` : 'The video was closed early, so no treats this time.'));
   });
   r.querySelectorAll<HTMLButtonElement>('.buy').forEach((b) =>
     b.addEventListener('click', () => {
-      b.disabled = true;
-      buy(b.dataset.product!, (res) => {
-        // a pack's treats come separately, as a grant
-        if (res === 'ok') return b.dataset.product === 'fd_remove_ads' ? again('Ads removed. Thank you!') : undefined;
-        again(res === 'pending' ? 'Your purchase is waiting for approval. The treats arrive once it goes through.' : res === 'failed' ? "That didn't go through. You weren't charged." : undefined);
+      // a grown-up first, for players under 13 (or who haven't said)
+      grownUpCheck('purchase', () => {
+        b.disabled = true;
+        buy(b.dataset.product!, (res) => {
+          // a pack's treats come separately, as a grant
+          if (res === 'ok') return b.dataset.product === 'fd_remove_ads' ? again('Ads removed. Thank you!') : undefined;
+          again(res === 'pending' ? 'Your purchase is waiting for approval. The treats arrive once it goes through.' : res === 'failed' ? "That didn't go through. You weren't charged." : undefined);
+        });
       });
     }),
   );
@@ -2104,7 +2202,7 @@ export function openMerch(host: CardHost): void {
          <p class="small printnote">${merchPrint === 'back' ? 'Big on the back, with the Goodwookie logo on the left chest.' : 'On the front, with the Goodwookie logo on the left sleeve.'}</p>
          <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
          ${why ? `<p class="small why">${why}</p>` : ''}
-         <p class="small">${COUPONS_ON ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
+         <p class="small">${couponsOn() ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
      </div>`,
   );
@@ -2169,12 +2267,19 @@ export function openAwards(host: CardHost): void {
 }
 
 export function openSettings(host: CardHost): void {
+  const seg = (field: string, value: string, items: [string, string][]) =>
+    items.map(([v, label]) => `<button class="seg${value === v ? ' on' : ''}" data-${field}="${v}">${label}</button>`).join('');
   const r = homeCard(
     host,
     'settings',
     'Settings',
-    `<div class="actions left">
+    `<div class="field">Sound <div class="segs">${seg('sound', isMuted() ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div></div>
+     <div class="field">Music <div class="segs">${seg('music', isMusicOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>
+     ${nudgesOn() ? `<div class="field">Reminders <div class="segs">${seg('remind', remindState() === 'on' ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>` : ''}
+     <div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
+       ${inAppStore() ? '<button class="btn ghost restore">Restore purchases</button>' : ''}
+       ${moveCodeOn() ? '<button class="btn ghost moveout">Move to a new phone</button><button class="btn ghost movein">I have a move code</button>' : ''}
        <a class="btn ghost" href="${shopUrl('settings')}" target="_blank" rel="noopener">Design Your Pet</a>
        <a class="btn ghost feedback" href="${esc(feedbackUrl())}">Send feedback</a>
      </div>
@@ -2183,7 +2288,36 @@ export function openSettings(host: CardHost): void {
      <div class="actions left privacyrow"></div>`,
   );
   addPrivacyButton(r.querySelector('.privacyrow'));
+  // the same switches as the speaker button in a run (sound off silences the music too)
+  r.querySelectorAll<HTMLButtonElement>('[data-sound]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setMuted(b.dataset.sound === 'off');
+      openSettings(host);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-music]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setMusicOn(b.dataset.music === 'on');
+      openSettings(host);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-remind]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const name = displayName(loadHero(), host.choice().species);
+      setReminders(b.dataset.remind === 'on', host.progress(), cap(name), () => openSettings(host));
+    }),
+  );
+  r.querySelector('.restore')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    b.textContent = 'Checking…';
+    restorePurchases((res) => {
+      b.textContent = res === 'ok' ? (storeStatus().removeAds ? 'Remove ads is back on' : 'Nothing to restore') : "Couldn't reach the store";
+    });
+  });
   r.querySelector('.feedback')?.addEventListener('click', () => track('feedback_open'));
+  r.querySelector('.moveout')?.addEventListener('click', () => openMoveOut());
+  r.querySelector('.movein')?.addEventListener('click', () => openMoveIn());
   r.querySelector('.tut')?.addEventListener('click', () => {
     setTutorialDone(false);
     host.play(1);
@@ -2491,7 +2625,45 @@ export function openSaveMe(
   timer = window.setTimeout(once(on.no, true), opts.seconds * 1000);
 }
 
+/** A happy end card may ask for a store rating; a Daily Trail win may offer reminders (nudges.ts). */
+function afterRunNudges(host: CardHost, res: RunResult): void {
+  if (!res.won) return;
+  const p = host.progress();
+  if (res.boss) maybeAskRating(p, 'boss');
+  else if (!res.daily && res.stars === 3) maybeAskRating(p, 'stars');
+  else if (res.daily && shouldOfferReminders()) setTimeout(() => offerReminders(host), 1400);
+}
+
+/** Once, after a Daily Trail win: "Want a reminder?" Settings can change it later. */
+function offerReminders(host: CardHost): void {
+  if (!shouldOfferReminders() || document.querySelector('#ui .limitpop')) return;
+  const name = cap(displayName(loadHero(), host.choice().species));
+  const box = document.createElement('div');
+  box.className = 'limitpop cloudpop remindpop';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.innerHTML = `<div class="box">
+      <h2>Keep the streak going?</h2>
+      <p>We can remind you when tomorrow's Daily Trail is ready, around 6 PM. Only if you haven't played yet.</p>
+      <div class="actions">
+        <button class="btn ghost close">No thanks</button>
+        <button class="btn primary ok">Remind me</button>
+      </div>
+      <p class="small">You can change this in Settings.</p>
+    </div>`;
+  box.querySelector('.close')!.addEventListener('click', () => {
+    setReminders(false, host.progress(), name);
+    box.remove();
+  });
+  box.querySelector('.ok')!.addEventListener('click', () => {
+    box.remove();
+    setReminders(true, host.progress(), name);
+  });
+  (document.querySelector('#ui') ?? document.body).appendChild(box);
+}
+
 export function openEnd(host: CardHost, res: RunResult): void {
+  afterRunNudges(host, res);
   if (res.boss) {
     openBossEnd(host, res);
     return;
@@ -2557,7 +2729,8 @@ export function openEnd(host: CardHost, res: RunResult): void {
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
             ${shopButton(hero, name, res.won ? 'end-won' : 'end')}
-            ${hero?.portrait ? '<button class="btn link savepic">⬇ Save picture</button>' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+            <button class="btn link savepic">📤 ${shareLabel()}</button>
+            ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
             ${hero?.source === 'live' && hero.designId ? '<button class="btn link report">Report picture</button>' : ''}
           </div>
         </div>
@@ -2586,7 +2759,17 @@ export function openEnd(host: CardHost, res: RunResult): void {
     });
   });
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
-  r.querySelector('.savepic')?.addEventListener('click', () => void savePicture(hero!, name, level.name, res));
+  r.querySelector('.savepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: res.won ? `${cap(name)} finished ${level.name}!` : `${cap(name)} ran ${Math.min(res.meters, level.goalMeters)} m on ${level.name}`,
+      line2: `Score ${res.score.toLocaleString()}  ·  ${res.stars} of 3 stars  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: res.won ? 'end-won' : 'end',
+      sloth: slothWanted() ? (res.won ? 'cheer' : 'side') : undefined,
+    }),
+  );
   r.querySelector('.report')?.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
@@ -2655,6 +2838,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
             ${shopButton(hero, name, 'daily')}
+            ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
           </div>
         </div>
       </div>
@@ -2666,6 +2850,17 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rerun')?.addEventListener('click', () => adBreak(() => host.playDaily!()));
+  r.querySelector('.sharepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `${cap(name)} ran today's Daily Trail!`,
+      line2: `${d.streak} day${d.streak === 1 ? '' : 's'} in a row  ·  Score ${res.score.toLocaleString()}  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: 'daily',
+      sloth: slothWanted() ? 'cheer' : undefined,
+    }),
+  );
   r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openHome(host)));
 }
 
@@ -2742,6 +2937,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
             ${shopButton(hero, name, res.won ? 'boss-won' : 'boss')}
+            ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
           </div>
         </div>
@@ -2754,6 +2950,18 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => host.playBoss!(b.id)));
+  r.querySelector('.sharepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `${cap(name)} beat ${b.name}!`,
+      line2: `Got the ball back  ·  Score ${res.score.toLocaleString()}  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: 'boss-won',
+      sloth: slothWanted() ? 'cheer' : undefined,
+      beside: host.bossPic?.(endPic) ?? `./art/boss/${endPic}.webp`,
+    }),
+  );
   r.querySelector('.skipbonus')?.addEventListener('click', () => adBreak(toNext));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
     adBreak(() => {
@@ -2846,43 +3054,6 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
       openHome(host);
     }),
   );
-}
-
-/** Portrait plus a strip with the result, saved as a picture to share. */
-async function savePicture(hero: Hero, name: string, levelName: string, res: RunResult): Promise<void> {
-  try {
-    const img = await loadImage(hero.portrait!);
-    const S = 960;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S + 150;
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0, S, S);
-    g.fillStyle = '#16202A';
-    g.fillRect(0, S, S, 150);
-    g.fillStyle = '#C79A3E';
-    g.fillRect(0, S, S, 6);
-    g.fillStyle = '#EFE3C6';
-    g.textAlign = 'center';
-    g.font = 'bold 44px Arial, sans-serif';
-    const who = cap(name);
-    g.fillText(res.won ? `${who} finished ${levelName}!` : `${who} ran ${res.meters} m on ${levelName}`, S / 2, S + 66);
-    g.font = '28px Arial, sans-serif';
-    g.fillStyle = '#D9C8A2';
-    g.fillText(`Score ${res.score}  ·  Fetch Dash by Goodwookie`, S / 2, S + 116);
-    // the sloth came along: he waves from the corner, over the edge of the portrait (arms up on a win)
-    if (slothWanted()) {
-      const sloth = await loadImage(`art/sloth/${res.won ? 'cheer' : 'side'}.webp`).catch(() => undefined);
-      if (sloth) g.drawImage(sloth, S - 200, S - 150, 190, 190);
-    }
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/jpeg', 0.9);
-    a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-fetch-dash.jpg`;
-    a.click();
-  } catch {
-    // The picture can't be drawn here (another site's image); open it instead
-    window.open(hero.portrait, '_blank', 'noopener');
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3075,7 +3246,7 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
           <p class="credits">Fetch Dash · made by Goodwookie Productions · thanks for playing!</p>
           <div class="actions">
             <button class="btn ghost keep">Keep playing</button>
-            ${hero?.portrait ? '<button class="btn ghost share">Save picture</button>' : ''}
+            <button class="btn ghost share">📤 ${shareLabel()}</button>
             <button class="btn primary restart">↺ Start over</button>
           </div>
           <div class="shop">
@@ -3093,34 +3264,17 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
   r.querySelector('.keep')?.addEventListener('click', () => adBreak(() => openHome(host)));
   r.querySelector('.restart')?.addEventListener('click', () => openStartOver(host));
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
-  r.querySelector('.share')?.addEventListener('click', () => hero && void saveChampionPicture(hero, name));
+  r.querySelector('.share')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `🏆 ${cap(name)} beat Fetch Dash!`,
+      line2: 'Champion of the Boss Tower  ·  Fetch Dash by Goodwookie',
+      name,
+      where: 'tower',
+      gold: true,
+      sloth: slothWanted() ? 'cheer' : undefined,
+    }),
+  );
 }
 
-/** The hero portrait with a "beat Fetch Dash" strip, saved as a picture to share. */
-async function saveChampionPicture(hero: Hero, name: string): Promise<void> {
-  try {
-    const img = await loadImage(hero.portrait!);
-    const S = 960;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S + 170;
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0, S, S);
-    g.fillStyle = '#16202A';
-    g.fillRect(0, S, S, 170);
-    g.fillStyle = '#FFD34A';
-    g.fillRect(0, S, S, 8);
-    g.textAlign = 'center';
-    g.font = 'bold 50px Arial, sans-serif';
-    g.fillText(`🏆 ${cap(name)} beat Fetch Dash!`, S / 2, S + 78);
-    g.font = '28px Arial, sans-serif';
-    g.fillStyle = '#D9C8A2';
-    g.fillText('Champion of the Boss Tower  ·  Fetch Dash by Goodwookie', S / 2, S + 130);
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/jpeg', 0.9);
-    a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-champion.jpg`;
-    a.click();
-  } catch {
-    window.open(hero.portrait, '_blank', 'noopener');
-  }
-}

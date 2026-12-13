@@ -14,5 +14,6 @@ module.exports = {
         '@react-native-firebase/app': off,
         '@react-native-firebase/analytics': off,
         '@react-native-firebase/crashlytics': off,
+        '@react-native-firebase/remote-config': off,
       },
 };

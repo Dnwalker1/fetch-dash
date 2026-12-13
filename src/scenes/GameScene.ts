@@ -26,8 +26,12 @@ import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, 
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTER_REPLAY_CHEST, LETTERS, LEVELS, replayChestOpen, takeReplayChest, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
+import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
+import { openAgeGate } from '../ui/ageGate';
+import { checkBackup } from '../cloudSave';
+import { openWelcomeBack } from '../ui/cloudUi';
 import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
-import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperTint, wornTopper, type TopperView } from '../art/topper';
+import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperShadeKey, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
 import { dailyStreak, finishDaily, todaysRun, type DailyRun } from '../daily';
@@ -555,6 +559,8 @@ export class GameScene extends Phaser.Scene {
   /** the wardrobe topper on the pet's head (or the sloth's), and its untinted parts (see syncTopper) */
   private topper?: Phaser.GameObjects.Image;
   private topperDetail?: Phaser.GameObjects.Image;
+  /** the soft shadow the topper casts on the head, shown only over the pet (WebGL only) */
+  private topperShade?: Phaser.GameObjects.Image;
   /** the standing pet's height in its picture's pixels, which sizes the topper */
   private topperBaseH = 0;
   private look!: PetLook;
@@ -1157,9 +1163,23 @@ export class GameScene extends Phaser.Scene {
       this.showReady();
     } else {
       this.showReady();
-      const next = () => {
+      const go = () => {
         if (!loadHero()) openSetup(this.cardHost(), { canGoBack: false });
         else openHome(this.cardHost());
+      };
+      // The first launch asks the age once (13 Dec 2026), before anything else
+      // but the cloud save's "Welcome back" (cloudSave.ts), which may bring it back
+      const next = () => checkBackup(openWelcomeBack, askAge);
+      const askAge = () => {
+        if (loadAgeBand() || ageAsked()) return go();
+        markAgeAsked();
+        openAgeGate(
+          (b) => {
+            saveAgeBand(b);
+            go();
+          },
+          { title: 'Welcome to Fetch Dash!', onSkip: go },
+        );
       };
       if (titleShown) next();
       else {
@@ -1640,6 +1660,7 @@ export class GameScene extends Phaser.Scene {
     if (this.level.id === 1 && !tutorialDone()) {
       // First run: the game stops at a fence, a branch and a squirrel to show each move
       this.tut = { step: 0, since: 0 };
+      track('tutorial_begin');
       this.obstacleQueue = [...TUTORIAL_OBSTACLES];
     } else if (this.boss) {
       this.startBoss();
@@ -2996,6 +3017,7 @@ export class GameScene extends Phaser.Scene {
       // all done: from here on it's a normal run
       this.tut = undefined;
       setTutorialDone(true);
+      track('tutorial_complete');
       this.time.delayedCall(900, () => this.toast('You\u2019re ready. Fetch that ball!', this.darkSky ? '#fff8e8' : '#1d2b1f'));
       this.scheduleDistraction(DISTRACTION.firstAfterMs);
     }
@@ -4806,8 +4828,10 @@ export class GameScene extends Phaser.Scene {
       this.weather.forEach((w) => w.resume());
       this.endRun('Bonk!');
     };
+    track('save_me_offer', { level: this.level.id, video, treats: this.progress.bonusTreats >= SAVE_ME.treats });
     openSaveMe(this.cardHost(), { price: SAVE_ME.treats, video, seconds: SAVE_ME.seconds }, {
       treats: () => {
+        track('save_me_treats', { level: this.level.id, price: SAVE_ME.treats });
         this.progress.bonusTreats -= SAVE_ME.treats;
         saveProgress(this.progress);
         unfreeze();
@@ -6097,8 +6121,10 @@ export class GameScene extends Phaser.Scene {
   private setupTopper(): void {
     this.topper?.destroy();
     this.topperDetail?.destroy();
+    this.topperShade?.destroy();
     this.topper = undefined;
     this.topperDetail = undefined;
+    this.topperShade = undefined;
     const worn = wornTopper();
     const def = topperById(worn?.id);
     if (!worn || !def || !this.textures.exists(topperKey(def.id, 'side'))) return;
@@ -6107,6 +6133,12 @@ export class GameScene extends Phaser.Scene {
     this.topperBaseH = stand.h;
     this.topper = this.add.image(0, 0, topperKey(def.id, 'side')).setDepth(2.06);
     if (def.tint && this.textures.exists(topperKey(def.id, 'side', true))) this.topperDetail = this.add.image(0, 0, topperKey(def.id, 'side', true)).setDepth(2.061);
+    // the shadow under the hat, cut to the pet's outline so it only falls on fur (Dec 13)
+    const shade = topperShadeKey(this, topperKey(def.id, 'side'));
+    if (shade && this.renderer.type === Phaser.WEBGL) {
+      this.topperShade = this.add.image(0, 0, shade).setDepth(2.055);
+      this.topperShade.setMask(this.petSprite.createBitmapMask());
+    }
   }
 
   /**
@@ -6119,9 +6151,11 @@ export class GameScene extends Phaser.Scene {
     const t = this.topper;
     if (!t) return;
     const d = this.topperDetail;
+    const sh = this.topperShade;
     const hide = () => {
       t.setVisible(false);
       d?.setVisible(false);
+      sh?.setVisible(false);
     };
     const worn = wornTopper();
     if (!worn) return hide();
@@ -6141,6 +6175,7 @@ export class GameScene extends Phaser.Scene {
     const n = Math.sin(sp.rotation);
     let x: number;
     let y: number;
+    let lean = 0;
     if (onRider && s) {
       // the top of the sloth's head, from whichever of his pictures is showing
       const pose = (Object.keys(TOPPER.slothCrown) as SlothPose[]).find((p) => s.texture.key === SLOTH[p]) ?? 'side';
@@ -6151,13 +6186,16 @@ export class GameScene extends Phaser.Scene {
       x = s.x + ox * c - oy * n;
       y = s.y + ox * n + oy * c;
     } else {
-      const o = crownTop(this, key, sp.frame.name, back, baseH) ?? headTop(this, key, sp.frame.name, back);
+      const o = crownTop(this, key, sp.frame.name, back, baseH, !onPainted) ?? headTop(this, key, sp.frame.name, back);
       if (!o) return hide();
       const sink = onPainted ? TOPPER.paintedSlothSink : TOPPER.sink[back ? 'back' : 'side'];
       const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
       const dy = (o.y + sink * baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
         x = sp.x + dx * c - dy * n;
       y = sp.y + dx * n + dy * c;
+      // along the slope of the skull (mirrored with the picture)
+      const tilt = 'tilt' in o && o.tilt ? o.tilt : 0;
+      lean = sp.flipX ? -tilt : tilt;
     }
     const seat = TOPPER.seat[view];
     const tint = topperTint(worn);
@@ -6166,7 +6204,7 @@ export class GameScene extends Phaser.Scene {
         .setTexture(k)
         .setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
         .setPosition(x, y)
-        .setRotation(sp.rotation)
+        .setRotation(sp.rotation + lean)
         .setFlipX(sp.flipX)
         .setScale((size * baseH * Math.abs(sp.scaleX)) / img.height)
         .setDepth(sp.depth + depth)
@@ -6175,6 +6213,16 @@ export class GameScene extends Phaser.Scene {
         .setVisible(true);
     };
     place(t, topperKey(worn.id, view), tint, 0.06);
+    if (sh) {
+      const k = onRider || onPainted ? undefined : topperShadeKey(this, topperKey(worn.id, view));
+      if (k) {
+        place(sh, k, 0xffffff, 0.055);
+        // dropped a little down the head, along the hat's own down
+        const drop = TOPPER.shade.drop * baseH * Math.abs(sp.scaleY);
+        const a = sp.rotation + lean;
+        sh.setPosition(x - Math.sin(a) * drop, y + Math.cos(a) * drop).setAlpha(sp.alpha * TOPPER.shade.alpha);
+      } else sh.setVisible(false);
+    }
     if (d) {
       if (this.textures.exists(topperKey(worn.id, view, true))) place(d, topperKey(worn.id, view, true), 0xffffff, 0.061);
       else d.setVisible(false);
