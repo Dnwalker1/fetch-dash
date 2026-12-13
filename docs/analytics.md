@@ -53,6 +53,8 @@ reports crashes with **Firebase Crashlytics**, both in the Firebase project
 | `save_me_treats` | level, price | Save me is paid with treats (videos: `video_reward` placement saveme) |
 | `mission_claim` | mission, treats | a mission reward is claimed |
 | `tower_start` / `tower_floor` / `tower_won` / `tower_lost` | floor | the Boss Tower |
+| `backup_found` | | a fresh install found a saved game on goodwookie.com (cloud save) |
+| `move_code_made` / `move_code_used` | | Settings: a move code is made on the old phone / used on the new one |
 | `ad_impression` | ad_platform, ad_source, ad_format (interstitial, rewarded), ad_unit_name, value, currency, precision | AdMob says what one ad showing earned (sent by the app, real-ads builds only) |
 
 ### Ad revenue

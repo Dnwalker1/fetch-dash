@@ -706,6 +706,10 @@
 #ui .grownup .ask { color: var(--ink); font-size: 1.15em; margin: 0.4em 0; }
 #ui .grownup .answer { font: inherit; font-size: 1.3em; width: 5em; text-align: center; padding: 0.3em 0.4em; margin: 0.2em 0 0.6em; border-radius: 10px; border: 2px solid var(--gold); background: #fff; }
 #ui .grownup .wrong { color: #a8321f; margin: 0 0 0.5em; }
+#ui .cloudpop .actions { display: flex; gap: 0.6em; justify-content: center; margin-top: 0.6em; }
+#ui .cloudpop .actions .btn { flex: none; min-width: 7em; }
+#ui .cloudpop .movecode { display: inline-block; font-size: 1.8em; letter-spacing: 0.12em; color: var(--navy); margin: 0.2em 0 0.3em; user-select: all; -webkit-user-select: all; }
+#ui .cloudpop .movein { font: inherit; font-size: 1.3em; width: 8em; text-align: center; text-transform: uppercase; padding: 0.3em 0.4em; margin: 0.2em 0 0.4em; border-radius: 10px; border: 2px solid var(--gold); background: #fff; }
 
 /* ---------------------------------------------------------------------------
    Home screen (Nov 28 redesign): the pet, Play, and round buttons along the

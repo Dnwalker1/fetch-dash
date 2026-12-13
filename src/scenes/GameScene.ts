@@ -28,6 +28,8 @@ import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, open
 import { loadHero } from '../hero/store';
 import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
 import { openAgeGate } from '../ui/ageGate';
+import { checkBackup } from '../cloudSave';
+import { openWelcomeBack } from '../ui/cloudUi';
 import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
@@ -1164,7 +1166,9 @@ export class GameScene extends Phaser.Scene {
         else openHome(this.cardHost());
       };
       // The first launch asks the age once (13 Dec 2026), before anything else
-      const next = () => {
+      // but the cloud save's "Welcome back" (cloudSave.ts), which may bring it back
+      const next = () => checkBackup(openWelcomeBack, askAge);
+      const askAge = () => {
         if (loadAgeBand() || ageAsked()) return go();
         markAgeAsked();
         openAgeGate(

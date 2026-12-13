@@ -17,6 +17,8 @@ import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age
 import { openAgeGate } from './ageGate';
 import { grownUpCheck } from './grownUp';
 import { remoteStr } from '../remote';
+import { moveCodeOn } from '../cloudSave';
+import { openMoveIn, openMoveOut } from './cloudUi';
 import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
 import { bodiesFor, comingSoon, findBody, type BodySize } from './bodies';
@@ -2225,6 +2227,7 @@ export function openSettings(host: CardHost): void {
      <div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
        ${inAppStore() ? '<button class="btn ghost restore">Restore purchases</button>' : ''}
+       ${moveCodeOn() ? '<button class="btn ghost moveout">Move to a new phone</button><button class="btn ghost movein">I have a move code</button>' : ''}
        <a class="btn ghost" href="${shopUrl('settings')}" target="_blank" rel="noopener">Design Your Pet</a>
        <a class="btn ghost feedback" href="${esc(feedbackUrl())}">Send feedback</a>
      </div>
@@ -2255,6 +2258,8 @@ export function openSettings(host: CardHost): void {
     });
   });
   r.querySelector('.feedback')?.addEventListener('click', () => track('feedback_open'));
+  r.querySelector('.moveout')?.addEventListener('click', () => openMoveOut());
+  r.querySelector('.movein')?.addEventListener('click', () => openMoveIn());
   r.querySelector('.tut')?.addEventListener('click', () => {
     setTutorialDone(false);
     host.play(1);
