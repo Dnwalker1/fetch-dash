@@ -18,6 +18,7 @@ import { openAgeGate } from './ageGate';
 import { grownUpCheck } from './grownUp';
 import { remoteStr } from '../remote';
 import { moveCodeOn } from '../cloudSave';
+import { maybeAskRating, nudgesOn, planReminders, remindState, setReminders, shouldOfferReminders } from '../nudges';
 import { openMoveIn, openMoveOut } from './cloudUi';
 import { checkMyPetServer, matchNote, myPetBox, myPetOn, onPhotoChosen, wireMyPetBox, type MyPetCtx } from './mypetUi';
 import { awardList, boardList, games, inApp, onGamesStatus, showNative, signInNative } from '../awards';
@@ -1561,6 +1562,8 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   const p = host.progress();
   const c = host.choice();
   const name = displayName(hero, c.species);
+  // the waiting reminders start again from now (nudges.ts)
+  planReminders(p, cap(name));
   const l = levelById(p.current);
   const toClaim = missionsToClaim(p);
   // The boss that stands in the way is what Play starts (the map still has every open level)
@@ -2224,6 +2227,7 @@ export function openSettings(host: CardHost): void {
     'Settings',
     `<div class="field">Sound <div class="segs">${seg('sound', isMuted() ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div></div>
      <div class="field">Music <div class="segs">${seg('music', isMusicOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>
+     ${nudgesOn() ? `<div class="field">Reminders <div class="segs">${seg('remind', remindState() === 'on' ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>` : ''}
      <div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
        ${inAppStore() ? '<button class="btn ghost restore">Restore purchases</button>' : ''}
@@ -2247,6 +2251,12 @@ export function openSettings(host: CardHost): void {
     b.addEventListener('click', () => {
       setMusicOn(b.dataset.music === 'on');
       openSettings(host);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-remind]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const name = displayName(loadHero(), host.choice().species);
+      setReminders(b.dataset.remind === 'on', host.progress(), cap(name), () => openSettings(host));
     }),
   );
   r.querySelector('.restore')?.addEventListener('click', (e) => {
@@ -2567,7 +2577,45 @@ export function openSaveMe(
   timer = window.setTimeout(once(on.no, true), opts.seconds * 1000);
 }
 
+/** A happy end card may ask for a store rating; a Daily Trail win may offer reminders (nudges.ts). */
+function afterRunNudges(host: CardHost, res: RunResult): void {
+  if (!res.won) return;
+  const p = host.progress();
+  if (res.boss) maybeAskRating(p, 'boss');
+  else if (!res.daily && res.stars === 3) maybeAskRating(p, 'stars');
+  else if (res.daily && shouldOfferReminders()) setTimeout(() => offerReminders(host), 1400);
+}
+
+/** Once, after a Daily Trail win: "Want a reminder?" Settings can change it later. */
+function offerReminders(host: CardHost): void {
+  if (!shouldOfferReminders() || document.querySelector('#ui .limitpop')) return;
+  const name = cap(displayName(loadHero(), host.choice().species));
+  const box = document.createElement('div');
+  box.className = 'limitpop cloudpop remindpop';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.innerHTML = `<div class="box">
+      <h2>Keep the streak going?</h2>
+      <p>We can remind you when tomorrow's Daily Trail is ready, around 6 PM. Only if you haven't played yet.</p>
+      <div class="actions">
+        <button class="btn ghost close">No thanks</button>
+        <button class="btn primary ok">Remind me</button>
+      </div>
+      <p class="small">You can change this in Settings.</p>
+    </div>`;
+  box.querySelector('.close')!.addEventListener('click', () => {
+    setReminders(false, host.progress(), name);
+    box.remove();
+  });
+  box.querySelector('.ok')!.addEventListener('click', () => {
+    box.remove();
+    setReminders(true, host.progress(), name);
+  });
+  (document.querySelector('#ui') ?? document.body).appendChild(box);
+}
+
 export function openEnd(host: CardHost, res: RunResult): void {
+  afterRunNudges(host, res);
   if (res.boss) {
     openBossEnd(host, res);
     return;

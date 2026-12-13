@@ -15,6 +15,7 @@ import { store, storeStatusScript, type StoreStatus } from './store';
 import { stats } from './analytics';
 import { sharer } from './share';
 import { remote, remoteScript } from './remote';
+import { nudges } from './nudges';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -168,6 +169,7 @@ function Game() {
             stats.handle(e.nativeEvent.data);
             sharer.handle(e.nativeEvent.data, reply);
             remote.handle(e.nativeEvent.data, reply);
+            nudges.handle(e.nativeEvent.data, reply);
             if (e.nativeEvent.data === '{"fd":"app","type":"exit"}') BackHandler.exitApp();
           }}
           // Sound effects start on the first tap without asking.
@@ -230,6 +232,8 @@ function appInfoScript(): string {
     os: `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${Platform.Version}`,
     /** this build can open the share sheet for a picture (share.ts) */
     share: true,
+    /** this build has store ratings and reminders (nudges.ts) */
+    nudges: true,
   };
   return `window.__fdApp = ${JSON.stringify(info)}; true;`;
 }

@@ -127,6 +127,14 @@
             "extraProguardRules": "# Google Mobile Ads uses WorkManager, whose Room database is created by reflection.\n# Without these, release builds (R8) crash on launch: \"Failed to create an instance of androidx.work.impl.WorkDatabase\".\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n"
           }
         }
+      ],
+      "./plugins/withoutPushEntitlement",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#c8641f"
+        }
       ]
     ],
     "extra": {

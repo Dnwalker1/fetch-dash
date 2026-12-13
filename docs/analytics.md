@@ -55,6 +55,8 @@ reports crashes with **Firebase Crashlytics**, both in the Firebase project
 | `tower_start` / `tower_floor` / `tower_won` / `tower_lost` | floor | the Boss Tower |
 | `backup_found` | | a fresh install found a saved game on goodwookie.com (cloud save) |
 | `move_code_made` / `move_code_used` | | Settings: a move code is made on the old phone / used on the new one |
+| `rating_ask` | why (boss, stars), n | the store's rating card was asked for (the store decides whether it shows) |
+| `reminders` | on | the player switched reminders on or off (on: false also when the phone refused permission) |
 | `ad_impression` | ad_platform, ad_source, ad_format (interstitial, rewarded), ad_unit_name, value, currency, precision | AdMob says what one ad showing earned (sent by the app, real-ads builds only) |
 
 ### Ad revenue
