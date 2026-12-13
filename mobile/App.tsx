@@ -13,6 +13,7 @@ import { getPlayerId, playerIdScript, type PlayerId } from './playerId';
 import { prepareGame } from './prepareGame';
 import { store, storeStatusScript, type StoreStatus } from './store';
 import { stats } from './analytics';
+import { sharer } from './share';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -158,6 +159,7 @@ function Game() {
             games.handle(e.nativeEvent.data, reply);
             store.handle(e.nativeEvent.data, reply);
             stats.handle(e.nativeEvent.data);
+            sharer.handle(e.nativeEvent.data, reply);
             if (e.nativeEvent.data === '{"fd":"app","type":"exit"}') BackHandler.exitApp();
           }}
           // Sound effects start on the first tap without asking.
@@ -218,6 +220,8 @@ function appInfoScript(): string {
     version: Application.nativeApplicationVersion ?? '',
     build: Application.nativeBuildVersion ?? '',
     os: `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${Platform.Version}`,
+    /** this build can open the share sheet for a picture (share.ts) */
+    share: true,
   };
   return `window.__fdApp = ${JSON.stringify(info)}; true;`;
 }

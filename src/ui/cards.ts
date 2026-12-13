@@ -1,6 +1,7 @@
 import { CHALLENGE_TREATS, challengeLine, challengesFor } from '../challenges';
 import './cards.css';
-import { ding } from '../audio/sfx';
+import { ding, isMuted, setMuted } from '../audio/sfx';
+import { isMusicOn, setMusicOn } from '../audio/music';
 import { PALETTES, type PetChoice, type Size, type Species } from '../art/pets';
 import { sheetFor, sheetsFor } from '../art/sheets';
 import { cardArtUrl, petCardUrl } from '../art/petLook';
@@ -59,6 +60,8 @@ import {
 } from '../hero/store';
 import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
+import { shareLabel } from '../share';
+import { shareHeroPicture } from './sharePic';
 import {
   COUPON,
   COUPONS_ON,
@@ -513,7 +516,7 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
         ? chips(dog.bandana, 'data-bandana')
         : c.species === 'cat'
           ? chips(c.catBandana, 'data-cat-bandana')
-          : `<p class="note">Bandanas come to Chewy with Elon's next pictures.</p>`;
+          : `<p class="note">Chewy always wears his own blue bandana.</p>`;
     pane = `<h2>Extras</h2>
       <label class="sloth"><input type="checkbox"${slothRides(c) ? ' checked' : ''} />
         <img src="art/sloth/side.webp" alt="" />
@@ -2169,12 +2172,17 @@ export function openAwards(host: CardHost): void {
 }
 
 export function openSettings(host: CardHost): void {
+  const seg = (field: string, value: string, items: [string, string][]) =>
+    items.map(([v, label]) => `<button class="seg${value === v ? ' on' : ''}" data-${field}="${v}">${label}</button>`).join('');
   const r = homeCard(
     host,
     'settings',
     'Settings',
-    `<div class="actions left">
+    `<div class="field">Sound <div class="segs">${seg('sound', isMuted() ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div></div>
+     <div class="field">Music <div class="segs">${seg('music', isMusicOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>
+     <div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
+       ${inAppStore() ? '<button class="btn ghost restore">Restore purchases</button>' : ''}
        <a class="btn ghost" href="${shopUrl('settings')}" target="_blank" rel="noopener">Design Your Pet</a>
        <a class="btn ghost feedback" href="${esc(feedbackUrl())}">Send feedback</a>
      </div>
@@ -2183,6 +2191,27 @@ export function openSettings(host: CardHost): void {
      <div class="actions left privacyrow"></div>`,
   );
   addPrivacyButton(r.querySelector('.privacyrow'));
+  // the same switches as the speaker button in a run (sound off silences the music too)
+  r.querySelectorAll<HTMLButtonElement>('[data-sound]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setMuted(b.dataset.sound === 'off');
+      openSettings(host);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-music]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setMusicOn(b.dataset.music === 'on');
+      openSettings(host);
+    }),
+  );
+  r.querySelector('.restore')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    b.textContent = 'Checking…';
+    restorePurchases((res) => {
+      b.textContent = res === 'ok' ? (storeStatus().removeAds ? 'Remove ads is back on' : 'Nothing to restore') : "Couldn't reach the store";
+    });
+  });
   r.querySelector('.feedback')?.addEventListener('click', () => track('feedback_open'));
   r.querySelector('.tut')?.addEventListener('click', () => {
     setTutorialDone(false);
@@ -2557,7 +2586,8 @@ export function openEnd(host: CardHost, res: RunResult): void {
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
             ${shopButton(hero, name, res.won ? 'end-won' : 'end')}
-            ${hero?.portrait ? '<button class="btn link savepic">⬇ Save picture</button>' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+            <button class="btn link savepic">📤 ${shareLabel()}</button>
+            ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
             ${hero?.source === 'live' && hero.designId ? '<button class="btn link report">Report picture</button>' : ''}
           </div>
         </div>
@@ -2586,7 +2616,17 @@ export function openEnd(host: CardHost, res: RunResult): void {
     });
   });
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
-  r.querySelector('.savepic')?.addEventListener('click', () => void savePicture(hero!, name, level.name, res));
+  r.querySelector('.savepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: res.won ? `${cap(name)} finished ${level.name}!` : `${cap(name)} ran ${Math.min(res.meters, level.goalMeters)} m on ${level.name}`,
+      line2: `Score ${res.score.toLocaleString()}  ·  ${res.stars} of 3 stars  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: res.won ? 'end-won' : 'end',
+      sloth: slothWanted() ? (res.won ? 'cheer' : 'side') : undefined,
+    }),
+  );
   r.querySelector('.report')?.addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
@@ -2655,6 +2695,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
             ${shopButton(hero, name, 'daily')}
+            ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
           </div>
         </div>
       </div>
@@ -2666,6 +2707,17 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rerun')?.addEventListener('click', () => adBreak(() => host.playDaily!()));
+  r.querySelector('.sharepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `${cap(name)} ran today's Daily Trail!`,
+      line2: `${d.streak} day${d.streak === 1 ? '' : 's'} in a row  ·  Score ${res.score.toLocaleString()}  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: 'daily',
+      sloth: slothWanted() ? 'cheer' : undefined,
+    }),
+  );
   r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openHome(host)));
 }
 
@@ -2742,6 +2794,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
           <div class="shop">
             <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
             ${shopButton(hero, name, res.won ? 'boss-won' : 'boss')}
+            ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
           </div>
         </div>
@@ -2754,6 +2807,18 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => host.playBoss!(b.id)));
+  r.querySelector('.sharepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `${cap(name)} beat ${b.name}!`,
+      line2: `Got the ball back  ·  Score ${res.score.toLocaleString()}  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: 'boss-won',
+      sloth: slothWanted() ? 'cheer' : undefined,
+      beside: host.bossPic?.(endPic) ?? `./art/boss/${endPic}.webp`,
+    }),
+  );
   r.querySelector('.skipbonus')?.addEventListener('click', () => adBreak(toNext));
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
     adBreak(() => {
@@ -2846,43 +2911,6 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
       openHome(host);
     }),
   );
-}
-
-/** Portrait plus a strip with the result, saved as a picture to share. */
-async function savePicture(hero: Hero, name: string, levelName: string, res: RunResult): Promise<void> {
-  try {
-    const img = await loadImage(hero.portrait!);
-    const S = 960;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S + 150;
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0, S, S);
-    g.fillStyle = '#16202A';
-    g.fillRect(0, S, S, 150);
-    g.fillStyle = '#C79A3E';
-    g.fillRect(0, S, S, 6);
-    g.fillStyle = '#EFE3C6';
-    g.textAlign = 'center';
-    g.font = 'bold 44px Arial, sans-serif';
-    const who = cap(name);
-    g.fillText(res.won ? `${who} finished ${levelName}!` : `${who} ran ${res.meters} m on ${levelName}`, S / 2, S + 66);
-    g.font = '28px Arial, sans-serif';
-    g.fillStyle = '#D9C8A2';
-    g.fillText(`Score ${res.score}  ·  Fetch Dash by Goodwookie`, S / 2, S + 116);
-    // the sloth came along: he waves from the corner, over the edge of the portrait (arms up on a win)
-    if (slothWanted()) {
-      const sloth = await loadImage(`art/sloth/${res.won ? 'cheer' : 'side'}.webp`).catch(() => undefined);
-      if (sloth) g.drawImage(sloth, S - 200, S - 150, 190, 190);
-    }
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/jpeg', 0.9);
-    a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-fetch-dash.jpg`;
-    a.click();
-  } catch {
-    // The picture can't be drawn here (another site's image); open it instead
-    window.open(hero.portrait, '_blank', 'noopener');
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3075,7 +3103,7 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
           <p class="credits">Fetch Dash · made by Goodwookie Productions · thanks for playing!</p>
           <div class="actions">
             <button class="btn ghost keep">Keep playing</button>
-            ${hero?.portrait ? '<button class="btn ghost share">Save picture</button>' : ''}
+            <button class="btn ghost share">📤 ${shareLabel()}</button>
             <button class="btn primary restart">↺ Start over</button>
           </div>
           <div class="shop">
@@ -3093,34 +3121,17 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
   r.querySelector('.keep')?.addEventListener('click', () => adBreak(() => openHome(host)));
   r.querySelector('.restart')?.addEventListener('click', () => openStartOver(host));
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
-  r.querySelector('.share')?.addEventListener('click', () => hero && void saveChampionPicture(hero, name));
+  r.querySelector('.share')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `🏆 ${cap(name)} beat Fetch Dash!`,
+      line2: 'Champion of the Boss Tower  ·  Fetch Dash by Goodwookie',
+      name,
+      where: 'tower',
+      gold: true,
+      sloth: slothWanted() ? 'cheer' : undefined,
+    }),
+  );
 }
 
-/** The hero portrait with a "beat Fetch Dash" strip, saved as a picture to share. */
-async function saveChampionPicture(hero: Hero, name: string): Promise<void> {
-  try {
-    const img = await loadImage(hero.portrait!);
-    const S = 960;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S + 170;
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0, S, S);
-    g.fillStyle = '#16202A';
-    g.fillRect(0, S, S, 170);
-    g.fillStyle = '#FFD34A';
-    g.fillRect(0, S, S, 8);
-    g.textAlign = 'center';
-    g.font = 'bold 50px Arial, sans-serif';
-    g.fillText(`🏆 ${cap(name)} beat Fetch Dash!`, S / 2, S + 78);
-    g.font = '28px Arial, sans-serif';
-    g.fillStyle = '#D9C8A2';
-    g.fillText('Champion of the Boss Tower  ·  Fetch Dash by Goodwookie', S / 2, S + 130);
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/jpeg', 0.9);
-    a.download = `${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'hero'}-champion.jpg`;
-    a.click();
-  } catch {
-    window.open(hero.portrait, '_blank', 'noopener');
-  }
-}

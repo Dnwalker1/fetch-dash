@@ -43,6 +43,7 @@ reports crashes with **Firebase Crashlytics**, both in the Firebase project
 | `coupon_request` | | the player asks for a coupon |
 | `portrait_made` | | a live portrait is painted |
 | `feedback_open` | | Send feedback is tapped in Settings |
+| `share_picture` | where (end, end-won, boss-won, daily, tower) | Share picture is tapped on an end card |
 | `shop_click` | where (the link's utm_campaign) | a Design Your Pet link is tapped |
 
 Firebase also counts sessions, first opens, screen time, app version and

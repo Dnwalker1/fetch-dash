@@ -1107,3 +1107,44 @@
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
 }
 #ui .towerline { color: var(--navy); font-weight: bold; }
+
+/*
+ * Bigger tap areas (Dec 13 2026, review): Apple and Google ask for touch
+ * targets of at least 44 points. Many buttons here are drawn 19-32 px tall to
+ * fit a landscape phone, so instead of making them bigger on screen, an
+ * invisible layer stretches each one's tap area to 44 px (height only for
+ * wide buttons, both ways for small round ones). Pictures stay the same.
+ */
+#ui .btn,
+#ui .seg,
+#ui .maker .steps button,
+#ui .lvlribbon,
+#ui .dailybtn,
+#ui .treatpill,
+#ui .round {
+  position: relative;
+}
+#ui .btn::after,
+#ui .seg::after,
+#ui .maker .steps button::after,
+#ui .lvlribbon::after,
+#ui .dailybtn::after,
+#ui .treatpill::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: min(0px, calc(50% - 22px));
+  bottom: min(0px, calc(50% - 22px));
+}
+#ui .round::after,
+#ui .homescr .meet .shut::after,
+#ui .stop::after,
+#ui .bstop::after {
+  content: '';
+  position: absolute;
+  left: min(0px, calc(50% - 22px));
+  right: min(0px, calc(50% - 22px));
+  top: min(0px, calc(50% - 22px));
+  bottom: min(0px, calc(50% - 22px));
+}
