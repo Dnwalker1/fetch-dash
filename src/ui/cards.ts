@@ -17,6 +17,7 @@ import { ageLine, loadAgeBand, portraitsAllowed, saveAgeBand } from '../hero/age
 import { openAgeGate } from './ageGate';
 import { grownUpCheck } from './grownUp';
 import { remoteStr } from '../remote';
+import { colorUnlockId } from '../art/specialColors';
 import { moveCodeOn } from '../cloudSave';
 import { maybeAskRating, nudgesOn, planReminders, remindState, setReminders, shouldOfferReminders } from '../nudges';
 import { openMoveIn, openMoveOut } from './cloudUi';
@@ -30,7 +31,7 @@ import { cardWear, cardWearNow, wearsOnCard } from './cardWear';
 import { NECK_COLORS, NECK_ITEMS, isNeckHidden, neckIconUrl, neckItemById, validNeck } from '../art/neck';
 import { FACE_ITEMS, faceIconUrl, validFace } from '../art/face';
 import { BACK_ITEMS, CAPE_COLORS, backIconUrl, backItemById, validBack } from '../art/cape';
-import { UNLOCKS, claimItem, grantItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow } from '../wardrobe';
+import { UNLOCKS, claimItem, grantItem, inSeason, isUnlocked, ownedItems, unlockHint, unlockHow, type Unlock } from '../wardrobe';
 import {
   MAX_PETS,
   PORTRAITS_PER_PET,
@@ -71,6 +72,7 @@ import {
   COUPON,
   couponsOn,
   PRODUCTS,
+  packsBought,
   VIDEO_REWARDS,
   buy,
   couponThisMonth,
@@ -521,6 +523,8 @@ export function openSetup(host: CardHost, opts: { canGoBack: boolean; step?: num
     // the colored bandana: breed dogs and every cat (cats' bandanas were painted for all 7 cat bodies on 4 Dec)
     const chips = (on: string | undefined, attr: string) =>
       `<div class="field">Bandana <div class="chips"><button class="chip coat none${on ? '' : ' on'}" ${attr}="" title="No bandana" aria-label="No bandana"></button>${Object.entries(BANDANAS)
+        // special colors once bought in the Wardrobe (specialColors.ts)
+        .filter(([k]) => !colorUnlockId(k) || isUnlocked(colorUnlockId(k)!, host.progress()))
         .map(([k, v]) => `<button class="chip coat${on === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)} bandana" style="--coat:${hexOf(v)}"></button>`)
         .join('')}</div>${c.neck ? '<span class="note">Off while a Wardrobe neck item is on.</span>' : ''}</div>`;
     const bandanas =
@@ -1820,6 +1824,25 @@ export function openMissions(host: CardHost): void {
 /** A note on the Wardrobe card after tapping a locked item: what it takes, and a Buy button for treat items. */
 let wardrobeNote: { id: string; text: string; buy?: number } | undefined;
 
+/** The seasonal shelf: this month's free item, and the next one coming (wardrobe.ts 'month' items). */
+function seasonalShelf(p: Progress, now = new Date()): string {
+  const months = Object.entries(UNLOCKS).filter((e): e is [string, Extract<Unlock, { kind: 'month' }>] => e[1].kind === 'month');
+  if (!months.length) return '';
+  const label = (id: string) => topperById(id)?.label ?? neckItemById(id)?.label ?? id;
+  const m = now.getMonth();
+  const here = months.filter(([, u]) => u.month === m);
+  const next = months
+    .filter(([, u]) => u.month !== m)
+    .sort((a, b) => ((a[1].month - m + 12) % 12) - ((b[1].month - m + 12) % 12))[0];
+  const owned = ownedItems();
+  const nowLine = here.length
+    ? here.map(([id]) => `${owned.has(id) ? '✓ ' : ''}<b>${esc(label(id))}</b>${owned.has(id) ? ' is yours' : ' is free this month, tap it below'}`).join(' · ')
+    : 'Nothing this month';
+  const nextLine = next ? ` · Next: <b>${esc(label(next[0]))}</b> in ${esc(next[1].name)}` : '';
+  void p;
+  return `<div class="row seasonal"><div class="grow">🗓 <b>Seasonal shelf</b>: ${nowLine}${nextLine}<br><small>Seasonal items are free in their month and yours to keep.</small></div></div>`;
+}
+
 export function openWardrobe(host: CardHost): void {
   const c = host.choice();
   const p = host.progress();
@@ -1852,7 +1875,12 @@ export function openWardrobe(host: CardHost): void {
   // (each color row says whose colors they are, so it isn't read as the item just above it)
   const chips = (attr: string, colors: Record<string, number>, cur: string | undefined, whose = '') =>
     `<div class="chips">${whose ? `<span class="chips-for">${esc(whose)} color</span>` : ''}${Object.entries(colors)
-      .map(([k, v]) => `<button class="chip coat${cur === k ? ' on' : ''}" ${attr}="${k}" title="${cap(k)}" aria-label="${cap(k)}" style="--coat:${hexOf(v)}"></button>`)
+      .map(([k, v]) => {
+        // a special color not bought yet: a padlock, and a tap says its price (specialColors.ts)
+        const id = colorUnlockId(k);
+        const lock = id && !open(id) ? ` data-color-lock="${id}" data-label="${cap(k)} color"` : '';
+        return `<button class="chip coat${cur === k ? ' on' : ''}${lock ? (canBuy(id!) ? ' forsale' : ' locked') : ''}" ${attr}="${k}"${lock} title="${cap(k)}${lock ? ` · ${unlockHint(id!, p)}` : ''}" aria-label="${cap(k)}${lock ? ' (locked)' : ''}" style="--coat:${hexOf(v)}"></button>`;
+      })
       .join('')}</div>`;
 
   // hats (one picture fits every pet, so any pet can wear one)
@@ -1866,7 +1894,11 @@ export function openWardrobe(host: CardHost): void {
   const neckOn = c.neck?.id;
   const bandanas = dog
     ? Object.entries(BANDANAS)
-        .map(([k, v]) => `<button class="item${!neckOn && dog.bandana === k ? ' on' : ''}" data-bandana="${k}"><span class="swatch" style="background:${hexOf(v)}"></span><span>${cap(k)}</span></button>`)
+        .map(([k, v]) => {
+          const id = colorUnlockId(k);
+          const lock = id && !open(id);
+          return `<button class="item${!neckOn && dog.bandana === k ? ' on' : ''}${lock ? (canBuy(id!) ? ' forsale' : ' locked') : ''}" data-bandana="${k}"${lock ? ` data-color-lock="${id}" data-label="${cap(k)} color"` : ''}><span class="swatch" style="background:${hexOf(v)}"></span><span>${cap(k)}</span>${id ? tag(id) : ''}</button>`;
+        })
         .join('')
     : '';
   const neck = fits
@@ -1887,6 +1919,7 @@ export function openWardrobe(host: CardHost): void {
     'wardrobe',
     'Wardrobe',
     `<div class="tryon">${petPicture(c, 'try')}<div class="who"><b>${esc(cap(displayName(loadHero(), c.species)))}</b><p>Tap something to put it on. You'll see it on the trail.</p></div></div>
+     ${seasonalShelf(p)}
      <h2>Hats</h2><div class="items">${hats}</div>${hatColor}
      ${neck ? `<h2>Neck</h2><div class="items">${neck}</div>${neckColor}` : ''}
      ${face || back ? `<h2>Face and back</h2><div class="items">${face}${back}${sloth}</div>${backColor}` : `<h2>Rider</h2><div class="items">${sloth}</div>`}
@@ -1942,7 +1975,14 @@ export function openWardrobe(host: CardHost): void {
     host.setChoice(f(host.choice()));
     openWardrobe(host);
   };
-  const on = (sel: string, f: (b: HTMLButtonElement) => void) => r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => b.addEventListener('click', () => f(b)));
+  // a special color not bought yet: says its price (or offers to buy it) instead of putting it on
+  const on = (sel: string, f: (b: HTMLButtonElement) => void) =>
+    r.querySelectorAll<HTMLButtonElement>(sel).forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.colorLock && locked(b, b.dataset.colorLock)) return;
+        f(b);
+      }),
+    );
   on('[data-topper]', (b) => {
     const id = b.dataset.topper;
     if (locked(b, id)) return;
@@ -2034,7 +2074,10 @@ export function openTreats(host: CardHost): void {
     ? '<div class="row"><div class="grow"><b>Treat packs, free treats and Remove ads</b><br><small>In the Fetch Dash app for Android and iPhone.</small></div></div>'
     : !st.ready
       ? '<div class="row"><div class="grow"><b>Treat packs and Remove ads</b><br><small>The store is loading. Check your connection.</small></div></div>'
-      : PRODUCTS.filter((x) => x.treats > 0 && price(x.id))
+      : PRODUCTS.filter((x) => x.items && price(x.id) && !(x.once && packsBought().includes(x.id)))
+          .map((x) => `<div class="row warm pack"><div class="grow"><b>⭐ ${x.label}</b><br><small>${esc(x.blurb ?? '')}</small></div><button class="btn gold buy" data-product="${x.id}">${esc(price(x.id)!)}</button></div>`)
+          .join('') +
+        PRODUCTS.filter((x) => x.treats > 0 && !x.items && price(x.id))
           .map((x) => `<div class="row"><div class="grow"><b>${x.label}</b></div><button class="btn primary buy" data-product="${x.id}">${esc(price(x.id)!)}</button></div>`)
           .join('') +
         (st.removeAds
@@ -2066,7 +2109,7 @@ export function openTreats(host: CardHost): void {
   };
   // The app's store can answer after the card opens, and a pack's treats arrive on their own
   const offStatus = onStoreStatus(() => again());
-  const offGrant = onGrant((x) => again(`Thank you! ${x.label} added to your jar.`));
+  const offGrant = onGrant((x) => again(x.items ? `Thank you! ${x.label}: treats in your jar, new items in the Wardrobe.` : `Thank you! ${x.label} added to your jar.`));
   r.querySelector('.watch')?.addEventListener('click', (e) => {
     (e.currentTarget as HTMLButtonElement).disabled = true;
     watchForTreats(p, (got) => again(got ? `+${got} treats!` : 'The video was closed early, so no treats this time.'));

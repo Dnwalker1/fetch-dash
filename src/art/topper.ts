@@ -28,6 +28,24 @@ export const TOPPERS: TopperDef[] = [
   { id: 'gold-crown', label: 'Gold crown', tint: false },
   { id: 'santa-hat', label: 'Santa hat', tint: false },
   { id: 'witch-hat', label: 'Witch hat', tint: false },
+  // Dec 13: painted by OpenAI (tools/wardrobe/paint_toppers.py) in the style of the hats above
+  { id: 'propeller-cap', label: 'Propeller cap', tint: false },
+  { id: 'cowboy-hat', label: 'Cowboy hat', tint: false },
+  { id: 'pirate-hat', label: 'Pirate hat', tint: false },
+  { id: 'unicorn-horn', label: 'Unicorn horn', tint: false },
+  { id: 'top-hat', label: 'Top hat', tint: false },
+  { id: 'viking-helmet', label: 'Viking helmet', tint: false },
+  // one seasonal hat for every month (with the Santa and witch hats)
+  { id: 'winter-beanie', label: 'Snowflake beanie', tint: false },
+  { id: 'heart-headband', label: 'Heart boppers', tint: false },
+  { id: 'shamrock-headband', label: 'Clover boppers', tint: false },
+  { id: 'bunny-ears', label: 'Bunny ears', tint: false },
+  { id: 'grad-cap', label: 'Grad cap', tint: false },
+  { id: 'sun-hat', label: 'Sun hat', tint: false },
+  { id: 'star-headband', label: 'Star boppers', tint: false },
+  { id: 'sailor-hat', label: 'Sailor hat', tint: false },
+  { id: 'leaf-crown', label: 'Leaf crown', tint: false },
+  { id: 'chef-hat', label: 'Chef hat', tint: false },
 ];
 
 export type TopperView = 'side' | 'back' | 'flat';

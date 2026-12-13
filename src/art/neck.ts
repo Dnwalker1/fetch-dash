@@ -1,3 +1,4 @@
+import { SPECIAL_COLORS } from './specialColors';
 import type { CoatLayer } from './breeds';
 
 /**
@@ -32,6 +33,7 @@ export const NECK_COLORS: Record<string, number> = {
   yellow: 0xe3b23c,
   purple: 0x7a4fa8,
   pink: 0xe07aa6,
+  ...SPECIAL_COLORS,
 };
 
 /** The GoodWookie bandana's navy (a little lighter than the logo's own navy outline, so the logo's edge still shows). */

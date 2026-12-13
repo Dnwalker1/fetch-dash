@@ -145,6 +145,12 @@ export interface Product {
   label: string;
   /** treats a pack adds; 0 for Remove ads */
   treats: number;
+  /** Wardrobe items a pack adds too (wardrobe.ts UNLOCKS ids) */
+  items?: string[];
+  /** offered once per player: gone from the Treats card after it's bought */
+  once?: boolean;
+  /** the line under its name on the Treats card */
+  blurb?: string;
 }
 
 /** The store product IDs Don creates in Play Console, App Store Connect and RevenueCat. */
@@ -153,7 +159,45 @@ export const PRODUCTS: Product[] = [
   { id: 'fd_treats_3000', label: '3,000 treats', treats: 3000 },
   { id: 'fd_treats_10000', label: '10,000 treats', treats: 10000 },
   { id: 'fd_remove_ads', label: 'Remove ads', treats: 0 },
+  // One-time packs (13 Dec 2026, review action 5). Hidden until Don creates the
+  // products in Play Console, App Store Connect and RevenueCat (no price, no row).
+  {
+    id: 'fd_starter_pack',
+    label: 'Starter pack',
+    treats: 2500,
+    items: ['color-gold', 'ball-cap'],
+    once: true,
+    blurb: '2,500 treats, the gold color and the ball cap. Once per player.',
+  },
+  {
+    id: 'fd_hero_pack',
+    label: 'Hero pack',
+    treats: 6000,
+    items: ['color-orange', 'color-teal', 'color-navy', 'color-black', 'color-white', 'color-gold', 'sunglasses'],
+    once: true,
+    blurb: '6,000 treats, all 6 special colors and the sunglasses. Once per player.',
+  },
 ];
+
+const PACKS_KEY = 'fetch-dash-packs';
+
+/** The one-time packs this player has bought. */
+export function packsBought(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PACKS_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function addPackBought(id: string): void {
+  try {
+    localStorage.setItem(PACKS_KEY, JSON.stringify([...new Set([...packsBought(), id])]));
+  } catch {
+    // shown again; buying it again still adds what it says
+  }
+}
 
 export interface StoreStatus {
   /** the app's store is set up and answering */
@@ -279,6 +323,8 @@ function applyGrant(g: Grant): boolean {
   // remember the transaction first, so a crash between the two can't add it twice
   if (!addSeen(g.txn)) return false;
   p.bonusTreats += product.treats;
+  product.items?.forEach(grantItem);
+  if (product.once) addPackBought(product.id);
   saveProgress(p);
   [...grantListeners].forEach((fn) => fn(product));
   return true;

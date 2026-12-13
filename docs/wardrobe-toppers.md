@@ -1,6 +1,6 @@
 # Wardrobe toppers
 
-Toppers are wardrobe items that sit on the pet's head: the ball cap, flower crown, party hat, gold crown, Santa hat and witch hat. Like the sloth (`docs/sloth-rider.md`), each one is painted once and laid over whichever pet picture is showing. So one picture fits every breed and the cat, in every pose, and future bodies too.
+Toppers are wardrobe items that sit on the pet's head: the ball cap, flower crown, party hat, gold crown, Santa hat and witch hat (Elon), plus 16 more painted by OpenAI on Dec 13 2026 with `tools/wardrobe/paint_toppers.py` (6 for treats and one seasonal hat for every other month). Like the sloth (`docs/sloth-rider.md`), each one is painted once and laid over whichever pet picture is showing. So one picture fits every breed and the cat, in every pose, and future bodies too.
 
 ## How the game places them
 
@@ -28,3 +28,7 @@ Paint it facing right, lit from the upper left, with outlines a darker shade of 
 The bottom edge is a gentle arch that hugs the skull. Paint it about the width of the head (about 170 of the 256 px side-on) and narrower from behind (about 130), so it sits between upright ears.
 
 Add the topper to `TOPPERS` with `tint: true` if it takes a color.
+
+## Painting one with OpenAI
+
+`tools/wardrobe/paint_toppers.py` paints the side view with existing hats as a style reference, then the back view with the side painting as a reference, and fits both to the canvas. The flat picture and the icon are made from the side painting. Add the new id with its description and widths to `HATS` in the tool, run `paint <id>` then `fit <id>`. About 7 cents a hat.
