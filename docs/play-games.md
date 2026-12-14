@@ -13,6 +13,12 @@ and achievements), tied to the ghost-run idea.
 - **4 leaderboards** (`BOARDS`): Trail Score (best scores on every trail added
   up), Most Stars, Daily Trail (today's best; Play Games and Game Center keep
   daily, weekly and all-time lists by themselves) and Treats Caught.
+- **Zoomies Run (14 Dec 2026)**: leaderboard `zoomies_run` (Zoomies Run,
+  today's longest endless run in meters, larger is better). Create it in Play
+  Console as "Zoomies Run" (so the IDs file names it `leaderboard_zoomies_run`)
+  and in App Store Connect as `fetchdash.zoomies_run`, then put the new IDs
+  file in mobile/games/. Until then the game keeps the score on the phone and
+  sends nothing for it.
 - **Boss Tower (11 Dec 2026)**: achievement `top_of_the_tower` (Top of the
   Tower, 50 points, win the Boss Tower) and leaderboard `tower_time` (Tower
   Time, seconds of the fastest climb from the bottom in one go). Tower Time

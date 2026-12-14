@@ -91,6 +91,7 @@ import {
   watchForPortrait,
 } from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
+import { ENDLESS_AFTER, endlessOpen } from '../endless';
 import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 import { FLOORS, champion, floorWorld, lapOf, startOver, towerGates, towerOpen, towerSave } from '../tower';
@@ -118,6 +119,8 @@ export interface CardHost {
   bossPic?(key: string): string;
   /** Starts today's Daily Trail (daily.ts). */
   playDaily?(): void;
+  /** starts a Zoomies Run, the endless run (endless.ts) */
+  playEndless?(): void;
   /** Starts the Boss Tower climb (tower.ts), from its last checkpoint. */
   playTower?(): void;
 }
@@ -162,6 +165,8 @@ export interface RunResult {
   boss?: { id: string; tags: number; chest: number };
   /** a Daily Trail: its length, the treats it paid (0 if already done today), and the streak now */
   daily?: { goalMeters: number; reward: number; streak: number };
+  /** a Zoomies Run (endless.ts): how far it got, the best now, the trails run, and the last trail's name */
+  endless?: { meters: number; best: number; newBest: boolean; trails: number; last: string };
   /** the boss who ran off with the ball at the end of the level (it's chased next) */
   thief?: string;
   /** the level's mini-challenges (challenges.ts): how far this run got, done (now or before), and done for the first time now */
@@ -1669,7 +1674,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
               : `<button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>`
         }
         <button class="btn primary play">Play ▶</button>
-        ${dailyButton(host)}
+        <div class="modes">${dailyButton(host)}${endlessButton(host)}</div>
       </div>
       <nav class="dock" aria-label="Menu">
         <button class="tile" data-open="pet"><i>${ICON.paw}</i><span>My Pet</span></button>
@@ -1688,6 +1693,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   seatSloths(r);
   r.querySelector('.play')?.addEventListener('click', play);
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
+  r.querySelector('.zoomiesbtn')?.addEventListener('click', () => host.playEndless?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
   const meet = r.querySelector<HTMLElement>('.meet:not(.guide):not(.news)');
@@ -2293,7 +2299,7 @@ export function openAwards(host: CardHost): void {
     'Awards',
     `<div class="row warm gamesrow"></div>
      <h2>Your scores</h2>
-     <div class="scores">${boards.map((b) => `<div><b>${b.def.key === 'tower_time' ? (b.value ? clockTime(b.value * 1000) : '–') : b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
+     <div class="scores">${boards.map((b) => `<div><b>${b.def.key === 'tower_time' ? (b.value ? clockTime(b.value * 1000) : '–') : b.def.key === 'zoomies_run' ? `${b.value.toLocaleString()} m` : b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
      <h2>Achievements · ${got} of ${list.length}</h2>
      <ul class="awardlist">${rows}</ul>`,
   );
@@ -2726,6 +2732,10 @@ export function openEnd(host: CardHost, res: RunResult): void {
     openDailyEnd(host, res);
     return;
   }
+  if (res.endless) {
+    openEndlessEnd(host, res);
+    return;
+  }
   const hero = loadHero();
   const level = levelById(res.level);
   const next = LEVELS.find((l) => l.id === res.level + 1);
@@ -2860,6 +2870,76 @@ function dailyButton(host: CardHost): string {
   return dailyDone(p)
     ? `<button class="dailybtn done">📅 Daily Trail ✓ done today${fire}</button>`
     : `<button class="dailybtn">📅 Daily Trail${fire || ' · new every day'}</button>`;
+}
+
+// ---------------------------------------------------------------------------
+// Zoomies Run, the endless run (endless.ts)
+// ---------------------------------------------------------------------------
+
+/** The Zoomies Run button beside the Daily Trail's (once it's open), with the best so far. */
+function endlessButton(host: CardHost): string {
+  const p = host.progress();
+  if (!host.playEndless || !dailyOpen(p)) return '';
+  if (!endlessOpen(p)) return `<button class="dailybtn zoomiesbtn locked" disabled>⚡ Zoomies Run after Level ${ENDLESS_AFTER}</button>`;
+  const best = p.endless?.best ?? 0;
+  return `<button class="dailybtn zoomiesbtn">⚡ Zoomies Run${best ? ` · best ${best.toLocaleString()} m` : ' · endless'}</button>`;
+}
+
+function openEndlessEnd(host: CardHost, res: RunResult): void {
+  const z = res.endless!;
+  const hero = loadHero();
+  const cat = host.choice().species === 'cat';
+  const name = displayName(hero, host.choice().species);
+  const ribbon = z.newBest ? 'New best!' : `${z.meters.toLocaleString()} m`;
+  const title = `${z.meters.toLocaleString()} m${z.newBest ? ': a new best!' : '!'}`;
+  const lead = `${esc(res.reason.replace(/!$/, ''))} on ${esc(z.last)}, trail ${z.trails} of today's route${z.newBest || !z.best ? '' : ` · Best ${z.best.toLocaleString()} m`}`;
+  const again = () => adBreak(() => host.playEndless!());
+  const r = show(
+    `<div class="card end endlessend${z.newBest ? ' won' : ''}">
+      <div class="cols">
+        <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
+        <div class="col right">
+          <h1>⚡ ${title}</h1>
+          <p class="lead">${lead}</p>
+          <p class="jarline">Every treat caught went in the jar: <b>+${res.treats}</b> ${cat ? '🐟' : '🦴'}. Each trail runs a little faster than the last.</p>
+          <div class="stats">
+            <div><b>${z.meters.toLocaleString()} m</b><span>Distance</span></div>
+            <div><b>${z.trails}</b><span>Trails</span></div>
+            <div><b>${res.treats}</b><span>Treats</span></div>
+            <div><b>${z.best.toLocaleString()} m</b><span>Best</span></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost levels-btn">Home</button>
+            <button class="btn primary again">Run again ▶</button>
+          </div>
+          <div class="shop">
+            <div class="grow">
+            <p>${shopLine(hero, name)}</p>
+            ${shopButton(hero, name, 'endless')}
+            <button class="btn link sharepic">📤 ${shareLabel()}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`,
+    again,
+  );
+  startRunner(r, host);
+  merchOffer('endless');
+  seatSloths(r, z.newBest);
+  r.querySelector('.again')?.addEventListener('click', again);
+  r.querySelector('.sharepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `${cap(name)} ran ${z.meters.toLocaleString()} m of Zoomies!`,
+      line2: `${z.trails} trail${z.trails === 1 ? '' : 's'}  ·  Can you beat it?  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: 'endless',
+      sloth: slothWanted() ? 'cheer' : undefined,
+    }),
+  );
+  r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openHome(host)));
 }
 
 function openDailyEnd(host: CardHost, res: RunResult): void {

@@ -14,7 +14,7 @@ export const ghostRun = {
     this.ghost?.label.destroy();
     this.ghost = undefined;
     this.ghostRec = undefined;
-    if (this.tut || this.boss || this.daily) return;
+    if (this.tut || this.boss || this.daily || this.endless) return;
     this.ghostRec = { ms: 0, d: [], h: [] };
     const run = loadGhost(this.level.id);
     if (!run) return;

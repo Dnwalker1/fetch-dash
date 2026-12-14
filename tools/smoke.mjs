@@ -152,6 +152,37 @@ async function main() {
       log('Daily Trail');
       await check('Daily Trail', () => playRun(browser, { level: 1, daily: true, auto: true }));
 
+      log('Zoomies Run');
+      await check('Zoomies Run (3 trails)', async () => {
+        const { p: zp, ctx: zc, errors } = await page(browser);
+        try {
+          await zp.evaluate(() => window.__game.scene.getScene('game').scene.start('game', { endless: true, auto: true }));
+          await zp.waitForFunction(() => window.__game.scene.getScene('game')?.state === 'ready', null, { timeout: 30000 });
+          await zp.evaluate(() => window.__game.scene.getScene('game').startRun());
+          // run a little of each trail, then skip to its end: the next trail has to start by itself
+          for (let leg = 0; leg < 3; leg++) {
+            await zp.waitForTimeout(1500);
+            await zp.evaluate(() => {
+              const s = window.__game.scene.getScene('game');
+              s.paws = 3;
+              s.distancePx = s.goalPx() - 20;
+            });
+            await zp.waitForFunction((n) => { const s = window.__game.scene.getScene('game'); return s.endless?.leg === n && s.state === 'playing'; }, leg + 1, { timeout: 30000 });
+          }
+          const m = await zp.evaluate(() => {
+            const s = window.__game.scene.getScene('game');
+            const meters = s.endlessMeters();
+            s.endRun('Bonk!');
+            return meters;
+          });
+          await zp.waitForSelector('#ui .endlessend', { timeout: 10000 });
+          if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+          return `ran ${m} m over 4 trails, end card shown`;
+        } finally {
+          await zc.close();
+        }
+      });
+
       const bonus = quick ? info.bonus.slice(0, 1) : info.bonus;
       log(`Bonus games (${bonus.length})`);
       for (const kind of bonus)

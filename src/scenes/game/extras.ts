@@ -302,7 +302,7 @@ export const extras = {
     this.chalReady?.destroy();
     this.chalReady = undefined;
     const id = this.level.id;
-    const list = this.boss || this.daily ? [] : challengesFor(this.level.name);
+    const list = this.boss || this.daily || this.endless ? [] : challengesFor(this.level.name);
     this.chal = list.map((c, i) => ({ c, n: 0, done: false, before: challengeDone(this.progress, id, i) }));
     const right = GAME_WIDTH - SAFE_X - 20;
     this.chal.forEach((_, i) => {

@@ -46,6 +46,8 @@ Each world mixes the ways of playing: the side-on trail, runs into the screen (s
 - **Extras on the trail:** power bonuses, the F-E-T-C-H letters and sniff spots, springboards to a secret sky level, neighbors holding out treats, mini-challenges, and a treat streak.
 - **Ghost run.** A see-through copy of the pet runs at the pace of your best time on the level.
 - **Daily Trail.** A short run on a level you've already won, with a power to start and a streak reward. It opens after level 3.
+- **Zoomies Run.** An endless run from trail to trail (the trails you've opened, in an order set by the date), a little faster on each trail, until the paws run out. Meters are the score, with its own leaderboard. It opens after level 5 (`src/endless.ts`, `src/scenes/game/endless.ts`).
+- **Merch funnel.** Shop links say where in the game they were tapped; boss wins, the tower and a 7-day streak show the shirt; players under 18 get "Show a grown-up" with a QR code (`src/ui/merch.ts`).
 - **Missions.** 3 daily and 3 weekly, paid in treats.
 - **Awards.** 26 achievements and 5 leaderboards (Google Play Games and Game Center).
 
@@ -74,7 +76,7 @@ Then open the address it prints, usually http://localhost:5173. To try it on you
 
 ### Smoke test
 
-`npm run smoke` plays every level, boss chase, bonus game, the Daily Trail, the Boss Tower and the main cards for a few seconds each in a headless browser, and fails on any error. `npm run smoke -- --quick` does a few of each; `npm run smoke -- --levels 3,7` only those levels. It starts its own dev server. It needs Playwright's Chromium once: `npx playwright install chromium`. The "Smoke test" GitHub workflow runs it on every pull request.
+`npm run smoke` plays every level, boss chase, bonus game, the Daily Trail, a Zoomies Run over 4 trails, the Boss Tower and the main cards for a few seconds each in a headless browser, and fails on any error. `npm run smoke -- --quick` does a few of each; `npm run smoke -- --levels 3,7` only those levels. It starts its own dev server. It needs Playwright's Chromium once: `npx playwright install chromium`. The "Smoke test" GitHub workflow runs it on every pull request.
 
 Useful addresses while developing: `?bonus=toss` opens a bonus game, `?tower` the Boss Tower, `?debug=1` shows frames per second and the speed.
 

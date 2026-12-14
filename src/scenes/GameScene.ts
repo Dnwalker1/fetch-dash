@@ -33,6 +33,7 @@ import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperShadeKey, t
 import { addDebugOverlay } from '../ui/debug';
 import { tutorialDone } from '../tutorial';
 import { todaysRun, type DailyRun } from '../daily';
+import { legLevel, newEndless, type EndlessRun } from '../endless';
 import { type Challenge } from '../challenges';
 import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
@@ -59,6 +60,7 @@ import { bossChase } from './game/bossChase';
 import { tutorial } from './game/tutorial';
 import { ghostRun } from './game/ghostRun';
 import { extras } from './game/extras';
+import { endless } from './game/endless';
 
 export const runMemo: { titleShown: boolean; lostOn?: number } = { titleShown: false };
 
@@ -225,6 +227,10 @@ export class GameScene extends Phaser.Scene {
   declare freshPrint: (typeof extras)['freshPrint'];
   declare drawRideCable: (typeof extras)['drawRideCable'];
   declare endDaily: (typeof extras)['endDaily'];
+  declare endlessMeters: (typeof endless)['endlessMeters'];
+  declare endlessPrefetch: (typeof endless)['endlessPrefetch'];
+  declare endlessNextLeg: (typeof endless)['endlessNextLeg'];
+  declare endEndless: (typeof endless)['endEndless'];
   declare setupChallenges: (typeof extras)['setupChallenges'];
   declare refreshChallenges: (typeof extras)['refreshChallenges'];
   declare showChallengesReady: (typeof extras)['showChallengesReady'];
@@ -475,6 +481,10 @@ export class GameScene extends Phaser.Scene {
   boss?: BossFight;
   // Daily Trail (daily.ts): today's run, when this is one
   daily?: DailyRun;
+  // Zoomies Run, the endless run (endless.ts): the run so far, carried from trail to trail
+  endless?: EndlessRun;
+  /** the next trail's pictures were asked for */
+  endlessFetched = false;
   // Rocket pack stretches (Mars Dash, Ring Planet)
   rocket?: { endAt: number; pack: Img; flames: Phaser.GameObjects.Ellipse[]; out: boolean; fuel: Phaser.GameObjects.Container; bar: Rect };
   nextRocketAt = Infinity;
@@ -519,14 +529,17 @@ export class GameScene extends Phaser.Scene {
 
   /** The painted pictures for the level about to start (each fetched only once). */
   preload(): void {
-    const data = this.scene.settings.data as { level?: number; boss?: string } | undefined;
-    const l = levelById(data?.level ?? loadProgress().current);
+    const data = this.scene.settings.data as { level?: number; boss?: string; endless?: EndlessRun | true } | undefined;
+    const p0 = loadProgress();
+    // (a new Zoomies Run starts on the first trail of today's route)
+    if (data?.endless === true) data.endless = newEndless(p0, PAWS);
+    const l = data?.endless ? legLevel(data.endless) : levelById(data?.level ?? p0.current);
     const boss = bossById(data?.boss);
     queueLevel(this, l, loadPet(), boss?.view === 'swim');
     // (and the rocket pack for the saucer's chase)
     if (boss) queueArt(this, [...bossArt(boss), ...(boss.view === 'rocket' ? ['rocket-pack'] : [])]);
     // the boss who steals the ball at the end of this level (its whole chase, so the chase starts quickly)
-    const thief = !boss && !(data as { daily?: boolean } | undefined)?.daily ? bossAfter(l.id) : undefined;
+    const thief = !boss && !(data as { daily?: boolean } | undefined)?.daily && !data?.endless ? bossAfter(l.id) : undefined;
     if (thief && !bossBeaten(loadProgress(), thief)) queueArt(this, bossArt(thief));
     // A sign while the pictures come, so a slow connection doesn't look like
     // a blank screen. (A file that doesn't come gives up after a while, see
@@ -579,7 +592,7 @@ export class GameScene extends Phaser.Scene {
     if (this.load.list.size > 0) this.load.start();
   }
 
-  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean }): void {
+  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean; endless?: EndlessRun | true }): void {
     this.hideLoading();
     // The canvas is RENDER_SCALE times the world's size; zoom in so the world fills it
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
@@ -588,12 +601,19 @@ export class GameScene extends Phaser.Scene {
     // treat packs bought in the app are added to this scene's progress (store.ts)
     connectStore(() => this.progress);
     this.level = levelById(data?.level ?? this.progress.current);
-    // (a Daily Trail leaves the player's place on the trail map where it was)
-    if (!data?.daily) this.progress.current = this.level.id;
+    // (a Daily Trail or a Zoomies Run leaves the player's place on the trail map where it was)
+    if (!data?.daily && !data?.endless) this.progress.current = this.level.id;
     this.best = this.progress.best[this.level.id] ?? 0;
     // Daily Trail: today's trail, shorter (a copy of the level, so its own length is untouched)
     this.daily = data?.daily ? todaysRun(this.progress) : undefined;
     if (this.daily) this.level = { ...levelById(this.daily.level), goalMeters: this.daily.goalMeters };
+    // Zoomies Run: this leg's trail (preload made the run when it's a new one)
+    this.endless = data?.endless && data.endless !== true ? data.endless : undefined;
+    this.endlessFetched = false;
+    if (this.endless) {
+      this.level = legLevel(this.endless);
+      this.best = this.progress.endless?.best ?? 0;
+    }
     // Lap 2 and on (Start over, after the Boss Tower): every level runs a little faster
     const lapF = lapSpeed(this.progress);
     if (lapF > 1) {
@@ -615,7 +635,7 @@ export class GameScene extends Phaser.Scene {
     this.ballSpawned = false;
     this.ball = undefined;
     this.stolen = false;
-    const gate = !data?.boss && !this.daily ? bossAfter(this.level.id) : undefined;
+    const gate = !data?.boss && !this.daily && !this.endless ? bossAfter(this.level.id) : undefined;
     // the newer bosses are painted in code until their pictures come (bossArt2.ts)
     for (const b of [gate, bossById(data?.boss)]) if (b) paintBossArt2(this, b.id);
     this.thief = gate && !bossBeaten(this.progress, gate) && this.textures.exists(gate.art.run) ? { def: gate, phase: 'wait', at: 0, x: 0, sx: 1, sy: 1, t0: 0, puffAt: 0, turned: false } : undefined;
@@ -671,7 +691,7 @@ export class GameScene extends Phaser.Scene {
     this.boostUi = undefined;
     this.nextPowerAt = POWER_FIRST_M * SCORE.pixelsPerMeter;
     this.lettersFound = this.progress.letters[this.level.id] ?? '';
-    this.lettersAgain = !this.daily && allLetters(this.progress, this.level.id) && replayChestOpen(this.level.id) ? '' : undefined;
+    this.lettersAgain = !this.daily && !this.endless && allLetters(this.progress, this.level.id) && replayChestOpen(this.level.id) ? '' : undefined;
     this.lettersDue = [];
     this.letterIcons = [];
     this.sniff = undefined;
@@ -682,7 +702,7 @@ export class GameScene extends Phaser.Scene {
     this.powerTween = undefined;
     this.boss = undefined;
     this.rocket = undefined;
-    if (this.daily) this.letterPlan = [];
+    if (this.daily || this.endless) this.letterPlan = [];
     this.rocketPickup = undefined;
     this.rings = [];
     this.pausePanel = undefined;
@@ -712,6 +732,11 @@ export class GameScene extends Phaser.Scene {
     this.saveOffered = false;
     this.streak = 0;
     this.streakBest = 0;
+    // a Zoomies Run carries its paws and its one Save me from trail to trail
+    if (this.endless) {
+      this.paws = this.endless.paws;
+      this.saveOffered = this.endless.saveUsed;
+    }
     // Low gravity on the Moon (the world is shared by every run, so set it each time)
     this.physics.world.gravity.y = 2000 * (this.level.gravity ?? 1);
 
@@ -832,7 +857,7 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(20)
       .setVisible(false);
-    if (this.daily) this.letterIcons.forEach((l) => l.setVisible(false));
+    if (this.daily || this.endless) this.letterIcons.forEach((l) => l.setVisible(false));
     const bossDef = bossById(data?.boss);
     if (bossDef) this.setupBoss(bossDef);
     this.setupChallenges();
@@ -843,7 +868,11 @@ export class GameScene extends Phaser.Scene {
     // The title screen first, once per launch. Then on a first visit: make
     // your hero; after that: meet your hero and pick a level. Between runs:
     // straight to "Tap to run".
-    if (data?.auto) {
+    if (this.endless && this.endless.leg > 0) {
+      // the next trail of a Zoomies Run: straight on running
+      this.cameras.main.fadeIn(320, 251, 246, 234);
+      this.startRun();
+    } else if (data?.auto) {
       this.showReady();
     } else {
       this.showReady();
@@ -933,7 +962,7 @@ export class GameScene extends Phaser.Scene {
         this.progress.current = lvl;
         saveProgress(this.progress);
         savePet(this.choice);
-        if (lvl === this.level.id && this.state === 'ready' && !this.boss && !this.daily) {
+        if (lvl === this.level.id && this.state === 'ready' && !this.boss && !this.daily && !this.endless) {
           this.startedAt = this.time.now;
           this.showReady();
         } else {
@@ -951,6 +980,12 @@ export class GameScene extends Phaser.Scene {
         saveProgress(this.progress);
         savePet(this.choice);
         this.scene.restart({ level: todaysRun(this.progress).level, daily: true, auto: true });
+      },
+      playEndless: () => {
+        closeCards();
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.restart({ endless: true, auto: true });
       },
       playBoss: (id) => {
         const b = bossById(id);
@@ -1296,9 +1331,12 @@ export class GameScene extends Phaser.Scene {
     this.centerText.setFontSize(30);
     const b = this.boss;
     const d = this.daily;
+    const z = this.endless;
     const title = b
       ? `${b.def.icon} Boss chase  ·  ${b.def.name}`
-      : d
+      : z
+        ? `\u26A1 Zoomies Run  ·  ${this.best ? `Best ${this.best.toLocaleString()} m` : 'How far can you go?'}`
+        : d
         ? `\u{1F4C5} Daily Trail  ·  ${this.level.name}\nStarts with ${POWERS[d.power].name}  ·  ${d.goalMeters} m`
         : `Level ${this.level.id}  ·  ${this.level.name}`;
     this.centerText.setText(`${title}\n\n${this.say('Tap to run!', 'Press Space to run!')}`);
@@ -1325,7 +1363,7 @@ export class GameScene extends Phaser.Scene {
 
   startRun(): void {
     if (cardsOpen()) return;
-    track('level_start', { mode: this.boss ? 'boss' : this.daily ? 'daily' : 'level', level: this.level.id });
+    track('level_start', { mode: this.boss ? 'boss' : this.daily ? 'daily' : this.endless ? 'endless' : 'level', level: this.level.id, ...(this.endless ? { leg: this.endless.leg } : {}) });
     this.state = 'playing';
     this.runCalls = 0;
     this.runPowers = 0;
@@ -1380,7 +1418,7 @@ export class GameScene extends Phaser.Scene {
       this.time.delayedCall(700, () => this.state === 'playing' && this.startPower(boost));
     }
     this.startGhost();
-    this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss));
+    this.letterIcons.forEach((l) => l.setVisible(!this.tut && !this.boss && !this.daily && !this.endless));
     this.chalHud.forEach((h) => h.setVisible(!this.tut));
     // each level has its own tune; a boss chase has its boss's take on the chase tune
     if (this.boss) music.playBoss(this.boss.def.id);
@@ -1444,20 +1482,21 @@ export class GameScene extends Phaser.Scene {
     // The achievements and leaderboards (awards.ts) count the run once the
     // code below has saved its results (boss beaten, Daily streak, stars).
     const run = {
-      mode: this.boss ? 'boss' : this.daily ? 'daily' : 'level',
+      mode: this.boss ? 'boss' : this.daily ? 'daily' : this.endless ? 'endless' : 'level',
       level: this.level.id,
       boss: this.boss?.def.id,
       won,
-      clean: !this.bumped,
+      clean: !this.bumped && !this.endless?.bumped,
       ranOff: reason.startsWith('Ran off'),
-      meters: this.meters(),
-      treats: this.treatCount + this.extraTreats,
-      score: this.score(),
-      calls: this.runCalls,
-      powers: this.runPowers,
+      // (a Zoomies Run counts the whole run, every trail of it)
+      meters: this.endless ? this.endlessMeters() : this.meters(),
+      treats: (this.endless?.treatsBefore ?? 0) + this.treatCount + this.extraTreats,
+      score: (this.endless?.scoreBefore ?? 0) + this.score(),
+      calls: (this.endless?.calls ?? 0) + this.runCalls,
+      powers: (this.endless?.powers ?? 0) + this.runPowers,
     } as const;
     queueMicrotask(() => recordRun(this.progress, run));
-    if (!this.boss && !this.daily) runMemo.lostOn = won ? undefined : this.level.id;
+    if (!this.boss && !this.daily && !this.endless) runMemo.lostOn = won ? undefined : this.level.id;
     this.endGhost(won);
 
     if (this.boss) {
@@ -1466,6 +1505,10 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.daily) {
       this.endDaily(reason, won, finished);
+      return;
+    }
+    if (this.endless) {
+      this.endEndless(reason);
       return;
     }
     const score = this.score();
@@ -1731,10 +1774,13 @@ export class GameScene extends Phaser.Scene {
 
     const remainingPx = this.goalPx() - this.distancePx;
     if (remainingPx <= 0) {
-      this.startFinish();
+      // (a Zoomies Run has no ball: on to the next trail)
+      if (this.endless) this.endlessNextLeg();
+      else this.startFinish();
       return;
     }
-    if (!this.ballSpawned && remainingPx <= GAME_WIDTH - PET.homeX) this.spawnBall(remainingPx);
+    if (this.endless) this.endlessPrefetch();
+    else if (!this.ballSpawned && remainingPx <= GAME_WIDTH - PET.homeX) this.spawnBall(remainingPx);
     this.updateThief(dt);
 
     // No new obstacles in the final stretch, so the finish stays clear
@@ -2789,7 +2835,9 @@ export class GameScene extends Phaser.Scene {
   updateHud(now = true): void {
     if (!now && this.time.now - this.hudAt < 120) return;
     this.hudAt = this.time.now;
-    this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}${this.boss || this.daily ? '' : `   Best ${this.best}`}`);
+    const z = this.endless;
+    if (z) this.scoreText.setText(`\u26A1 ${this.endlessMeters().toLocaleString()} m   Treats ${z.treatsBefore + this.treatCount + this.extraTreats}${this.best ? `   Best ${this.best.toLocaleString()} m` : ''}`);
+    else this.scoreText.setText(`Score ${this.score()}   Treats ${this.treatCount + this.extraTreats}${this.boss || this.daily ? '' : `   Best ${this.best}`}`);
     this.progressFill.width = 200 * (this.boss ? this.boss.tags / BOSS_TAGS : Math.min(1, this.meters() / this.level.goalMeters));
   }
 
@@ -3636,4 +3684,4 @@ export class GameScene extends Phaser.Scene {
 
 }
 
-Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras);
+Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras, endless);

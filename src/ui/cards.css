@@ -1175,3 +1175,8 @@
 #ui .grownshirt .qr { width: 8.5em; background: #fff; padding: 0.3em; border-radius: 8px; }
 #ui .grownshirt .qr svg { display: block; width: 100%; height: auto; }
 #ui .grownshirt .shoplink { color: var(--slate); }
+
+/* Daily Trail and Zoomies Run side by side under Play (Dec 14) */
+#ui .homescr .playzone .modes { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(1.6 * var(--u)); }
+#ui .homescr .playzone .modes .dailybtn { font-size: calc(2.7 * var(--u)); padding: 0.35em 0.9em; }
+#ui .zoomiesbtn:not(.locked) { background: #fff3d6; border-color: #e08a1e; }
