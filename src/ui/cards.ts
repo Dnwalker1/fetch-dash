@@ -962,7 +962,7 @@ function petPicture(c: PetChoice, cls = ''): string {
   const card = petCardUrl(c);
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
-  const sloth = slothRides(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
+  const sloth = slothRides(c) ? `<img class="rider" src="art/sloth/ride.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
   // the worn hat (seated in seatSloths), and a dog wearing things the card picture can't show is shown
   // as it stands on the trail (gamePet.ts; Don, 10 Dec)
   const worn = wornTopper();
@@ -1026,12 +1026,12 @@ async function slothShade(pet: HTMLImageElement, sloth: HTMLImageElement, box: {
     c.height = h;
     const g = c.getContext('2d')!;
     // the sloth, turned about his seat, dropped a little
-    const ox = box.x + SLOTH.seat.side.x * box.w;
-    const oy = box.y + SLOTH.seat.side.y * box.h + CARD_SLOTH.shade.drop * box.h;
+    const ox = box.x + SLOTH.seat.ride.x * box.w;
+    const oy = box.y + SLOTH.seat.ride.y * box.h + CARD_SLOTH.shade.drop * box.h;
     g.save();
     g.translate(ox, oy);
     g.rotate((-box.rot * Math.PI) / 180);
-    g.drawImage(sloth, -SLOTH.seat.side.x * box.w, -SLOTH.seat.side.y * box.h, box.w, box.h);
+    g.drawImage(sloth, -SLOTH.seat.ride.x * box.w, -SLOTH.seat.ride.y * box.h, box.w, box.h);
     g.restore();
     // black, then softened by shrinking and growing
     g.globalCompositeOperation = 'source-in';
@@ -1065,7 +1065,7 @@ function seatSloths(r: HTMLElement, cheer = false): void {
     const sloth = box.querySelector<HTMLImageElement>('img.rider');
     const hat = box.querySelector<HTMLImageElement>('img.hat');
     if (!sloth && !hat && !pet.dataset.game && !pet.dataset.wear) return;
-    if (sloth && cheer) sloth.src = 'art/sloth/point.webp';
+    if (sloth && cheer) sloth.src = 'art/sloth/ride-point.webp';
     if (sloth) sloth.style.visibility = 'hidden';
     if (hat) hat.style.visibility = 'hidden';
     // the card picture with the Wardrobe items on, once it's made (cardWear.ts)
@@ -1180,13 +1180,13 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         let rot = (Math.atan2(ry - fy, 2 * reach) * 180) / Math.PI;
         rot = Math.max(-CARD_SLOTH.maxTilt, Math.min(CARD_SLOTH.maxTilt, rot));
         const y = edge + petH * CARD_SLOTH.sink;
-        const lx = sx - SLOTH.seat.side.x * sw;
-        const tp = y - SLOTH.seat.side.y * sh;
+        const lx = sx - SLOTH.seat.ride.x * sw;
+        const tp = y - SLOTH.seat.ride.y * sh;
         sloth.style.width = `${(sw / w) * 100}%`;
         sloth.style.left = `${(lx / w) * 100}%`;
         sloth.style.top = `${(tp / h) * 100}%`;
         // (turned about his seat, the spot on his tummy that rests on the back)
-        sloth.style.transformOrigin = `${SLOTH.seat.side.x * 100}% ${SLOTH.seat.side.y * 100}%`;
+        sloth.style.transformOrigin = `${SLOTH.seat.ride.x * 100}% ${SLOTH.seat.ride.y * 100}%`;
         sloth.style.transform = Math.abs(rot) > 1 ? `rotate(${-rot}deg)` : '';
         sloth.style.visibility = '';
         slothBox = { x: lx, y: tp, w: sw, h: sh, rot };
@@ -1199,13 +1199,13 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         let size = TOPPER.size.dog;
         let lean = 0;
         if (slothBox) {
-          const cr = TOPPER.slothCrown.side;
+          const cr = (cheer ? TOPPER.slothCrown.ridePoint : TOPPER.slothCrown.ride);
           // the crown point turned with him about his seat
-          const ox = (cr.x - SLOTH.seat.side.x) * slothBox.w;
-          const oy = (cr.y - SLOTH.seat.side.y) * slothBox.h;
+          const ox = (cr.x - SLOTH.seat.ride.x) * slothBox.w;
+          const oy = (cr.y - SLOTH.seat.ride.y) * slothBox.h;
           const a = (-slothBox.rot * Math.PI) / 180;
-          hx = slothBox.x + SLOTH.seat.side.x * slothBox.w + ox * Math.cos(a) - oy * Math.sin(a);
-          hy = slothBox.y + SLOTH.seat.side.y * slothBox.h + ox * Math.sin(a) + oy * Math.cos(a) + TOPPER.slothSink * petH;
+          hx = slothBox.x + SLOTH.seat.ride.x * slothBox.w + ox * Math.cos(a) - oy * Math.sin(a);
+          hy = slothBox.y + SLOTH.seat.ride.y * slothBox.h + ox * Math.sin(a) + oy * Math.cos(a) + TOPPER.slothSink * petH;
           size *= TOPPER.onSloth;
         } else {
           const alpha = new Uint8Array(w * h);
