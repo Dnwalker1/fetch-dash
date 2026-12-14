@@ -1633,14 +1633,17 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   const name = displayName(hero, c.species);
   // the waiting reminders start again from now (nudges.ts)
   planReminders(p, cap(name));
-  const l = levelById(p.current);
+  // Play goes on to the next level to win: after a replay of a level already
+  // won (from the map, or the end card's Home), not that level again (Don, 14 Dec)
+  const next = p.done.includes(p.current) && p.current < p.unlocked ? p.unlocked : p.current;
+  const l = levelById(next);
   const toClaim = missionsToClaim(p);
   // The boss that stands in the way is what Play starts (the map still has every open level)
   const due = bossDue(p);
-  const boss = due && due.after === p.current && host.playBoss ? due : undefined;
+  const boss = due && due.after === next && host.playBoss ? due : undefined;
   // every boss beaten and the tower not won yet: Play climbs it
   const tower = !boss && host.playTower && towerOpen(p) && !champion(p);
-  const play = () => (boss ? host.playBoss!(boss.id) : tower ? host.playTower!() : host.play(host.progress().current));
+  const play = () => (boss ? host.playBoss!(boss.id) : tower ? host.playTower!() : host.play(next));
   const r = show(
     `<div class="homescr${opts.reveal ? ' reveal' : ''}">
       <img class="logo" src="./art/logo.webp" alt="Fetch Dash" />
