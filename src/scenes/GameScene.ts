@@ -4321,9 +4321,20 @@ export class GameScene extends Phaser.Scene {
     g.sprite.setVisible(show);
     g.label.setVisible(show);
     if (!show || !at) return;
+    // The level's obstacles and ledges are drawn fresh every run, so the best
+    // run's jumps and slides would happen in front of things that aren't there
+    // (Don, Dec 14). The ghost is a pace runner instead: it runs (or swims) its
+    // own steady cycle along the ground, see-through, passing through things
+    // the way a ghost would, and only says where the best run was.
     const sp = this.petSprite;
-    if (g.sprite.texture.key !== sp.texture.key || g.sprite.frame.name !== sp.frame.name) g.sprite.setTexture(sp.texture.key, sp.frame.name);
-    const y = this.groundAt(x) - at.h;
+    const anim = this.swimming && this.extra.swim ? this.extra.swim : this.look.anim;
+    const ga = g.sprite.anims;
+    if (ga.currentAnim?.key !== anim || !ga.isPlaying) g.sprite.play(anim);
+    // its legs keep pace with how fast the best run was going here
+    const ahead = ghostAt(g.run, rec.ms + GHOST_STEP_MS);
+    const pace = ahead ? (ahead.d - at.d) / (GHOST_STEP_MS / 1000) : 0;
+    ga.timeScale = Phaser.Math.Clamp(pace / Math.max(1, this.level.speed.start), 0.6, 2);
+    const y = this.groundAt(x) + Math.sin(rec.ms / 260) * 2;
     g.sprite.setPosition(x, y).setScale(sp.scaleX, sp.scaleY).setFlipX(false);
     g.label.setPosition(x, y - sp.displayHeight - 4);
   }
