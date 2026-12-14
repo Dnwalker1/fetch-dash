@@ -631,7 +631,7 @@ export class GameScene extends Phaser.Scene {
   private nextSpawnIn = 0;
   private ballSpawned = false;
   /** the boss after this level, when it isn't beaten yet: it steals the ball at the end (see updateThief) */
-  private thief?: { def: BossDef; img?: Img; phase: 'wait' | 'in' | 'grab' | 'out' | 'gone'; at: number; x: number; sx: number; sy: number; t0: number; puffAt: number; turned: boolean };
+  private thief?: { def: BossDef; img?: Img; phase: 'wait' | 'in' | 'grab' | 'out' | 'gone'; at: number; x: number; sx: number; sy: number; t0: number; puffAt: number; turned: boolean; bubble?: Phaser.GameObjects.Container };
   /** the ball was stolen: the level still ends where the ball was, but nothing is caught */
   private stolen = false;
   private ball?: Img;
@@ -1708,6 +1708,16 @@ export class GameScene extends Phaser.Scene {
     // (and nothing close up left frozen in front of the pet on the end screen)
     // (at once: the tweens are paused just below)
     this.clearNears(true);
+    // (Don, 14 Dec: after level 5 the boss who stole the ball, its "Mine now!"
+    // bubble and the ball stayed frozen behind the pet on the home screen.
+    // The end card tells the story, so they go.)
+    const th = this.thief;
+    if (th) {
+      th.bubble?.destroy();
+      th.img?.setVisible(false);
+      th.phase = 'gone';
+      if (this.stolen) this.ball?.setVisible(false);
+    }
     this.holdTimer?.remove();
     this.pauseBtn?.setVisible(false);
     this.tweens.killTweensOf(this.petSprite);
@@ -6979,7 +6989,7 @@ export class GameScene extends Phaser.Scene {
     this.toast(`${th.def.short} stole the ball!`, this.darkSky ? '#fff8e8' : '#d6402b');
     sfx.bonk();
     const img = th.img;
-    if (img?.active) speechBubble(this, th.def.moves.grab, () => (img.active ? { x: img.x, y: img.y - img.displayHeight - 4 } : undefined), 9);
+    if (img?.active) th.bubble = speechBubble(this, th.def.moves.grab, () => (img.active ? { x: img.x, y: img.y - img.displayHeight - 4 } : undefined), 9);
     this.carryBall();
   }
 
