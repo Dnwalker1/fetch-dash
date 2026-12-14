@@ -20,11 +20,11 @@ import { HorizonRun, type HorizonBossHost } from './horizon';
 import { POWERS, POWER_KINDS, paintPowerArt, type PowerKind } from '../art/powers';
 import * as sfx from '../audio/sfx';
 import * as music from '../audio/music';
-import { SIZE_SCALE, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
+import { SIZE_SCALE, hasSavedPet, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { BACK_POSES, backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook, type Pose } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CHALLENGE_HUD, SAVE_ME, STREAK, CLIMB, CLIMB_TALL, DISTRACTION, WARN, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LETTER_CHEST, LETTER_REPLAY_CHEST, LETTERS, LEVELS, replayChestOpen, takeReplayChest, TREAT_STAR_SHARE, type ChaserKind, type GawkKind, type LevelDef, type ObstacleKind, type Progress, type SwimObstacle } from '../levels';
-import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openSetup, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
+import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openSaveMe, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
 import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
 import { openAgeGate } from '../ui/ageGate';
@@ -1163,9 +1163,17 @@ export class GameScene extends Phaser.Scene {
       this.showReady();
     } else {
       this.showReady();
+      // Play first, make your pet after (review action 6, Don 14 Dec): a
+      // brand-new player goes straight to "Tap to run" on level 1 with Chewy,
+      // and the end card offers "Make this YOUR pet". Anyone who has played
+      // before gets the home screen (its guide note offers the pet maker).
       const go = () => {
-        if (!loadHero()) openSetup(this.cardHost(), { canGoBack: false });
-        else openHome(this.cardHost());
+        const fresh = !loadHero() && !hasSavedPet() && this.progress.done.length === 0;
+        if (fresh) {
+          closeCards();
+          track('play_first');
+          if (this.level.id !== 1) this.cardHost().play(1);
+        } else openHome(this.cardHost());
       };
       // The first launch asks the age once (13 Dec 2026), before anything else
       // but the cloud save's "Welcome back" (cloudSave.ts), which may bring it back

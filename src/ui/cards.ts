@@ -2741,6 +2741,9 @@ export function openEnd(host: CardHost, res: RunResult): void {
   // a boss after this level comes next until it's beaten
   const step = res.won ? stepAfter(host, res.level) : { gated: false };
   const name = displayName(hero, host.choice().species);
+  // Played first, pet not made yet (review action 6): the card offers the pet maker instead of the shop
+  const makeYours = !petDesigned();
+  if (makeYours) track('make_yours_offer', { level: res.level, won: res.won });
   const ribbon = res.won ? `Level ${level.id} complete!` : `${Math.min(res.meters, level.goalMeters)} of ${level.goalMeters} m`;
   const thief = bossById(res.thief);
   const him = thief?.he === 'it' ? 'it' : 'him';
@@ -2790,8 +2793,13 @@ export function openEnd(host: CardHost, res: RunResult): void {
             <button class="btn primary again">${bonus ? '\u{1F3BE} Bonus round ▶' : primary}</button>
           </div>
           <div class="shop">
-            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            ${shopButton(hero, name, res.won ? 'end-won' : 'end')}
+            ${
+              makeYours
+                ? `<p><b>Want to run as your own pet?</b> Pick the breed, coat and name, and that's who runs the trail.</p>
+            <button class="btn gold makeyours">🐾 Make this YOUR pet</button>`
+                : `<p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+            ${shopButton(hero, name, res.won ? 'end-won' : 'end')}`
+            }
             <button class="btn link savepic">📤 ${shareLabel()}</button>
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
             ${hero?.source === 'live' && hero.designId ? '<button class="btn link report">Report picture</button>' : ''}
@@ -2822,6 +2830,11 @@ export function openEnd(host: CardHost, res: RunResult): void {
     });
   });
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
+  r.querySelector('.makeyours')?.addEventListener('click', () => {
+    track('make_yours_tap', { level: res.level });
+    host.progress().current = primaryLevel;
+    openSetup(host, { canGoBack: true, step: 0 });
+  });
   r.querySelector('.savepic')?.addEventListener('click', () =>
     void shareHeroPicture({
       card: r,
