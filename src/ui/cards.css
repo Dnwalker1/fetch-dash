@@ -1163,3 +1163,15 @@
   top: min(0px, calc(50% - 22px));
   bottom: min(0px, calc(50% - 22px));
 }
+
+/* Merch funnel (Dec 14): the shirt at moments of pride, and the grown-up card */
+#ui .shop.proud { display: flex; align-items: center; gap: 0.8em; text-align: left; }
+#ui .shop.proud .grow { flex: 1; min-width: 0; }
+#ui .shirt.mini { width: 5.6em; }
+#ui .shirt .tag { position: absolute; left: 50%; top: auto; right: auto; bottom: 6%; transform: translateX(-50%); font-size: 0.6em; color: var(--aged); background: rgba(22, 32, 42, 0.8); padding: 0 0.4em; border-radius: 4px; }
+#ui .grownshirt .box { max-width: min(520px, 92vw); text-align: center; }
+#ui .grownshirt .gsrow { display: flex; justify-content: center; align-items: center; gap: 1em; margin: 0.4em 0; }
+#ui .grownshirt .shirt.gs { width: 9em; }
+#ui .grownshirt .qr { width: 8.5em; background: #fff; padding: 0.3em; border-radius: 8px; }
+#ui .grownshirt .qr svg { display: block; width: 100%; height: auto; }
+#ui .grownshirt .shoplink { color: var(--slate); }

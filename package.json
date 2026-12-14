@@ -12,7 +12,8 @@
     "smoke": "node tools/smoke.mjs"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "typescript": "5.9.3",

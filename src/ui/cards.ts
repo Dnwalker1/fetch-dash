@@ -68,6 +68,7 @@ import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
 import { shareLabel } from '../share';
 import { shareHeroPicture } from './sharePic';
+import { SHOP, kidMerch, merchOffer, shirtPreview, shopButton, shopLine, shopUrl } from './merch';
 import {
   COUPON,
   couponsOn,
@@ -200,16 +201,6 @@ function letterLine(p: Progress, id: number): string {
   return `Letters ${[...LETTERS].map((c) => (got.includes(c) ? c : '_')).join(' ')}`;
 }
 
-const SHOP = 'https://www.goodwookie.com/design-your-pet';
-const shopUrl = (where: string) => `${SHOP}?utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}`;
-/** The end cards' shop button: the player's own portrait on a shirt when the
- * server still has it (w3, 8 Dec 2026), the Design Your Pet page otherwise. */
-function shopButton(hero: Hero | null, name: string, where: string): string {
-  const id = shirtLinksOn() ? shirtDesignId(hero) : undefined;
-  if (!id) return `<a class="btn gold" href="${shopUrl(where)}" target="_blank" rel="noopener">Shop Design Your Pet →</a>`;
-  const href = `${SHOP}?design=${encodeURIComponent(id)}&utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}-portrait`;
-  return `<a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">Put ${esc(name)} on a shirt →</a>`;
-}
 /** The Design Your Pet app in the stores. */
 const DYP_PLAY = 'https://play.google.com/store/apps/details?id=com.goodwookie.designyourpet&referrer=utm_source%3Dfetch-dash%26utm_medium%3Dgame';
 const DYP_APP_STORE = 'https://apps.apple.com/us/app/design-your-pet-by-goodwookie/id6828224743';
@@ -2263,7 +2254,7 @@ export function openMerch(host: CardHost): void {
            <button class="seg${merchPrint === 'back' ? ' on' : ''}" data-print="back" role="radio" aria-checked="${merchPrint === 'back'}">Back print $34</button>
          </div>
          <p class="small printnote">${merchPrint === 'back' ? 'Big on the back, with the Goodwookie logo on the left chest.' : 'On the front, with the Goodwookie logo on the left sleeve.'}</p>
-         <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
+         <div class="actions">${kidMerch() ? '<button class="btn gold growncall" data-where="home-merch">👪 Show a grown-up</button>' : `<a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>`}${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
          ${why ? `<p class="small why">${why}</p>` : ''}
          <p class="small">${couponsOn() ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
@@ -2797,7 +2788,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
               makeYours
                 ? `<p><b>Want to run as your own pet?</b> Pick the breed, coat and name, and that's who runs the trail.</p>
             <button class="btn gold makeyours">🐾 Make this YOUR pet</button>`
-                : `<p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+                : `<p>${shopLine(hero, name)}</p>
             ${shopButton(hero, name, res.won ? 'end-won' : 'end')}`
             }
             <button class="btn link savepic">📤 ${shareLabel()}</button>
@@ -2810,6 +2801,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  if (!makeYours) merchOffer(res.won ? 'end-won' : 'end');
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.skip')?.addEventListener('click', () =>
@@ -2872,6 +2864,8 @@ function dailyButton(host: CardHost): string {
 
 function openDailyEnd(host: CardHost, res: RunResult): void {
   const d = res.daily!;
+  // a week in a row is a moment of pride: the shirt shows (review action 2)
+  const proudStreak = res.won && d.streak >= 7;
   const hero = loadHero();
   const cat = host.choice().species === 'cat';
   const name = displayName(hero, host.choice().species);
@@ -2911,10 +2905,13 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
             ${res.won ? '<button class="btn ghost rerun">Run it again</button>' : ''}
             <button class="btn primary again">${res.won ? 'Home ▶' : 'Run again ▶'}</button>
           </div>
-          <div class="shop">
-            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            ${shopButton(hero, name, 'daily')}
+          <div class="shop${proudStreak ? ' proud' : ''}">
+            ${proudStreak ? shirtPreview(hero) : ''}
+            <div class="grow">
+            <p>${shopLine(hero, name, proudStreak ? `${d.streak} days in a row!` : undefined)}</p>
+            ${shopButton(hero, name, proudStreak ? 'daily-streak' : 'daily')}
             ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
+            </div>
           </div>
         </div>
       </div>
@@ -2922,6 +2919,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  merchOffer(proudStreak ? 'daily-streak' : 'daily', proudStreak);
   // (the sloth on the pet's head: without this he showed full size over the picture)
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
@@ -3010,11 +3008,14 @@ function openBossEnd(host: CardHost, res: RunResult): void {
             ${res.won && bonus && next ? `<button class="btn ghost skipbonus">Skip to Level ${next.id}</button>` : ''}
             <button class="btn primary again">${primary}</button>
           </div>
-          <div class="shop">
-            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+          <div class="shop${res.won ? ' proud' : ''}">
+            ${res.won ? shirtPreview(hero) : ''}
+            <div class="grow">
+            <p>${shopLine(hero, name, res.won ? 'A boss-beating hero!' : undefined)}</p>
             ${shopButton(hero, name, res.won ? 'boss-won' : 'boss')}
             ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+            </div>
           </div>
         </div>
       </div>
@@ -3022,6 +3023,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  merchOffer(res.won ? 'boss-won' : 'boss', res.won);
   // (the sloth on the pet's head: without this he covered the whole picture on the boss card)
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
@@ -3112,7 +3114,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
             <button class="btn primary again">${primary}</button>
           </div>
           <div class="shop">
-            <p>Put ${esc(displayName(hero, res.species))} on a shirt, sticker or poster.</p>
+            <p>${shopLine(hero, displayName(hero, res.species))}</p>
             ${shopButton(hero, displayName(hero, res.species), 'bonus-end')}
           </div>
         </div>
@@ -3121,6 +3123,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     go,
   );
   startRunner(r, host);
+  merchOffer('bonus-end');
   seatSloths(r, true);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.toss')?.addEventListener('click', () => adBreak(() => host.playBonus?.(res.after ?? 0)));
@@ -3325,10 +3328,13 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
             <button class="btn ghost share">📤 ${shareLabel()}</button>
             <button class="btn primary restart">↺ Start over</button>
           </div>
-          <div class="shop">
-            <p>${hero?.portrait ? `A champion deserves a shirt: put ${esc(name)} on one.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+          <div class="shop proud">
+            ${shirtPreview(hero)}
+            <div class="grow">
+            <p>${shopLine(hero, name, 'A champion deserves a shirt!')}</p>
             ${shopButton(hero, name, 'tower-won')}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+            </div>
           </div>
         </div>
       </div>
@@ -3336,6 +3342,7 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
     () => openHome(host),
   );
   startRunner(r, host);
+  merchOffer('tower-won', true);
   seatSloths(r, true);
   r.querySelector('.keep')?.addEventListener('click', () => adBreak(() => openHome(host)));
   r.querySelector('.restart')?.addEventListener('click', () => openStartOver(host));

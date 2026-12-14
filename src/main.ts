@@ -11,6 +11,7 @@ import { startAnalytics } from './analytics';
 import { loadMyPets } from './mypet/frames';
 import { backButton } from './back';
 import { gateLinks } from './ui/grownUp';
+import { wireMerch } from './ui/merch';
 
 // The cards keep clear of the phone's camera hole too (cards.css)
 document.documentElement.style.setProperty('--fd-safe-x', `${SAFE_SIDE_PX}px`);
@@ -53,6 +54,7 @@ const start = () => {
 });
   // Android's Back button asks the game first (back.ts)
   backButton(game);
+  wireMerch();
   gateLinks();
   // Handy for debugging and automated checks during development only.
   if (import.meta.env.DEV) {
