@@ -985,28 +985,79 @@ function petPicture(c: PetChoice, cls = ''): string {
  * top of the head instead of the face.
  */
 const CARD_SLOTH = {
-  /** how far back from the head's top he sits, as a share of his own width */
-  back: 0.2,
+  /**
+   * Where he rides (Dec 14, Don: "he's not riding Chewy's back, he's pasted on
+   * top"): on the back, just behind the neck. His tummy's seat goes this far
+   * back from the head, as a share of the pet's length.
+   */
+  back: 0.3,
   /** his size next to the in-game seat */
   size: 0.86,
-  /** how far down into the fur he sinks, as a share of the pet's height (the in-game sink is 0.07-0.24) */
-  sink: 0.045,
+  /** how far down into the fur he sinks, as a share of the pet's height */
+  sink: 0.08,
   /** the band (share of his width) that has to be all pet for him to lie on it */
   band: 0.4,
   /** ...and how much of that band */
   fill: 0.92,
-  /** on a neck that slopes down behind the head: the most he tips back along it (degrees) */
-  maxTilt: 22,
-  /** ...and how much of the slope's drop he sinks by, so his middle touches the fur */
-  drop: 0.35,
+  /** he lies along the slope of the back there, at most this much (degrees) */
+  maxTilt: 24,
+  /** the soft shadow he casts on the fur: how far down (share of his height) and how dark */
+  shade: { drop: 0.05, alpha: 0.35 },
 };
 
 /**
- * Seats the sloth on the pet's head in a card picture: the head is the
- * highest point of the front 40% of the body (pets face right), and he lies
- * a little behind that point, on the outline there (CARD_SLOTH). On a win he
- * cheers, arms up (Elon's cheer.webp has the same size and seat as side.webp).
+ * Seats the sloth on the pet's back in a card picture, lying along it with his
+ * arms round the neck (the head is the highest point of the front 40% of the
+ * body, pets face right). On a win he points ahead (point.webp has the same
+ * size and seat as side.webp). His shadow is cut to the pet's outline.
  */
+/**
+ * The sloth's soft shadow on the fur: a blurred dark copy of him, a little
+ * lower, cut to the pet's outline, drawn into a picture laid between the pet
+ * and him (so it falls on the pet and never on the sky).
+ */
+async function slothShade(pet: HTMLImageElement, sloth: HTMLImageElement, box: { x: number; y: number; w: number; h: number; rot: number }, w: number, h: number): Promise<void> {
+  try {
+    const parent = sloth.parentElement;
+    if (!parent) return;
+    parent.querySelector('img.slothshade')?.remove();
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d')!;
+    // the sloth, turned about his seat, dropped a little
+    const ox = box.x + SLOTH.seat.side.x * box.w;
+    const oy = box.y + SLOTH.seat.side.y * box.h + CARD_SLOTH.shade.drop * box.h;
+    g.save();
+    g.translate(ox, oy);
+    g.rotate((-box.rot * Math.PI) / 180);
+    g.drawImage(sloth, -SLOTH.seat.side.x * box.w, -SLOTH.seat.side.y * box.h, box.w, box.h);
+    g.restore();
+    // black, then softened by shrinking and growing
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    const small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(w / 14));
+    small.height = Math.max(1, Math.round(h / 14));
+    small.getContext('2d')!.drawImage(c, 0, 0, small.width, small.height);
+    g.globalCompositeOperation = 'copy';
+    g.imageSmoothingEnabled = true;
+    g.drawImage(small, 0, 0, w, h);
+    // only where the pet is
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(pet, 0, 0, w, h);
+    const img = document.createElement('img');
+    img.className = 'slothshade';
+    img.alt = '';
+    img.src = c.toDataURL('image/png');
+    img.style.opacity = String(CARD_SLOTH.shade.alpha);
+    parent.insertBefore(img, sloth);
+  } catch {
+    // no shadow: a picture that can't be read back
+  }
+}
+
 function seatSloths(r: HTMLElement, cheer = false): void {
   r.querySelectorAll<HTMLElement>('.petpic').forEach((box) => {
     const pet = box.querySelector<HTMLImageElement>('img.card-art');
@@ -1014,7 +1065,7 @@ function seatSloths(r: HTMLElement, cheer = false): void {
     const sloth = box.querySelector<HTMLImageElement>('img.rider');
     const hat = box.querySelector<HTMLImageElement>('img.hat');
     if (!sloth && !hat && !pet.dataset.game && !pet.dataset.wear) return;
-    if (sloth && cheer) sloth.src = 'art/sloth/cheer.webp';
+    if (sloth && cheer) sloth.src = 'art/sloth/point.webp';
     if (sloth) sloth.style.visibility = 'hidden';
     if (hat) hat.style.visibility = 'hidden';
     // the card picture with the Wardrobe items on, once it's made (cardWear.ts)
@@ -1108,29 +1159,38 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         const size = (Number(sloth.dataset.size) || SLOTH.size.dog) * CARD_SLOTH.size;
         const sh = petH * size;
         const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-        // back along the head, onto the outline there: the first row that's solid
-        // across a band as wide as his tummy (so a tall, narrow ear, a Corgi's
-        // or a Papillon's, is stood in front of, not sat on)
-        const sx = Math.max(0, Math.round(headX - CARD_SLOTH.back * sw));
+        // the pet's length: from its rearmost to its frontmost point at the middle of its height
+        let left = w;
+        let right = 0;
+        const midY = Math.round(top + petH * 0.45);
+        for (let x = 0; x < w; x++) if (solid(x, midY)) { left = Math.min(left, x); right = Math.max(right, x); }
+        const len = right > left ? right - left : w * 0.6;
+        // on the back, behind the neck: the first row down that's solid across a band
+        // as wide as his tummy
         const half = Math.max(2, Math.round(sw * CARD_SLOTH.band * 0.5));
+        const sx = Math.max(half, Math.round(headX - CARD_SLOTH.back * len));
         const edge = outlineAt(sx, half) ?? top;
-        // where his back end lies: on a neck that slopes down to the back (a terrier's), he tips
-        // back along it instead of lying flat above it (Don, 10 Dec: the sloth floated over Chewy2's neck)
-        const rearX = Math.max(0, Math.round(sx - sw * 0.45));
-        const rear = outlineAt(rearX, Math.max(2, Math.round(half * 0.5)));
-        const drop = rear !== undefined ? Math.max(0, rear - edge) : 0;
-        const rot = Math.min(CARD_SLOTH.maxTilt, (Math.atan2(drop, sx - rearX) * 180) / Math.PI);
-        const y = edge + petH * CARD_SLOTH.sink + Math.min(drop, sh * 0.25) * CARD_SLOTH.drop;
-        const left = sx - SLOTH.seat.side.x * sw;
+        // the slope of the back under him: the outline a little in front and behind
+        const reach = sw * 0.35;
+        const front = outlineAt(Math.min(w - 1, Math.round(sx + reach)), Math.max(2, Math.round(half * 0.5)));
+        const rear = outlineAt(Math.max(0, Math.round(sx - reach)), Math.max(2, Math.round(half * 0.5)));
+        const fy = front ?? edge;
+        const ry = rear ?? edge;
+        // (front higher than the rear: he tips up toward the neck)
+        let rot = (Math.atan2(ry - fy, 2 * reach) * 180) / Math.PI;
+        rot = Math.max(-CARD_SLOTH.maxTilt, Math.min(CARD_SLOTH.maxTilt, rot));
+        const y = edge + petH * CARD_SLOTH.sink;
+        const lx = sx - SLOTH.seat.side.x * sw;
         const tp = y - SLOTH.seat.side.y * sh;
         sloth.style.width = `${(sw / w) * 100}%`;
-        sloth.style.left = `${(left / w) * 100}%`;
+        sloth.style.left = `${(lx / w) * 100}%`;
         sloth.style.top = `${(tp / h) * 100}%`;
-        // (turned about his seat, the spot on his tummy that rests on the head)
+        // (turned about his seat, the spot on his tummy that rests on the back)
         sloth.style.transformOrigin = `${SLOTH.seat.side.x * 100}% ${SLOTH.seat.side.y * 100}%`;
-        sloth.style.transform = rot > 1 ? `rotate(${-rot}deg)` : '';
+        sloth.style.transform = Math.abs(rot) > 1 ? `rotate(${-rot}deg)` : '';
         sloth.style.visibility = '';
-        slothBox = { x: left, y: tp, w: sw, h: sh, rot };
+        slothBox = { x: lx, y: tp, w: sw, h: sh, rot };
+        void slothShade(pet, sloth, slothBox, w, h);
       }
       if (hat && hat.naturalWidth) {
         // as in the game (GameScene.syncTopper): on the sloth's head when he rides, else on the pet's

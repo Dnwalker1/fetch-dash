@@ -735,6 +735,7 @@
 #ui .petpic img.card-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #ui .petpic img.flip { position: absolute; left: 5%; right: 5%; bottom: 8%; width: 90%; object-fit: contain; }
 #ui .petpic img.rider { position: absolute; pointer-events: none; }
+#ui .petpic img.slothshade { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 #ui .petpic img.hat { position: absolute; pointer-events: none; }
 #ui .portrait .card-pic .petpic.withrider { height: 100%; width: auto; margin: 0 auto; }
 #ui .petpic.home { width: calc(48 * var(--u)); margin-bottom: calc(-5 * var(--u)); animation: bob 1.4s ease-in-out infinite; }
