@@ -1,0 +1,230 @@
+// Smoke test (review action 8, Dec 14 2026): plays every part of the game for
+// a few seconds in a headless browser and fails on any page error.
+//
+//   npm run smoke                 every level, boss chase, bonus game, the tower and the cards
+//   npm run smoke -- --quick      levels 1, 9, 21 and 31, one boss, one bonus game
+//   npm run smoke -- --levels 3,7 only those levels
+//
+// It starts its own Vite dev server (the test hooks such as window.__game only
+// exist in dev), so nothing else needs to be running. It needs Playwright and
+// its Chromium: `npx playwright install chromium` once, or the CI workflow.
+//
+// What it checks, for each part: it starts with no page error, the game keeps
+// drawing, and a level's pet actually runs (its distance goes up). The pet
+// can't lose paws while it's tested (it would end the run early), and it jumps
+// now and then. It is a crash check, not a balance check.
+
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const args = process.argv.slice(2);
+const quick = args.includes('--quick');
+const only = args.includes('--levels') ? args[args.indexOf('--levels') + 1].split(',').map(Number) : undefined;
+const PORT = 5199;
+const URL = `http://127.0.0.1:${PORT}/`;
+const RUN_MS = Number(process.env.SMOKE_RUN_MS ?? 5000);
+
+const failures = [];
+const log = (...a) => console.log(...a);
+
+function startServer() {
+  const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Vite did not start in 60 s')), 60000);
+    const onData = (d) => {
+      if (String(d).includes(String(PORT))) {
+        clearTimeout(timer);
+        resolve(vite);
+      }
+    };
+    vite.stdout.on('data', onData);
+    vite.stderr.on('data', onData);
+    vite.on('exit', (code) => reject(new Error(`Vite exited (${code})`)));
+  });
+}
+
+function stopServer(vite) {
+  try {
+    if (process.platform === 'win32') vite.kill();
+    else process.kill(-vite.pid);
+  } catch {
+    // already gone
+  }
+}
+
+/** A grown-up player who has seen the tutorial, the title and the age screen. */
+const SETUP = () => {
+  localStorage.setItem('fetch-dash-age', '18+');
+  localStorage.setItem('fetch-dash-age-asked', '1');
+  localStorage.setItem('fetch-dash-tutorial-done', '1');
+  localStorage.setItem('fetch-dash-backup-checked', '1');
+  localStorage.setItem('fetch-dash-hero', JSON.stringify({ name: 'Smoke' }));
+  localStorage.setItem('fetch-dash-sloth', '1');
+};
+
+async function page(browser, query = '') {
+  const ctx = await browser.newContext({ viewport: { width: 915, height: 412 }, hasTouch: true });
+  await ctx.addInitScript(SETUP);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon/i.test(m.text())) errors.push(m.text());
+  });
+  await p.goto(URL + query);
+  await p.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+  await p.waitForTimeout(2500);
+  return { p, ctx, errors };
+}
+
+async function check(name, fn) {
+  const t0 = Date.now();
+  try {
+    const note = await fn();
+    log(`  ok   ${name}${note ? `  (${note})` : ''}  ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) {
+    failures.push(`${name}: ${e.message}`);
+    log(`  FAIL ${name}: ${e.message}`);
+  }
+}
+
+/** Starts a run of the game scene with these data, plays it for a while and reports how far the pet ran. */
+async function playRun(browser, data) {
+  const { p, ctx, errors } = await page(browser);
+  try {
+    await p.evaluate((d) => window.__game.scene.getScene('game').scene.start('game', d), data);
+    await p.waitForFunction(() => window.__game.scene.getScene('game')?.state === 'ready', null, { timeout: 30000 });
+    await p.waitForTimeout(500);
+    await p.evaluate(() => {
+      const s = window.__game.scene.getScene('game');
+      s.startRun();
+    });
+    const t0 = Date.now();
+    let first;
+    while (Date.now() - t0 < RUN_MS) {
+      const st = await p.evaluate(() => {
+        const s = window.__game.scene.getScene('game');
+        s.paws = 3; // never loses: the run keeps going for the whole test
+        return { d: s.distancePx, state: s.state, frame: s.game.loop.frame };
+      });
+      first ??= st;
+      if (Math.random() < 0.3) await p.keyboard.press('Space');
+      await p.waitForTimeout(250);
+      if (st.state === 'over') break;
+    }
+    const end = await p.evaluate(() => {
+      const s = window.__game.scene.getScene('game');
+      return { d: s.distancePx, m: s.meters(), frame: s.game.loop.frame, state: s.state };
+    });
+    if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+    if (end.frame <= first.frame) throw new Error('the game stopped drawing');
+    if (end.d <= first.d && end.state !== 'over') throw new Error('the pet did not move');
+    return `ran ${end.m} m, ${end.state}`;
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function main() {
+  const vite = await startServer();
+  const browser = await chromium.launch();
+  try {
+    const { p, ctx } = await page(browser);
+    const info = await p.evaluate(async () => {
+      const L = await import('/src/levels.ts');
+      const B = await import('/src/bosses.ts');
+      return { levels: L.LEVELS.map((l) => ({ id: l.id, name: l.name })), bosses: B.BOSSES.map((b) => ({ id: b.id, after: b.after })), bonus: L.WORLDS.map((w) => w.bonus) };
+    });
+    await ctx.close();
+
+    const levels = only ? info.levels.filter((l) => only.includes(l.id)) : quick ? info.levels.filter((l) => [1, 9, 21, 31].includes(l.id)) : info.levels;
+    log(`Levels (${levels.length})`);
+    for (const l of levels) await check(`Level ${l.id} ${l.name}`, () => playRun(browser, { level: l.id, auto: true }));
+
+    if (!only) {
+      const bosses = quick ? info.bosses.slice(0, 1) : info.bosses;
+      log(`Boss chases (${bosses.length})`);
+      for (const b of bosses) await check(`Boss ${b.id}`, () => playRun(browser, { level: b.after, boss: b.id, auto: true }));
+
+      log('Daily Trail');
+      await check('Daily Trail', () => playRun(browser, { level: 1, daily: true, auto: true }));
+
+      const bonus = quick ? info.bonus.slice(0, 1) : info.bonus;
+      log(`Bonus games (${bonus.length})`);
+      for (const kind of bonus)
+        await check(`Bonus ${kind}`, async () => {
+          const { p: bp, ctx: bc, errors } = await page(browser, `?bonus=${kind}`);
+          try {
+            const f0 = await bp.evaluate(() => window.__game.loop.frame);
+            await bp.mouse.click(450, 300);
+            await bp.waitForTimeout(3000);
+            const f1 = await bp.evaluate(() => window.__game.loop.frame);
+            if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+            if (f1 <= f0) throw new Error('the game stopped drawing');
+          } finally {
+            await bc.close();
+          }
+        });
+
+      log('Boss Tower');
+      await check('Boss Tower', async () => {
+        const { p: tp, ctx: tc, errors } = await page(browser, '?tower');
+        try {
+          await tp.keyboard.press('Space');
+          await tp.waitForTimeout(3000);
+          if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+        } finally {
+          await tc.close();
+        }
+      });
+
+      log('Cards');
+      await check('Home, map, wardrobe, treats, missions, awards, merch, settings, end card', async () => {
+        const { p: cp, ctx: cc, errors } = await page(browser);
+        try {
+          await cp.evaluate(async () => {
+            const C = await import('/src/ui/cards.ts');
+            const s = window.__game.scene.getScene('game');
+            const host = s.cardHost();
+            const wait = () => new Promise((r) => setTimeout(r, 400));
+            C.openHome(host);
+            await wait();
+            for (const to of ['map', 'wardrobe', 'treats', 'missions', 'awards', 'merch', 'pet']) {
+              C.openHome(host);
+              await wait();
+              document.querySelector(`#ui [data-open="${to}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              await wait();
+            }
+            C.openHome(host);
+            await wait();
+            document.querySelector('#ui .settings')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await wait();
+            C.openEnd(host, { level: 1, won: true, reason: 'finish', score: 1000, best: 1000, newBest: true, meters: 600, treats: 20, treatsTotal: 30, goals: { finish: true, treats: true, clean: true }, stars: 3, bestStars: 3 });
+            await wait();
+          });
+          await cp.waitForTimeout(1000);
+          if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+        } finally {
+          await cc.close();
+        }
+      });
+    }
+  } finally {
+    await browser.close();
+    stopServer(vite);
+  }
+  if (failures.length) {
+    log(`\n${failures.length} failed:`);
+    for (const f of failures) log(`  - ${f}`);
+    process.exit(1);
+  }
+  log('\nAll smoke checks passed.');
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
