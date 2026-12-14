@@ -10,7 +10,7 @@ import { catBodyOf } from './cats';
  * outline (the top of the head), so one sloth fits every breed and the cat
  * in every pose. Elon painted the pictures (Dec 2026); see docs/sloth-rider.md.
  */
-export type SlothPose = 'side' | 'back' | 'flat' | 'dive' | 'jump' | 'cheer' | 'point' | 'ride' | 'rideCheer' | 'ridePoint';
+export type SlothPose = 'side' | 'back' | 'flat' | 'dive' | 'jump' | 'cheer' | 'point' | 'ride' | 'rideCheer' | 'ridePoint' | 'rideJump' | 'rideSlide';
 
 export const SLOTH = {
   /** the sloth hugging a head, seen from the side (facing right, like the pets) */
@@ -33,6 +33,10 @@ export const SLOTH = {
   rideCheer: 'sloth-ride-cheer',
   /** riding, pointing ahead */
   ridePoint: 'sloth-ride-point',
+  /** riding a jump: leaning in, hanging on, the one leg flying out behind (OpenAI, Dec 14, Don) */
+  rideJump: 'sloth-ride-jump',
+  /** riding a slide: ducked flat along the back, the leg tucked in (OpenAI, Dec 14, Don) */
+  rideSlide: 'sloth-ride-slide',
   /** where in the sloth picture the top of the pet's head goes (share of width, height) */
   seat: {
     side: { x: 154 / 256, y: 154 / 256 },
@@ -46,6 +50,8 @@ export const SLOTH = {
     ride: { x: 83 / 256, y: 182 / 256 },
     rideCheer: { x: 83 / 256, y: 182 / 256 },
     ridePoint: { x: 83 / 256, y: 182 / 256 },
+    rideJump: { x: 118 / 256, y: 174 / 256 },
+    rideSlide: { x: 64 / 256, y: 182 / 256 },
   } as Record<SlothPose, { x: number; y: number }>,
   /**
    * the sloth picture's height as a share of the pet's height (the standing
@@ -66,6 +72,8 @@ export const SLOTH = {
     ride: { x: 0.52, y: 0.2 },
     rideCheer: { x: 0.39, y: 0.24 },
     ridePoint: { x: 0.51, y: 0.29 },
+    rideJump: { x: 0.71, y: 0.27 },
+    rideSlide: { x: 0.7, y: 0.55 },
   } as Record<SlothPose, { x: number; y: number }>,
   /** how far down into the head's outline it sits (share of the pet's height): ears are thin */
   sink: 0.07,
@@ -145,7 +153,7 @@ export function slothRides(c: PetChoice): boolean {
 }
 
 /** The sloth pictures to load (only listed files are loaded). */
-const PAINTED = [SLOTH.side, SLOTH.back, SLOTH.flat, SLOTH.dive, SLOTH.jump, SLOTH.cheer, SLOTH.point, SLOTH.ride, SLOTH.rideCheer, SLOTH.ridePoint];
+const PAINTED = [SLOTH.side, SLOTH.back, SLOTH.flat, SLOTH.dive, SLOTH.jump, SLOTH.cheer, SLOTH.point, SLOTH.ride, SLOTH.rideCheer, SLOTH.ridePoint, SLOTH.rideJump, SLOTH.rideSlide];
 
 export function queueSloth(scene: Phaser.Scene): boolean {
   let queued = false;
@@ -364,7 +372,7 @@ export class SlothRider {
     // a cheer wins over standing, running and pointing (a leap keeps its own arms-up picture)
     if (pose !== 'jump' && this.scene.time.now < this.cheerUntil) pose = 'cheer';
     // sitting astride like a rider on a horse, one leg down (Don, 14 Dec)
-    const astride: Partial<Record<SlothPose, SlothPose>> = { side: 'ride', jump: 'ride', cheer: 'rideCheer', point: 'ridePoint' };
+    const astride: Partial<Record<SlothPose, SlothPose>> = { side: 'ride', jump: 'rideJump', flat: 'rideSlide', cheer: 'rideCheer', point: 'ridePoint' };
     const sitting = astride[pose];
     if (sitting && this.scene.textures.exists(SLOTH[sitting])) pose = sitting;
     if (!this.scene.textures.exists(SLOTH[pose])) pose = 'side';

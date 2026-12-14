@@ -90,6 +90,8 @@ export const TOPPER = {
     ride: { x: 0.52, y: 0.045 },
     rideCheer: { x: 0.39, y: 0.14 },
     ridePoint: { x: 0.51, y: 0.15 },
+    rideJump: { x: 0.66, y: 0.105 },
+    rideSlide: { x: 0.62, y: 0.385 },
   } as Record<SlothPose, { x: number; y: number }>,
   /** the default color of a tinted topper (a bandana color) */
   defaultTint: { 'ball-cap': 'red', 'party-hat': 'blue' } as Record<string, string>,

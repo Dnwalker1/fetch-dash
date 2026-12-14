@@ -3288,9 +3288,11 @@ export class GameScene extends Phaser.Scene {
     else if (this.extra.dive && key === this.extra.dive) pose = 'dive';
     else if (key === this.look.slide) pose = 'flat';
     else if (key === this.look.jump) pose = 'jump';
-    // side-on he sits astride like a rider on a horse, one leg down the pet's side (Don, 14 Dec);
-    // he lies flat for the slide and holds his breath in the dive
-    if ((pose === 'side' || pose === 'jump') && this.textures.exists(SLOTH.ride)) pose = 'ride';
+    // side-on he rides astride like a horse rider, one leg showing (Don, 14 Dec): sitting up,
+    // leaning into a jump, or ducked flat along the back for a slide; he holds his breath in the dive
+    const astride: Partial<Record<SlothPose, SlothPose>> = { side: 'ride', jump: 'rideJump', flat: 'rideSlide' };
+    const sitting = astride[pose];
+    if (sitting && this.textures.exists(SLOTH[sitting])) pose = sitting;
     if (pose !== 'side' && !this.textures.exists(SLOTH[pose])) pose = 'side'; // not loaded: fall back
     const seat = SLOTH.seat[pose];
     if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
