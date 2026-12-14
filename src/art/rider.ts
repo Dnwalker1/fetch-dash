@@ -215,6 +215,102 @@ export function headTop(scene: Phaser.Scene, key: string, frame: string | number
 }
 
 /**
+ * Where the sloth rides (Don, 14 Dec: on the back, not the head). His tummy's
+ * seat (SLOTH.seat) goes on the pet's back this far behind the head (share of
+ * the pet's length), sunk a little into the fur, and he tips with the slope of
+ * the back. The end cards do the same (cards.ts CARD_SLOTH).
+ */
+export const SLOTH_RIDE = {
+  /** behind the head, as a share of the pet's length */
+  back: 0.3,
+  /** his size next to the old head seat (he lies along the back, so a little smaller) */
+  size: 0.86,
+  /** how far down into the fur, as a share of the pet's height */
+  sink: 0.08,
+  /** the band under him (share of his width) that has to be pet... */
+  band: 0.4,
+  /** ...and how much of it */
+  fill: 0.92,
+  /** the steepest he tips (degrees) */
+  maxTilt: 24,
+};
+
+export interface Seat {
+  /** his seat on the back, in the frame's own pixels (the pet facing right) */
+  x: number;
+  y: number;
+  /** how far he tips, in radians (positive: the front of the back is higher) */
+  tilt: number;
+}
+
+const seats = new Map<string, Seat | null>();
+
+/**
+ * The spot on the pet's back where the sloth lies, in one frame of a side-on
+ * picture, for a sloth `slothW` frame pixels wide. Read once per frame and kept.
+ */
+export function backSeat(scene: Phaser.Scene, key: string, frame: string | number, slothW: number): Seat | undefined {
+  const id = `${key}|${frame}|${Math.round(slothW)}`;
+  const known = seats.get(id);
+  if (known !== undefined) return known ?? undefined;
+  let out: Seat | null = null;
+  const head = headTop(scene, key, frame, false);
+  try {
+    const f = scene.textures.getFrame(key, frame);
+    if (f && head) {
+      const src = f.source.image as CanvasImageSource;
+      const w = f.cutWidth;
+      const h = f.cutHeight;
+      canvas ??= document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(src, f.cutX, f.cutY, w, h, 0, 0, w, h);
+      const px = ctx.getImageData(0, 0, w, h).data;
+      const solid = (x: number, y: number) => px[(y * w + x) * 4 + 3] > 128;
+      let top = h;
+      for (let y = 0; y < h && top === h; y++) for (let x = 0; x < w; x++) if (solid(x, y)) { top = y; break; }
+      const petH = head.h;
+      // the pet's length, across the middle of its body
+      const midY = Math.min(h - 1, Math.round(top + petH * 0.45));
+      let left = w;
+      let right = -1;
+      for (let x = 0; x < w; x++) if (solid(x, midY)) { left = Math.min(left, x); right = Math.max(right, x); }
+      const len = right > left ? right - left : w * 0.6;
+      /** the first row down that's pet across most of a band centred on cx */
+      const outlineAt = (cx: number, half: number) => {
+        for (let y = top; y < top + petH * 0.6 && y < h; y++) {
+          let n = 0;
+          let all = 0;
+          for (let x = cx - half; x <= cx + half; x++) {
+            if (x < 0 || x >= w) continue;
+            all++;
+            if (solid(x, y)) n++;
+          }
+          if (all && n / all >= SLOTH_RIDE.fill) return y;
+        }
+        return undefined;
+      };
+      const half = Math.max(2, Math.round(slothW * SLOTH_RIDE.band * 0.5));
+      const sx = Math.max(half, Math.round(head.x - SLOTH_RIDE.back * len));
+      const edge = outlineAt(sx, half) ?? head.y;
+      const reach = slothW * 0.35;
+      const small = Math.max(2, Math.round(half * 0.5));
+      const fy = outlineAt(Math.min(w - 1, Math.round(sx + reach)), small) ?? edge;
+      const ry = outlineAt(Math.max(0, Math.round(sx - reach)), small) ?? edge;
+      const lim = (SLOTH_RIDE.maxTilt * Math.PI) / 180;
+      const tilt = Math.max(-lim, Math.min(lim, Math.atan2(ry - fy, 2 * reach)));
+      out = { x: sx, y: edge + petH * SLOTH_RIDE.sink, tilt };
+    }
+  } catch {
+    out = null;
+  }
+  seats.set(id, out);
+  return out ?? undefined;
+}
+
+/**
  * The sloth for the bonus games (Backyard Toss and the others): the same
  * seating as the runner's syncSloth in GameScene, without the helmet. Call
  * setup when the pet changes and sync after the pet is drawn each frame.
@@ -259,16 +355,22 @@ export class SlothRider {
     const seat = SLOTH.seat[pose];
     // Phaser flips a picture in place (the origin still counts from its left edge), so a
     // flipped head sits at the mirrored column, measured from that same origin
+    // on the pet's back behind the neck, tipped with its slope (Don, 14 Dec), as in the runner
     const w = sp.frame.realWidth;
-    const dx = ((sp.flipX ? w - o.x : o.x) - sp.originX * w) * sp.scaleX;
-    const dy = (o.y + this.fit.sink * this.baseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
+    const size = this.fit.size * SLOTH_RIDE.size;
+    const ride = backSeat(this.scene, sp.texture.key, sp.frame.name, size * (SLOTH.poseScale[pose] ?? 1) * this.baseH);
+    const sx = ride?.x ?? o.x;
+    const sy = ride?.y ?? o.y + this.fit.sink * this.baseH;
+    const tilt = ride ? (sp.flipX ? ride.tilt : -ride.tilt) : 0;
+    const dx = ((sp.flipX ? w - sx : sx) - sp.originX * w) * sp.scaleX;
+    const dy = (sy - sp.originY * sp.frame.realHeight) * sp.scaleY;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
     s.setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
       .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
-      .setRotation(sp.rotation)
+      .setRotation(sp.rotation + tilt)
       .setFlipX(sp.flipX)
-      .setScale((this.fit.size * (SLOTH.poseScale[pose] ?? 1) * this.baseH * Math.abs(sp.scaleX)) / s.height)
+      .setScale((size * (SLOTH.poseScale[pose] ?? 1) * this.baseH * Math.abs(sp.scaleX)) / s.height)
       .setDepth(sp.depth + 0.05)
       .setAlpha(sp.alpha)
       .setVisible(true);

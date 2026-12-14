@@ -30,7 +30,7 @@ import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
 import { openAgeGate } from '../ui/ageGate';
 import { checkBackup } from '../cloudSave';
 import { openWelcomeBack } from '../ui/cloudUi';
-import { SLOTH, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
+import { SLOTH, SLOTH_RIDE, backSeat, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperShadeKey, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { setTutorialDone, tutorialDone } from '../tutorial';
@@ -6108,17 +6108,31 @@ export class GameScene extends Phaser.Scene {
     if (pose !== 'side' && !this.textures.exists(SLOTH[pose])) pose = 'side'; // not loaded: fall back
     const seat = SLOTH.seat[pose];
     if (s.texture.key !== SLOTH[pose]) s.setTexture(SLOTH[pose]);
-    const dx = ((sp.flipX ? sp.frame.realWidth - o.x : o.x) - sp.originX * sp.frame.realWidth) * sp.scaleX;
-    let dy = (o.y + slothFit(this.choice).sink * this.slothBaseH - sp.originY * sp.frame.realHeight) * sp.scaleY;
-    // with a space helmet on, it sits up on top of the helmet
+    // Side-on he lies on the pet's back behind the neck, tipped with its slope
+    // (Don, 14 Dec: on the back, not the head). From behind he stays up top,
+    // where the back shows.
+    const size = slothFit(this.choice).size * (back ? 1 : SLOTH_RIDE.size);
+    const slothW = size * (SLOTH.poseScale[pose] ?? 1) * this.slothBaseH;
+    const ride = back ? undefined : backSeat(this, key, sp.frame.name, slothW);
     const hm = this.helmet?.visible ? this.helmet : undefined;
-    if (hm) dy -= HELMET.slothLift * hm.displayHeight;
+    let sx = o.x;
+    let sy = o.y + slothFit(this.choice).sink * this.slothBaseH;
+    let tilt = 0;
+    if (ride) {
+      sx = ride.x;
+      sy = ride.y;
+      tilt = sp.flipX ? ride.tilt : -ride.tilt;
+    } else if (hm) {
+      // (from behind, with a space helmet on, he sits up on top of the helmet)
+      sy -= (HELMET.slothLift * hm.displayHeight) / Math.abs(sp.scaleY);
+    }
+    const dx = ((sp.flipX ? sp.frame.realWidth - sx : sx) - sp.originX * sp.frame.realWidth) * sp.scaleX;
+    const dy = (sy - sp.originY * sp.frame.realHeight) * sp.scaleY;
     const c = Math.cos(sp.rotation);
     const n = Math.sin(sp.rotation);
-    const size = slothFit(this.choice).size;
     s.setOrigin(sp.flipX ? 1 - seat.x : seat.x, seat.y)
       .setPosition(sp.x + dx * c - dy * n, sp.y + dx * n + dy * c)
-      .setRotation(sp.rotation)
+      .setRotation(sp.rotation + tilt)
       .setFlipX(sp.flipX)
       .setScale((size * (SLOTH.poseScale[pose] ?? 1) * this.slothBaseH * Math.abs(sp.scaleX)) / s.height)
       .setDepth(sp.depth + 0.05)
@@ -6129,8 +6143,10 @@ export class GameScene extends Phaser.Scene {
     if (bb) {
       // the bubble goes round the sloth's face
       const face = SLOTH.face[pose];
-      const hx = s.x + (sp.flipX ? -1 : 1) * (face.x - seat.x) * s.displayWidth;
-      const hy = s.y + (face.y - seat.y) * s.displayHeight;
+      const fx = (sp.flipX ? -1 : 1) * (face.x - seat.x) * s.displayWidth;
+      const fy = (face.y - seat.y) * s.displayHeight;
+      const hx = s.x + fx * Math.cos(s.rotation) - fy * Math.sin(s.rotation);
+      const hy = s.y + fx * Math.sin(s.rotation) + fy * Math.cos(s.rotation);
       bb.setPosition(hx, hy)
         .setScale((0.5 * s.displayHeight) / bb.height)
         .setDepth(s.depth + 0.01)
@@ -6204,8 +6220,12 @@ export class GameScene extends Phaser.Scene {
       // (a flipped picture is mirrored inside its own frame, so the crown is at 1 - x)
       const ox = ((s.flipX ? 1 - crown.x : crown.x) - s.originX) * s.displayWidth;
       const oy = (crown.y - s.originY) * s.displayHeight + TOPPER.slothSink * baseH * Math.abs(sp.scaleY);
-      x = s.x + ox * c - oy * n;
-      y = s.y + ox * n + oy * c;
+      // (turned with him: he tips with the slope of the pet's back)
+      const sc = Math.cos(s.rotation);
+      const sn = Math.sin(s.rotation);
+      x = s.x + ox * sc - oy * sn;
+      y = s.y + ox * sn + oy * sc;
+      lean = s.rotation - sp.rotation;
     } else {
       const o = crownTop(this, key, sp.frame.name, back, baseH, !onPainted) ?? headTop(this, key, sp.frame.name, back);
       if (!o) return hide();
