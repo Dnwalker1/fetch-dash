@@ -92,6 +92,7 @@ import {
 } from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
 import { ENDLESS_AFTER, endlessOpen } from '../endless';
+import { activeEvent, claimMission as claimEventMission, claimStep, daysLeft, eventRec, eventRunGot, eventTrophies, missionView, onEventChange, settleEnded, stepsToClaim, type LiveEvent } from '../season';
 import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 import { FLOORS, champion, floorWorld, lapOf, startOver, towerGates, towerOpen, towerSave } from '../tower';
@@ -1621,7 +1622,14 @@ function treatPill(host: CardHost, cls = ''): string {
   return `<button class="treatpill ${cls}" data-open="treats" title="Your treats" aria-label="Your treats: ${host.progress().bonusTreats}"><img src="art/props/${cat ? 'fish' : 'bone'}.webp" alt="" /><b>${host.progress().bonusTreats.toLocaleString()}</b></button>`;
 }
 
+// An event that arrives while the home screen is up (the app hands it over after the page loads) shows at once
+let homeHost: CardHost | undefined;
+onEventChange(() => {
+  if (homeHost && root?.querySelector('.homescr')) openHome(homeHost);
+});
+
 export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: boolean } = {}): void {
+  homeHost = host;
   checkShirtLinks();
   const hero = loadHero();
   const p = host.progress();
@@ -1663,7 +1671,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>`
           : ''
       }
-      ${opts.reveal ? "" : guideNote(hero, name) || newsNote()}
+      ${opts.reveal ? "" : eventEndNote(p) || guideNote(hero, name) || newsNote()}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1675,6 +1683,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         }
         <button class="btn primary play">Play ▶</button>
         <div class="modes">${dailyButton(host)}${endlessButton(host)}</div>
+        ${eventButton()}
       </div>
       <nav class="dock" aria-label="Menu">
         <button class="tile" data-open="pet"><i>${ICON.paw}</i><span>My Pet</span></button>
@@ -1722,6 +1731,11 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
     guide.classList.add('gone');
     setTimeout(() => guide.remove(), 300);
   });
+  const evNote = r.querySelector<HTMLElement>('.evend');
+  evNote?.querySelector('.shut')?.addEventListener('click', () => {
+    evNote.classList.add('gone');
+    setTimeout(() => evNote.remove(), 300);
+  });
   const news = r.querySelector<HTMLElement>('.news');
   news?.querySelector('.shut')?.addEventListener('click', () => {
     try {
@@ -1748,6 +1762,98 @@ function newsNote(): string {
     // show it
   }
   return `<div class="meet news" role="status"><div class="words">${esc(msg)}</div><button class="shut" aria-label="Close">×</button></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Seasonal events (season.ts, 16 Dec 2026): the button on home, the event's
+// card with its reward track and daily mission, the line on end cards, and a
+// note on home after an event ends.
+
+function eventIcon(ev: LiveEvent, cls = 'evicon'): string {
+  return ev.pack.icon ? `<img class="${cls}" src="${esc(ev.base + ev.pack.icon)}" alt="" />` : `<span class="${cls}">${esc(ev.pack.item.emoji)}</span>`;
+}
+
+function eventButton(): string {
+  const ev = activeEvent();
+  if (!ev) return '';
+  const r = eventRec(ev.pack.id);
+  const n = stepsToClaim(ev.pack.id);
+  const left = daysLeft(ev.pack);
+  return `<button class="eventbtn" data-open="event">${eventIcon(ev)}<span><b>${esc(ev.pack.name)}</b> · ${(r?.have ?? 0).toLocaleString()} ${esc(ev.pack.item.many)} · ${left} day${left === 1 ? '' : 's'} left</span>${n ? `<b class="badge">${n}</b>` : ''}</button>`;
+}
+
+/** "+N blossoms" on an end card, while an event runs. */
+function eventRunLine(): string {
+  const ev = activeEvent();
+  const got = eventRunGot();
+  if (!ev || !got) return '';
+  const have = eventRec(ev.pack.id)?.have ?? 0;
+  return `<p class="jarline evline">${esc(ev.pack.item.emoji)} <b>+${got}</b> ${esc(got === 1 ? ev.pack.item.one : ev.pack.item.many)} for ${esc(ev.pack.name)} (${have.toLocaleString()} in all)</p>`;
+}
+
+/** Once an event has ended: what it paid (shown once, on the next home screen). */
+let settled: { name: string; treats: number; emoji: string }[] = [];
+function eventEndNote(p: Progress): string {
+  settled = settled.concat(settleEnded(p));
+  const s = settled.shift();
+  if (!s) return '';
+  return `<div class="meet news evend" role="status"><div class="words"><b>${esc(s.name)} is over.</b> Thanks for playing! ${s.treats ? `Your rewards and leftover ${esc(s.emoji)} made <b>+${s.treats.toLocaleString()}</b> treats in the jar.` : 'Everything you earned is yours to keep.'}</div><button class="shut" aria-label="Close">×</button></div>`;
+}
+
+export function openEvent(host: CardHost): void {
+  const ev = activeEvent();
+  if (!ev) {
+    openHome(host);
+    return;
+  }
+  const pk = ev.pack;
+  const rec = eventRec(pk.id);
+  const have = rec?.have ?? 0;
+  const treat = host.choice().species === 'cat' ? '🐟' : '🦴';
+  const next = pk.track.find((s) => have < s.at);
+  const prevAt = pk.track.filter((s) => have >= s.at).reduce((a, s) => Math.max(a, s.at), 0);
+  const pct = next ? Math.round((100 * (have - prevAt)) / (next.at - prevAt)) : 100;
+  const steps = pk.track
+    .map((s, i) => {
+      const reached = have >= s.at;
+      const claimed = !!rec?.claimed.includes(i);
+      const what = s.kind === 'trophy' ? '🏆' : s.kind === 'item' ? '🎀' : treat;
+      return `<li class="award${claimed ? ' done' : ''}">
+        <i>${what}</i>
+        <div class="grow"><b>${esc(s.label)}</b><small>${s.at.toLocaleString()} ${esc(pk.item.many)}${reached ? '' : ` · ${(s.at - have).toLocaleString()} to go`}</small></div>
+        ${claimed ? '<em class="tick" aria-label="Claimed">✓</em>' : reached ? `<button class="btn gold claimstep" data-step="${i}">Claim</button>` : ''}
+      </li>`;
+    })
+    .join('');
+  const m = missionView(ev);
+  const mission = m
+    ? `<h2>Today's ${esc(pk.name)} mission</h2>
+      <div class="row mission${m.claimed ? ' done' : ''}"><div class="grow"><b>${esc(m.text)}</b><div class="bar"><span style="width:${Math.round((100 * m.have) / m.goal)}%"></span></div><small>${m.have} / ${m.goal} · reward ${m.reward} ${esc(pk.item.many)}</small></div>
+      ${m.claimed ? '<em class="tick">✓</em>' : m.done ? '<button class="btn gold claimmission">Claim</button>' : ''}</div>`
+    : '';
+  const double = pk.double.length ? ` The ${pk.double.map((d) => (d === 'daily' ? 'Daily Trail' : 'Zoomies Run')).join(' and ')} count${pk.double.length === 1 ? 's' : ''} double.` : '';
+  const r = homeCard(
+    host,
+    'eventcard',
+    `${esc(pk.name)}`,
+    `<div class="row warm evhead">${eventIcon(ev, 'evbig')}<div class="grow"><b>${esc(pk.tagline)}</b><br><small>${daysLeft(pk)} day${daysLeft(pk) === 1 ? '' : 's'} left · ends ${esc(new Date(`${pk.end}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))}</small></div></div>
+     <div class="evcount"><b>${esc(pk.item.emoji)} ${have.toLocaleString()}</b> ${esc(pk.item.many)}${next ? `<div class="bar"><span style="width:${pct}%"></span></div><small>${(next.at - have).toLocaleString()} more for: ${esc(next.label)}</small>` : '<small>Every reward reached!</small>'}</div>
+     ${mission}
+     <h2>Rewards</h2>
+     <ul class="awardlist">${steps}</ul>
+     <p class="note">${esc(cap(pk.item.many))} turn up on every trail.${pk.starBonus ? ` 3 stars on a level adds ${pk.starBonus}.` : ''}${double} When the event ends, rewards you reached are yours, and extra ${esc(pk.item.many)} turn into treats. Rewards can't be bought.</p>`,
+  );
+  r.querySelectorAll<HTMLButtonElement>('.claimstep').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (claimStep(host.progress(), pk.id, Number(b.dataset.step))) ding();
+      openEvent(host);
+    }),
+  );
+  r.querySelector('.claimmission')?.addEventListener('click', () => {
+    if (claimEventMission(pk.id)) ding();
+    openEvent(host);
+  });
+  track('event_open', { event: pk.id });
 }
 
 // ---------------------------------------------------------------------------
@@ -1831,6 +1937,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'merch') openMerch(host);
       else if (to === 'awards') openAwards(host);
       else if (to === 'missions') openMissions(host);
+      else if (to === 'event') openEvent(host);
       else if (to === 'home') openHome(host);
       if (to && to !== 'home') track('card_open', { card: to });
     }),
@@ -2300,6 +2407,7 @@ export function openAwards(host: CardHost): void {
     `<div class="row warm gamesrow"></div>
      <h2>Your scores</h2>
      <div class="scores">${boards.map((b) => `<div><b>${b.def.key === 'tower_time' ? (b.value ? clockTime(b.value * 1000) : '–') : b.def.key === 'zoomies_run' ? `${b.value.toLocaleString()} m` : b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
+     ${eventTrophies().length ? `<h2>Event trophies</h2><div class="scores">${eventTrophies().map((n) => `<div><b>🏆</b><small>${esc(n)}</small></div>`).join('')}</div>` : ''}
      <h2>Achievements · ${got} of ${list.length}</h2>
      <ul class="awardlist">${rows}</ul>`,
   );
@@ -2781,6 +2889,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${challengeBlock(res)}
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score${res.newBest ? ' · new best!' : ''}</span></div>
             <div><b>${Math.min(res.meters, level.goalMeters)} m</b><span>Distance</span></div>
@@ -2902,6 +3011,7 @@ function openEndlessEnd(host: CardHost, res: RunResult): void {
           <h1>⚡ ${title}</h1>
           <p class="lead">${lead}</p>
           <p class="jarline">Every treat caught went in the jar: <b>+${res.treats}</b> ${cat ? '🐟' : '🦴'}. Each trail runs a little faster than the last.</p>
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${z.meters.toLocaleString()} m</b><span>Distance</span></div>
             <div><b>${z.trails}</b><span>Trails</span></div>
@@ -2974,6 +3084,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${d.reward ? `<p class="jarline">Streak reward <b>+${d.reward}</b> ${cat ? '🐟' : '🦴'} in the jar (more for each day in a row, up to 5)</p>` : ''}
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score</span></div>
             <div><b>${Math.min(res.meters, d.goalMeters)} m</b><span>Distance</span></div>
@@ -3077,6 +3188,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${chest ? `<p class="jarline">First win! Treat chest <b>+${chest}</b> ${cat ? '🐟' : '🦴'} in the jar</p>` : ''}
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score</span></div>
             <div><b>${tags} of ${BOSS_TAGS}</b><span>Tags</span></div>

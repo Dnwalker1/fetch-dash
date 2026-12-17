@@ -61,6 +61,8 @@ import { tutorial } from './game/tutorial';
 import { ghostRun } from './game/ghostRun';
 import { extras } from './game/extras';
 import { endless } from './game/endless';
+import { season } from './game/season';
+import { eventWeather } from '../season';
 
 export const runMemo: { titleShown: boolean; lostOn?: number } = { titleShown: false };
 
@@ -230,6 +232,16 @@ export class GameScene extends Phaser.Scene {
   declare endlessMeters: (typeof endless)['endlessMeters'];
   declare endlessPrefetch: (typeof endless)['endlessPrefetch'];
   declare endlessNextLeg: (typeof endless)['endlessNextLeg'];
+  declare eventPreload: (typeof season)['eventPreload'];
+  declare eventRunStart: (typeof season)['eventRunStart'];
+  declare eventItemDue: (typeof season)['eventItemDue'];
+  declare eventInto: (typeof season)['eventInto'];
+  declare collectEventItem: (typeof season)['collectEventItem'];
+  declare eventStarBonus: (typeof season)['eventStarBonus'];
+  /** the seasonal event's item picture for this run, and how many more it can bring (season.ts) */
+  evKey?: string;
+  evLeft = 0;
+  evTotal = 0;
   declare endEndless: (typeof endless)['endEndless'];
   declare setupChallenges: (typeof extras)['setupChallenges'];
   declare refreshChallenges: (typeof extras)['refreshChallenges'];
@@ -541,6 +553,8 @@ export class GameScene extends Phaser.Scene {
     // the boss who steals the ball at the end of this level (its whole chase, so the chase starts quickly)
     const thief = !boss && !(data as { daily?: boolean } | undefined)?.daily && !data?.endless ? bossAfter(l.id) : undefined;
     if (thief && !bossBeaten(loadProgress(), thief)) queueArt(this, bossArt(thief));
+    // a seasonal event's item (season.ts)
+    this.eventPreload();
     // A sign while the pictures come, so a slow connection doesn't look like
     // a blank screen. (A file that doesn't come gives up after a while, see
     // loader.timeout in main.ts, and the level is drawn without it.)
@@ -1367,6 +1381,7 @@ export class GameScene extends Phaser.Scene {
     this.state = 'playing';
     this.runCalls = 0;
     this.runPowers = 0;
+    this.eventRunStart();
     this.startedAt = this.time.now;
     // Made now rather than at the first treat: making a picture mid-run makes
     // a slow phone stutter for a moment (about 50 ms each on a budget Android)
@@ -1525,6 +1540,8 @@ export class GameScene extends Phaser.Scene {
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
+    // a 3-star finish: the seasonal event's bonus (season.ts)
+    if (stars === 3) this.eventStarBonus();
     // Every treat caught goes in the treat jar, kept for the Wardrobe and treat rewards
     this.progress.bonusTreats += this.treatCount + this.extraTreats;
     if (won) {
@@ -2741,6 +2758,7 @@ export class GameScene extends Phaser.Scene {
         },
         onBump: (img) => this.bump(img),
         onPickup: (img) => this.pickup(img),
+        eventItem: () => this.eventItemDue(),
         takePickup: () => this.takePickup(),
         magnet: () => this.power?.kind === 'magnet',
         zooming: () => this.power?.kind === 'zoomies',
@@ -3596,7 +3614,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Rain, snow, falling leaves or petals, or fireworks over the pier. */
   startWeather(): void {
-    const w = this.level.theme.weather;
+    // (a seasonal event dresses its worlds that have no weather of their own)
+    const w = this.level.theme.weather ?? eventWeather(this.level.world);
     if (w === 'rain') {
       this.weather.push(
         this.add
@@ -3684,4 +3703,4 @@ export class GameScene extends Phaser.Scene {
 
 }
 
-Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras, endless);
+Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras, endless, season);

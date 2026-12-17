@@ -12,6 +12,7 @@ import { loadMyPets } from './mypet/frames';
 import { backButton } from './back';
 import { gateLinks } from './ui/grownUp';
 import { wireMerch } from './ui/merch';
+import { startEvents } from './season';
 
 // The cards keep clear of the phone's camera hole too (cards.css)
 document.documentElement.style.setProperty('--fd-safe-x', `${SAFE_SIDE_PX}px`);
@@ -63,6 +64,9 @@ const start = () => {
 };
 setTimeout(start, 1500); // never hold the game up on slow storage
 loadMyPets().finally(start);
+
+// A seasonal event, from the phone app's download or the web (season.ts)
+startEvents();
 
 // Achievements and leaderboards: say hello to the phone app's Play Games / Game Center (awards.ts)
 startGames(loadProgress());

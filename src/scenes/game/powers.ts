@@ -45,6 +45,11 @@ export const powers = {
   },
   /** A power bone or a letter was picked up (true), or it's an ordinary treat (false). */
   pickup(this: GameScene, t: Img): boolean {
+    if (t.getData('evItem')) {
+      this.collectEventItem(t.x, t.y);
+      t.destroy();
+      return true;
+    }
     const ch = t.getData('letter') as string | undefined;
     if (ch) {
       this.collectLetter(ch, t.x, t.y);

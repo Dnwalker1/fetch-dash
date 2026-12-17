@@ -73,7 +73,7 @@ export const secrets = {
       const t = c as Img;
       const ch = t.getData('letter') as string | undefined;
       if (ch) this.lettersDue.unshift(ch);
-      else if (!t.getData('golden') && !t.getData('power')) this.treatsSpawned -= 1;
+      else if (!t.getData('golden') && !t.getData('power') && !t.getData('evItem')) this.treatsSpawned -= 1;
       return true;
     });
   },

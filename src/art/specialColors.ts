@@ -11,6 +11,8 @@ export const SPECIAL_COLORS: Record<string, number> = {
   black: 0x2c2b30,
   white: 0xf3f0e8,
   gold: 0xd8a531,
+  /** Spring Fling 2027's reward (season.ts): earned in the event, never sold */
+  blossom: 0xee8fb3,
 };
 
 /** The Wardrobe unlock id of a special color, or undefined for a free one. */

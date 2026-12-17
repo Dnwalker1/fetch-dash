@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - name: Type check and build
         run: npm run build
+      - name: Check the seasonal event packs
+        run: npm run check-events
       - name: Install the headless browser
         run: |
           npm install --no-save playwright@1.63.0

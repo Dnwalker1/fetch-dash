@@ -230,14 +230,16 @@ export const tunnels = {
     if (golden) {
       t.setTint(0xffd24a).setData('golden', TUNNEL.goldenBonus);
       this.tweens.add({ targets: t, angle: { from: -10, to: 10 }, duration: 400, yoyo: true, repeat: -1 });
-    } else {
-      this.treatsSpawned += 1;
     }
     this.treats.add(t);
     const body = t.body as Body;
     body.setAllowGravity(false);
     body.setVelocityX(-this.speed);
     this.roomyTreat(t);
+    // now and then the seasonal event's item instead (season.ts); it isn't counted as a treat for the stars
+    const ev = golden ? undefined : this.eventItemDue();
+    if (ev) this.eventInto(t, ev);
+    else if (!golden) this.treatsSpawned += 1;
     return t;
   },
   /** Dens move with the ground, sit on it and tilt with the hill. */

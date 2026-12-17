@@ -16,6 +16,7 @@
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -180,6 +181,43 @@ async function main() {
           return `ran ${m} m over 4 trails, end card shown`;
         } finally {
           await zc.close();
+        }
+      });
+
+      log('Seasonal event');
+      await check('Spring Fling pack (level 1)', async () => {
+        // the pack from hosting/ as the phone app would hand it over, on a day of the event
+        const pack = JSON.parse(readFileSync(new globalThis.URL('../hosting/public/events/spring-2027/event.json', import.meta.url), 'utf8'));
+        const ctx = await browser.newContext({ viewport: { width: 915, height: 412 }, hasTouch: true });
+        await ctx.addInitScript(SETUP);
+        await ctx.addInitScript((pk) => { window.__fdEvent = { pack: pk, base: '/hosting/public/events/spring-2027/' }; }, pack);
+        const ep = await ctx.newPage();
+        const errors = [];
+        ep.on('pageerror', (e) => errors.push(e.message));
+        try {
+          await ep.goto(`${URL}?eventDate=${pack.start}`);
+          await ep.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+          await ep.waitForTimeout(2500);
+          await ep.evaluate(() => window.__game.scene.getScene('game').scene.start('game', { level: 1, auto: true }));
+          await ep.waitForFunction(() => window.__game.scene.getScene('game')?.state === 'ready', null, { timeout: 30000 });
+          const ev = await ep.evaluate(() => {
+            const s = window.__game.scene.getScene('game');
+            s.startRun();
+            return { key: s.evKey, total: s.evTotal };
+          });
+          if (!ev.key || !ev.total) throw new Error('the event item did not load');
+          // (the first blossoms come within the first 100 m or so)
+          let left = ev.total;
+          for (let i = 0; i < 60 && left >= ev.total; i++) {
+            left = await ep.evaluate(() => { const s = window.__game.scene.getScene('game'); s.paws = 3; return s.evLeft; });
+            if (i % 3 === 0) await ep.keyboard.press('Space');
+            await ep.waitForTimeout(250);
+          }
+          if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+          if (left >= ev.total) throw new Error('no event items were placed on the trail');
+          return `first blossom placed, ${ev.total} this run`;
+        } finally {
+          await ctx.close();
         }
       });
 

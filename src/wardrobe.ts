@@ -15,7 +15,9 @@ export type Unlock =
   | { kind: 'allLevels' }
   | { kind: 'allStars' }
   | { kind: 'coupon' }
-  | { kind: 'month'; month: number; name: string };
+  | { kind: 'month'; month: number; name: string }
+  /** a seasonal event's reward (season.ts): earned on its track, never sold */
+  | { kind: 'event'; name: string };
 
 export const UNLOCKS: Record<string, Unlock> = {
   bowtie: { kind: 'treats', price: 600 },
@@ -37,6 +39,7 @@ export const UNLOCKS: Record<string, Unlock> = {
   'color-black': { kind: 'treats', price: 500 },
   'color-white': { kind: 'treats', price: 500 },
   'color-gold': { kind: 'treats', price: 1500 },
+  'color-blossom': { kind: 'event', name: 'Spring Fling' },
   'witch-hat': { kind: 'month', month: 9, name: 'October' },
   'propeller-cap': { kind: 'treats', price: 1200 },
   'cowboy-hat': { kind: 'treats', price: 1500 },
@@ -156,6 +159,8 @@ export function unlockHint(id: string, p: Progress, now = new Date()): string {
       return 'Redeem a coupon';
     case 'month':
       return inSeason(id, now) ? 'Free this month' : `${u.name} only`;
+    case 'event':
+      return `${u.name} reward`;
   }
 }
 
@@ -180,6 +185,8 @@ export function unlockHow(id: string, label: string, p: Progress, now = new Date
       return `${label} is yours when you redeem a Design Your Pet treat coupon. Coupons are coming soon.`;
     case 'month':
       return inSeason(id, now) ? `${label} is free this month. Keep it for good.` : `${label} can be claimed in ${u.name}.`;
+    case 'event':
+      return `${label} is a ${u.name} reward. Collect enough during the event to earn it.`;
   }
 }
 

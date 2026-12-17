@@ -16,6 +16,7 @@ import { stats } from './analytics';
 import { sharer } from './share';
 import { remote, remoteScript } from './remote';
 import { nudges } from './nudges';
+import { eventScript, events } from './events';
 
 type ViewHandle = ComponentRef<typeof View>;
 
@@ -116,12 +117,24 @@ function Game() {
     return () => sub.remove();
   }, [ready]);
 
+  // Seasonal events (events.ts): a new pack is fetched in the background once the game's folder is ready
+  useEffect(() => {
+    if (!ready) return;
+    const off = events.onChange((s) => web.current?.injectJavaScript(eventScript(s)));
+    void events.start();
+    return off;
+  }, [ready]);
+
   useEffect(() => {
     let live = true;
     setState({ kind: 'loading', done: 0, total: 0 });
     // The player ID (for the free hero portraits) is ready before the game starts.
     Promise.all([prepareGame((done, total) => live && setState({ kind: 'loading', done, total })), getPlayerId()])
-      .then(([dir, player]) => live && setState({ kind: 'ready', dir: dir.uri, player }))
+      .then(([dir, player]) => {
+        // a seasonal event pack already on the phone, for the first page load (events.ts)
+        events.loadSaved(dir);
+        if (live) setState({ kind: 'ready', dir: dir.uri, player });
+      })
       .catch((e: unknown) => live && setState({ kind: 'error', message: String(e) }));
     return () => {
       live = false;
@@ -155,7 +168,7 @@ function Game() {
           domStorageEnabled
           // The ID goodwookie.com counts free hero portraits against (playerId.ts).
           // Given twice, in case a phone skips the early one; the game reads it late.
-          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript() + remoteScript(remote.values)}
+          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript() + remoteScript(remote.values) + eventScript(events.current)}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
           // shows an ad if one is due, then tells the game to carry on. It also

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "build:app": "tsc --noEmit && vite build --mode app",
     "test:wix": "node --import ./wix-backend/test/register.mjs --test wix-backend/test/*.test.mjs",
-    "smoke": "node tools/smoke.mjs"
+    "smoke": "node tools/smoke.mjs",
+    "check-events": "node tools/check-events.mjs"
   },
   "dependencies": {
     "phaser": "3.90.0",

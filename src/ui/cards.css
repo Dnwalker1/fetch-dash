@@ -1180,3 +1180,21 @@
 #ui .homescr .playzone .modes { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(1.6 * var(--u)); }
 #ui .homescr .playzone .modes .dailybtn { font-size: calc(2.7 * var(--u)); padding: 0.35em 0.9em; }
 #ui .zoomiesbtn:not(.locked) { background: #fff3d6; border-color: #e08a1e; }
+
+/* Seasonal events (season.ts): the button under Play, the event's card and the end-card line */
+#ui .homescr .playzone .eventbtn {
+  position: relative; display: inline-flex; align-items: center; gap: 0.5em; margin-top: calc(1.4 * var(--u));
+  font: calc(2.6 * var(--u)) inherit; color: #5a1f38; cursor: pointer;
+  background: linear-gradient(#fff0f5, #fbd9e6); border: 2px solid #d96b98; border-radius: 999px; padding: 0.3em 1em 0.3em 0.5em;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+#ui .eventbtn .evicon { width: 1.8em; height: 1.8em; object-fit: contain; font-size: 1.3em; line-height: 1.8em; text-align: center; }
+#ui .eventbtn .badge { position: absolute; top: -0.6em; right: -0.5em; min-width: 1.5em; height: 1.5em; border-radius: 999px; background: #d8452f; color: #fff; font: bold calc(2.6 * var(--u))/1.5em Arial, sans-serif; text-align: center; border: 2px solid #fff; }
+#ui .eventcard .evhead { align-items: center; gap: 0.8em; }
+#ui .eventcard .evbig { width: 3.4em; height: 3.4em; object-fit: contain; font-size: 2.4em; line-height: 1; text-align: center; }
+#ui .eventcard .evcount { text-align: center; margin: 0.6em 0; font-size: 1.05em; }
+#ui .eventcard .evcount > b { font-size: 1.6em; color: #a8315f; }
+#ui .eventcard .evcount .bar, #ui .eventcard .mission .bar { height: 0.6em; border-radius: 999px; background: #f3e4ea; overflow: hidden; margin: 0.35em auto; max-width: 30em; }
+#ui .eventcard .evcount .bar span, #ui .eventcard .mission .bar span { display: block; height: 100%; background: linear-gradient(90deg, #f29bbd, #d96b98); }
+#ui .eventcard .mission.done { opacity: 0.7; }
+#ui .evline { color: #a8315f; }
