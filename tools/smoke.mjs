@@ -184,6 +184,31 @@ async function main() {
         }
       });
 
+      log('Friend race');
+      await check('Race a friend\'s ghost (level 1)', async () => {
+        const { p: rp, ctx: rc, errors } = await page(browser);
+        try {
+          // a friend's 40-second run, as the link would bring it
+          const code = await rp.evaluate(async () => {
+            const R = await import('/src/race.ts');
+            return R.encodeRace({ level: 1, ms: 40000, splits: [28, 57, 85, 113, 142, 170, 198, 227], name: 'Smoke Friend', cat: false });
+          });
+          await rp.evaluate((c) => window.__game.scene.getScene('game').scene.start('game', { race: c, auto: true }), code);
+          await rp.waitForFunction(() => window.__game.scene.getScene('game')?.state === 'ready', null, { timeout: 30000 });
+          await rp.evaluate(() => window.__game.scene.getScene('game').startRun());
+          let seen = false;
+          for (let i = 0; i < 24 && !seen; i++) {
+            seen = await rp.evaluate(() => { const s = window.__game.scene.getScene('game'); s.paws = 3; return !!s.ghost?.sprite.visible; });
+            await rp.waitForTimeout(250);
+          }
+          if (errors.length) throw new Error(errors.slice(0, 3).join(' | '));
+          if (!seen) throw new Error("the friend's ghost never showed");
+          return "friend's ghost runs beside the pet";
+        } finally {
+          await rc.close();
+        }
+      });
+
       log('Seasonal event');
       await check('Spring Fling pack (level 1)', async () => {
         // the pack from hosting/ as the phone app would hand it over, on a day of the event

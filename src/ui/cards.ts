@@ -66,7 +66,9 @@ import {
 } from '../hero/store';
 import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
-import { shareLabel } from '../share';
+import { shareLabel, shareText } from '../share';
+import { RACE_LINK, addRace, challengeText, decodeRace, encodeRace, loadRaces, markRacesSeen, newRaces, onRacesChange, raceResult, racer, senderName, splitsOf, startRaces, type Race, type RaceRec } from '../race';
+import { loadGhost, runTime } from '../ghost';
 import { shareHeroPicture } from './sharePic';
 import { SHOP, kidMerch, merchOffer, shirtPreview, shopButton, shopLine, shopUrl } from './merch';
 import {
@@ -124,6 +126,8 @@ export interface CardHost {
   playEndless?(): void;
   /** Starts the Boss Tower climb (tower.ts), from its last checkpoint. */
   playTower?(): void;
+  /** Races a friend's ghost (race.ts). */
+  playRace?(code: string): void;
 }
 
 export interface BonusResult {
@@ -172,6 +176,10 @@ export interface RunResult {
   thief?: string;
   /** the level's mini-challenges (challenges.ts): how far this run got, done (now or before), and done for the first time now */
   challenges?: { text: string; n: number; count: number; done: boolean; newly: boolean }[];
+  /** a level won: the run's time and distances, for Challenge a friend (race.ts) */
+  run?: { ms: number; goalPx: number; d: number[] };
+  /** a friend race: its code, and whether it was a practice race (a level not open yet) */
+  race?: { code: string; practice: boolean };
 }
 
 /**
@@ -1612,6 +1620,8 @@ const ICON = {
   shirt: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M14 5l-9 5 3 8 4-2v19h16V16l4 2 3-8-9-5q-2 4-6 4t-6-4z" fill="#fff"/><circle cx="20" cy="21" r="4.5" fill="#c79a3e"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" fill="#ffd76a" stroke="#16202a" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5a3.5 3.5 0 0 1-3.5 3.5" fill="none"/><path d="M12 13v4M8.5 21h7l-1-4h-5z"/></svg>',
   target: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2"><circle cx="20" cy="20" r="15" fill="#d8452f"/><circle cx="20" cy="20" r="10" fill="#fffdf6"/><circle cx="20" cy="20" r="5" fill="#d8452f"/><path d="M20 20l13-13M27 6l6 1 1 6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // a checkered race flag on its pole
+  flag: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M9 36V5" fill="none" stroke-linecap="round"/><path d="M9 6h24l-4 8 4 8H9z" fill="#fff"/><path d="M9 6h6v4H9zM21 6h6v4h-6zM15 10h6v4h-6zM27 10h4l-2 4h-2zM9 14h6v4H9zM21 14h6v4h-6zM15 18h6v4h-6zM27 18h2l2 4h-4z" fill="#16202a" stroke="none"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
@@ -1671,7 +1681,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>`
           : ''
       }
-      ${opts.reveal ? "" : eventEndNote(p) || guideNote(hero, name) || newsNote()}
+      ${opts.reveal ? "" : eventEndNote(p) || raceNote(host) || guideNote(hero, name) || newsNote()}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1691,6 +1701,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="tile" data-open="wardrobe"><i>${ICON.bandana}</i><span>Wardrobe</span></button>
         <button class="tile" data-open="missions"><i>${ICON.target}${toClaim ? `<b class="badge">${toClaim}</b>` : ''}</i><span>Missions</span></button>
         <button class="tile" data-open="treats"><i>${ICON.jar}</i><span>Treats</span></button>
+        <button class="tile" data-open="races"><i>${ICON.flag}${newRaces() ? `<b class="badge">${newRaces()}</b>` : ''}</i><span>Races</span></button>
         <button class="tile" data-open="merch"><i>${ICON.shirt}</i><span>Merch</span></button>
       </nav>
     </div>`,
@@ -1730,6 +1741,13 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
     guideLater(guide.dataset.guide as GuideStep);
     guide.classList.add('gone');
     setTimeout(() => guide.remove(), 300);
+  });
+  const rNote = r.querySelector<HTMLElement>('.racenote');
+  rNote?.querySelector('.raceit')?.addEventListener('click', (e) => host.playRace?.((e.currentTarget as HTMLButtonElement).dataset.code!));
+  rNote?.querySelector('.shut')?.addEventListener('click', () => {
+    markRacesSeen();
+    rNote.classList.add('gone');
+    setTimeout(() => rNote.remove(), 300);
   });
   const evNote = r.querySelector<HTMLElement>('.evend');
   evNote?.querySelector('.shut')?.addEventListener('click', () => {
@@ -1938,6 +1956,7 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'awards') openAwards(host);
       else if (to === 'missions') openMissions(host);
       else if (to === 'event') openEvent(host);
+      else if (to === 'races') openRaces(host);
       else if (to === 'home') openHome(host);
       if (to && to !== 'home') track('card_open', { card: to });
     }),
@@ -2889,6 +2908,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${challengeBlock(res)}
+          ${raceBlock(host, res)}
           ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score${res.newBest ? ' · new best!' : ''}</span></div>
@@ -2920,6 +2940,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  wireRaceBlock(r, host, res);
   if (!makeYours) merchOffer(res.won ? 'end-won' : 'end');
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
@@ -2962,6 +2983,122 @@ export function openEnd(host: CardHost, res: RunResult): void {
     b.disabled = true;
     await reportDesign(hero!.designId!, 'other').catch(() => undefined);
     b.textContent = 'Reported. Thank you.';
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Friend races (race.ts, Dec 17 2026): challenge a friend to race your pet's
+// ghost on a trail you've won, and race the ghosts friends send you.
+// ---------------------------------------------------------------------------
+
+/** A race that arrives while the home screen is up shows at once (home note and badge). */
+export function wireRaces(): void {
+  const redraw = () => {
+    if (homeHost && root?.querySelector('.homescr')) openHome(homeHost);
+  };
+  onRacesChange(redraw);
+  startRaces(() => redraw());
+}
+
+function secs(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** The newest race nobody has looked at, as a note at the top of home. */
+function raceNote(host: CardHost): string {
+  const r = loadRaces().find((x) => !x.seen);
+  if (!r || !host.playRace) return '';
+  const l = LEVELS.find((x) => x.id === r.level);
+  if (!l) return '';
+  return `<div class="meet news racenote" role="status"><div class="words"><b>🏁 ${esc(racer(r))} challenged you!</b> ${esc(l.name)} · time to beat ${secs(r.ms)}<button class="btn primary raceit" data-code="${esc(r.code)}">Race ▶</button></div><button class="shut" aria-label="Close">×</button></div>`;
+}
+
+/** Sends a challenge: this run (or a level's ghost) as a link in a message. */
+async function sendChallenge(host: CardHost, levelId: number, run: { ms: number; d: number[]; goalPx?: number }, where: string, box: HTMLElement | null): Promise<void> {
+  const l = levelById(levelId);
+  const goal = run.goalPx ?? Math.max(...run.d);
+  const race: Race = { level: levelId, ms: run.ms, splits: splitsOf(run.d, run.ms, goal), name: senderName(displayName(loadHero(), host.choice().species)), cat: host.choice().species === 'cat' };
+  const text = challengeText(race, l.name);
+  track('race_send', { level: levelId, where });
+  const how = await shareText(text, `race-${where}`);
+  if (how === 'shared' || !box) return;
+  // no share sheet: the link to copy by hand
+  box.innerHTML = `<p class="note">${how === 'copied' ? 'Copied! Paste it into a message to a friend:' : 'Send this link to a friend:'}</p><input class="racelink" readonly value="${esc(RACE_LINK + encodeRace(race))}" />`;
+  box.querySelector<HTMLInputElement>('.racelink')?.select();
+}
+
+/** The race line on a level's end card: how the race went, or the challenge button after a win. */
+function raceBlock(host: CardHost, res: RunResult): string {
+  if (res.race) {
+    const rec = raceResult(res.race.code, res.won ? res.run?.ms : undefined);
+    if (!rec) return '';
+    const who = esc(racer(rec));
+    const mine = res.won ? res.run?.ms : undefined;
+    const line = mine
+      ? mine < rec.ms
+        ? `🏁 <b>You beat ${who} by ${secs(rec.ms - mine)}!</b> ${secs(mine)} to ${secs(rec.ms)}`
+        : `🏁 <b>${who} was faster by ${secs(mine - rec.ms)}.</b> ${secs(rec.ms)} to your ${secs(mine)}`
+      : `🏁 <b>${who}'s time to beat: ${secs(rec.ms)}</b>`;
+    track('race_result', { level: rec.level, won: !!mine && mine < rec.ms, practice: res.race.practice });
+    return `<div class="raceline">${line}${res.race.practice ? `<small>Practice race: this level isn't open for you yet, so it doesn't count for stars.</small>` : ''}
+      <div class="racebtns"><button class="btn ghost raceagain" data-code="${esc(rec.code)}">🏁 Race again</button>${mine && mine < rec.ms ? '<button class="btn ghost challenge">📤 Send your time back</button>' : ''}</div><div class="racebox"></div></div>`;
+  }
+  if (!res.run || !host.playRace) return '';
+  return `<div class="raceline"><div class="racebtns"><button class="btn ghost challenge">🏁 Challenge a friend to beat ${secs(res.run.ms)}</button></div><div class="racebox"></div></div>`;
+}
+
+function wireRaceBlock(r: HTMLElement, host: CardHost, res: RunResult): void {
+  r.querySelector<HTMLButtonElement>('.raceagain')?.addEventListener('click', (e) => adBreak(() => host.playRace?.((e.currentTarget as HTMLButtonElement).dataset.code!)));
+  r.querySelector('.challenge')?.addEventListener('click', () => {
+    if (res.run) void sendChallenge(host, res.level, res.run, res.race ? 'race-back' : 'end', r.querySelector('.racebox'));
+  });
+}
+
+/** Races: friends' challenges, a box for a code, and challenges to send from your best runs. */
+export function openRaces(host: CardHost): void {
+  const p = host.progress();
+  const races = loadRaces();
+  markRacesSeen();
+  const got = races
+    .map((x: RaceRec) => {
+      const l = LEVELS.find((v) => v.id === x.level);
+      if (!l) return '';
+      const practice = x.level > p.unlocked;
+      const how = x.tried === undefined ? 'Not raced yet' : x.won ? `You won with ${secs(x.tried)} ✓` : x.tried ? `Your best ${secs(x.tried)}` : "Didn't finish yet";
+      return `<li class="award${x.won ? ' done' : ''}"><i>🏁</i><div class="grow"><b>${esc(racer(x))} · ${esc(l.name)}</b><small>Time to beat ${secs(x.ms)} · ${how}${practice ? ' · practice (level not open yet)' : ''}</small></div><button class="btn primary raceit" data-code="${esc(x.code)}">Race ▶</button></li>`;
+    })
+    .join('');
+  const mine = LEVELS.filter((l) => p.done.includes(l.id))
+    .map((l) => ({ l, g: loadGhost(l.id) }))
+    .filter((x) => x.g)
+    .map(({ l, g }) => `<li class="award done"><i>⏱️</i><div class="grow"><b>${esc(l.name)}</b><small>Your best ${runTime(g!.ms)}</small></div><button class="btn ghost sendbest" data-level="${l.id}">📤 Challenge</button></li>`)
+    .join('');
+  const r = homeCard(
+    host,
+    'racecard',
+    '🏁 Races',
+    `<p class="lead">Race a friend's pet on the same trail. Their ghost runs beside you at their pace. No account needed: a race is just a link.</p>
+     <h2>From friends</h2>
+     ${got ? `<ul class="awardlist">${got}</ul>` : '<p class="note">No races yet. When a friend sends you a Fetch Dash race link, open it and it shows up here.</p>'}
+     <div class="row codebox"><input class="racecode" placeholder="Paste a race link or code" aria-label="Race link or code" autocomplete="off" /><button class="btn ghost addcode">Add</button></div>
+     <p class="note codeerr" style="display:none">That isn't a race link. Check it was copied whole.</p>
+     <h2>Challenge a friend</h2>
+     ${mine ? `<ul class="awardlist">${mine}</ul>` : '<p class="note">Win a level and its best time shows here, ready to send.</p>'}
+     <div class="racebox"></div>`,
+  );
+  track('race_card', { got: races.length });
+  r.querySelectorAll<HTMLButtonElement>('.raceit').forEach((b) => b.addEventListener('click', () => host.playRace?.(b.dataset.code!)));
+  r.querySelectorAll<HTMLButtonElement>('.sendbest').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = Number(b.dataset.level);
+      const g = loadGhost(id);
+      if (g) void sendChallenge(host, id, g, 'races', r.querySelector('.racebox'));
+    }),
+  );
+  r.querySelector('.addcode')?.addEventListener('click', () => {
+    const v = r.querySelector<HTMLInputElement>('.racecode')?.value ?? '';
+    if (decodeRace(v) && addRace(v, 'typed')) openRaces(host);
+    else r.querySelector<HTMLElement>('.codeerr')?.style.removeProperty('display');
   });
 }
 

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { connectStore } from '../store';
 import { type Ghost } from '../ghost';
+import { decodeRace, type Race } from '../race';
 import { track } from '../analytics';
 import { makeTextures } from '../art/textures';
 import { paintProps } from '../art/props';
@@ -493,6 +494,10 @@ export class GameScene extends Phaser.Scene {
   boss?: BossFight;
   // Daily Trail (daily.ts): today's run, when this is one
   daily?: DailyRun;
+  /** a friend race (race.ts): their run as the ghost; `open` = the level is open, so the run counts */
+  race?: Race & { code: string; open: boolean };
+  /** the last finished run's time and distances, for a challenge (race.ts) */
+  lastRun?: { ms: number; d: number[] };
   // Zoomies Run, the endless run (endless.ts): the run so far, carried from trail to trail
   endless?: EndlessRun;
   /** the next trail's pictures were asked for */
@@ -606,7 +611,7 @@ export class GameScene extends Phaser.Scene {
     if (this.load.list.size > 0) this.load.start();
   }
 
-  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean; endless?: EndlessRun | true }): void {
+  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean; endless?: EndlessRun | true; race?: string }): void {
     this.hideLoading();
     // The canvas is RENDER_SCALE times the world's size; zoom in so the world fills it
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
@@ -614,9 +619,12 @@ export class GameScene extends Phaser.Scene {
     this.progress = loadProgress();
     // treat packs bought in the app are added to this scene's progress (store.ts)
     connectStore(() => this.progress);
-    this.level = levelById(data?.level ?? this.progress.current);
+    // a friend race (race.ts) runs the friend's level; on a level not open yet it's a practice race that changes no progress
+    const race = data?.race ? decodeRace(data.race) : undefined;
+    this.race = race && data?.race ? { ...race, code: data.race, open: race.level <= this.progress.unlocked } : undefined;
+    this.level = levelById(this.race?.level ?? data?.level ?? this.progress.current);
     // (a Daily Trail or a Zoomies Run leaves the player's place on the trail map where it was)
-    if (!data?.daily && !data?.endless) this.progress.current = this.level.id;
+    if (!data?.daily && !data?.endless && (!this.race || this.race.open)) this.progress.current = this.level.id;
     this.best = this.progress.best[this.level.id] ?? 0;
     // Daily Trail: today's trail, shorter (a copy of the level, so its own length is untouched)
     this.daily = data?.daily ? todaysRun(this.progress) : undefined;
@@ -649,7 +657,7 @@ export class GameScene extends Phaser.Scene {
     this.ballSpawned = false;
     this.ball = undefined;
     this.stolen = false;
-    const gate = !data?.boss && !this.daily && !this.endless ? bossAfter(this.level.id) : undefined;
+    const gate = !data?.boss && !this.daily && !this.endless && !this.race ? bossAfter(this.level.id) : undefined;
     // the newer bosses are painted in code until their pictures come (bossArt2.ts)
     for (const b of [gate, bossById(data?.boss)]) if (b) paintBossArt2(this, b.id);
     this.thief = gate && !bossBeaten(this.progress, gate) && this.textures.exists(gate.art.run) ? { def: gate, phase: 'wait', at: 0, x: 0, sx: 1, sy: 1, t0: 0, puffAt: 0, turned: false } : undefined;
@@ -1000,6 +1008,12 @@ export class GameScene extends Phaser.Scene {
         saveProgress(this.progress);
         savePet(this.choice);
         this.scene.restart({ endless: true, auto: true });
+      },
+      playRace: (code) => {
+        closeCards();
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.restart({ race: code, auto: true });
       },
       playBoss: (id) => {
         const b = bossById(id);
@@ -1527,7 +1541,9 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const score = this.score();
-    const newBest = score > this.best;
+    // a practice race (a friend's level that isn't open yet) changes no progress, only the treat jar
+    const counts = !this.race || this.race.open;
+    const newBest = counts && score > this.best;
     const id = this.level.id;
     if (newBest) {
       this.best = score;
@@ -1539,12 +1555,12 @@ export class GameScene extends Phaser.Scene {
       clean: !this.bumped,
     };
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
-    this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
+    if (counts) this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
     // a 3-star finish: the seasonal event's bonus (season.ts)
     if (stars === 3) this.eventStarBonus();
     // Every treat caught goes in the treat jar, kept for the Wardrobe and treat rewards
     this.progress.bonusTreats += this.treatCount + this.extraTreats;
-    if (won) {
+    if (won && counts) {
       if (!this.progress.done.includes(id)) this.progress.done.push(id);
       // a boss after this level opens the next one when it's beaten (players already past it keep their levels)
       const gate = bossAfter(id);
@@ -1576,6 +1592,8 @@ export class GameScene extends Phaser.Scene {
         bestStars: this.progress.stars[id] ?? 0,
         thief: won && this.stolen ? this.thief?.def.id : undefined,
         challenges: this.chal.map((ch) => ({ text: ch.c.text, n: Math.min(ch.n, ch.c.count), count: ch.c.count, done: ch.done || ch.before, newly: ch.done && !ch.before })),
+        run: won && this.lastRun ? { ms: this.lastRun.ms, goalPx: this.goalPx(), d: this.lastRun.d } : undefined,
+        race: this.race ? { code: this.race.code, practice: !this.race.open } : undefined,
       });
     });
   }

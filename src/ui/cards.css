@@ -776,7 +776,7 @@
   flex: none; width: 88%; border-radius: 999px; font-size: calc(10 * var(--u)); padding: 0.32em 0; letter-spacing: 0.03em;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); animation: breathe 1.8s ease-in-out 0.6s infinite;
 }
-#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 54%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
+#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 60%; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
 #ui .homescr .tile { display: flex; flex-direction: column; align-items: center; gap: calc(1 * var(--u)); background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
 #ui .homescr .tile i {
   width: 82%; aspect-ratio: 1; border-radius: 50%; border: calc(0.8 * var(--u)) solid var(--gold);
@@ -1198,3 +1198,14 @@
 #ui .eventcard .evcount .bar span, #ui .eventcard .mission .bar span { display: block; height: 100%; background: linear-gradient(90deg, #f29bbd, #d96b98); }
 #ui .eventcard .mission.done { opacity: 0.7; }
 #ui .evline { color: #a8315f; }
+
+/* Friend races (race.ts, Dec 17 2026) */
+#ui .raceline { margin: 0.35em 0; color: var(--navy); }
+#ui .raceline small { display: block; color: var(--slate); }
+#ui .raceline .racebtns { display: flex; flex-wrap: wrap; gap: 0.4em; margin-top: 0.3em; }
+#ui .raceline .racebtns .btn { font-size: 0.85em; padding: 0.35em 0.8em; }
+#ui .racebox input, #ui .racecard .racecode { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.85em; padding: 0.45em 0.6em; border: 2px solid var(--aged); border-radius: 10px; background: #fff; color: var(--navy); }
+#ui .racecard .codebox { display: flex; gap: 0.5em; align-items: center; margin: 0.6em 0 0.2em; }
+#ui .racecard .codebox .racecode { flex: 1; }
+#ui .racecard .award .btn { flex: none; }
+#ui .homescr .racenote .raceit { margin-left: 0.6em; font-size: 0.9em; padding: 0.25em 0.9em; }

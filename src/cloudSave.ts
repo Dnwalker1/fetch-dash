@@ -31,6 +31,7 @@ const BACKED_UP = [
   'fetch-dash-topper',
   'fetch-dash-missions',
   'fetch-dash-events',
+  'fetch-dash-races',
   'fetch-dash-awards',
   'fetch-dash-coupons',
   'fetch-dash-purchases',

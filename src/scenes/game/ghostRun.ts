@@ -3,6 +3,7 @@
 // GameScene.ts), so `this` is the running level and they can use all of it.
 import Phaser from 'phaser';
 import { GHOST_STEP_MS, ghostAt, loadGhost, offerGhost, runTime } from '../../ghost';
+import { raceGhost, racer } from '../../race';
 import { GAME_WIDTH, PET, RENDER_SCALE } from '../../config';
 import type { GameScene } from '../GameScene';
 
@@ -14,13 +15,16 @@ export const ghostRun = {
     this.ghost?.label.destroy();
     this.ghost = undefined;
     this.ghostRec = undefined;
+    this.lastRun = undefined;
     if (this.tut || this.boss || this.daily || this.endless) return;
     this.ghostRec = { ms: 0, d: [], h: [] };
-    const run = loadGhost(this.level.id);
+    // a friend race (race.ts): the friend's pace is the ghost, in pink, with their pet's name
+    const run = this.race ? raceGhost(this.race, this.goalPx()) : loadGhost(this.level.id);
     if (!run) return;
-    const sprite = this.add.sprite(-200, 0, this.petSprite.texture.key, this.petSprite.frame.name).setOrigin(this.petSprite.originX, 1).setAlpha(0.38).setTint(0xcfe8ff).setDepth(1.95).setVisible(false);
+    const tint = this.race ? 0xffc8e4 : 0xcfe8ff;
+    const sprite = this.add.sprite(-200, 0, this.petSprite.texture.key, this.petSprite.frame.name).setOrigin(this.petSprite.originX, 1).setAlpha(this.race ? 0.5 : 0.38).setTint(tint).setDepth(1.95).setVisible(false);
     const label = this.add
-      .text(-200, 0, `Best ${runTime(run.ms)}`, { fontFamily: 'Arial, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', resolution: RENDER_SCALE })
+      .text(-200, 0, this.race ? `${racer(this.race)} ${runTime(run.ms)}` : `Best ${runTime(run.ms)}`, { fontFamily: 'Arial, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', resolution: RENDER_SCALE })
       .setOrigin(0.5, 1)
       .setAlpha(0.8)
       .setShadow(0, 1, 'rgba(0,0,0,0.5)', 2)
@@ -71,7 +75,10 @@ export const ghostRun = {
     this.ghost?.sprite.setVisible(false);
     this.ghost?.label.setVisible(false);
     if (!rec || !won || rec.d.length < 20) return;
-    const had = this.ghost?.run;
+    // kept for "Challenge a friend" on the end card
+    this.lastRun = { ms: Math.round(rec.ms), d: rec.d };
+    // (a race's ghost is the friend's, not a best of the player's own)
+    const had = this.race ? loadGhost(this.level.id) : this.ghost?.run;
     if (offerGhost(this.level.id, { ms: Math.round(rec.ms), d: rec.d, h: rec.h }) && had) {
       this.toast(`New best time ${runTime(rec.ms)}! (${((had.ms - rec.ms) / 1000).toFixed(1)} s faster than your ghost)`, this.darkSky ? '#fff8e8' : '#1d2b1f');
     }

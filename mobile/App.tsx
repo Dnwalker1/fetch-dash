@@ -117,6 +117,20 @@ function Game() {
     return () => sub.remove();
   }, [ready]);
 
+  // Friend races (src/race.ts): a link fetchdash://race#<code> opens the app and hands the race to the game
+  const raceCode = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const take = (url: string | null | undefined) => {
+      const code = raceFromUrl(url);
+      if (!code) return;
+      raceCode.current = code;
+      web.current?.injectJavaScript(raceScript(code));
+    };
+    Linking.getInitialURL().then(take).catch(() => undefined);
+    const sub = Linking.addEventListener('url', (e) => take(e.url));
+    return () => sub.remove();
+  }, []);
+
   // Seasonal events (events.ts): a new pack is fetched in the background once the game's folder is ready
   useEffect(() => {
     if (!ready) return;
@@ -168,7 +182,7 @@ function Game() {
           domStorageEnabled
           // The ID goodwookie.com counts free hero portraits against (playerId.ts).
           // Given twice, in case a phone skips the early one; the game reads it late.
-          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript() + remoteScript(remote.values) + eventScript(events.current)}
+          injectedJavaScriptBeforeContentLoaded={playerIdScript(state.player) + adStatusScript(adStatus.current) + storeStatusScript(storeStatus.current) + safeAreaScript(insets) + appInfoScript() + remoteScript(remote.values) + eventScript(events.current) + (raceCode.current ? raceScript(raceCode.current) : '')}
           injectedJavaScript={playerIdScript(state.player)}
           // The game says when the player is between runs (src/ads.ts); ads.ts
           // shows an ad if one is due, then tells the game to carry on. It also
@@ -245,10 +259,25 @@ function appInfoScript(): string {
     os: `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${Platform.Version}`,
     /** this build can open the share sheet for a picture (share.ts) */
     share: true,
+    /** and for a message with a link, a friend race (share.ts) */
+    shareText: true,
     /** this build has store ratings and reminders (nudges.ts) */
     nudges: true,
   };
   return `window.__fdApp = ${JSON.stringify(info)}; true;`;
+}
+
+/** The race code in a link to the app (fetchdash://race#<code>, or the web page's https link). */
+function raceFromUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  const m = /^(?:fetchdash:\/\/race|https:\/\/apps\.goodwookie\.com\/race)\/?(?:[#?](?:c=)?)([A-Za-z0-9_-]{20,80})$/.exec(url.trim());
+  return m?.[1];
+}
+
+/** Hands a race to the game, or leaves it where the game looks when it starts. */
+function raceScript(code: string): string {
+  const c = JSON.stringify(code);
+  return `window.__fetchDashRace ? window.__fetchDashRace.open(${c}) : (window.__fdRaceCode = ${c}); true;`;
 }
 
 function joinUri(dir: string, name: string) {

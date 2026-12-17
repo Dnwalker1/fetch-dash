@@ -36,6 +36,19 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/race/**",
+        "headers": [
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
       }
     ],
     "redirects": [

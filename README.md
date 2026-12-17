@@ -49,6 +49,7 @@ Each world mixes the ways of playing: the side-on trail, runs into the screen (s
 - **Zoomies Run.** An endless run from trail to trail (the trails you've opened, in an order set by the date), a little faster on each trail, until the paws run out. Meters are the score, with its own leaderboard. It opens after level 5 (`src/endless.ts`, `src/scenes/game/endless.ts`).
 - **Merch funnel.** Shop links say where in the game they were tapped; boss wins, the tower and a 7-day streak show the shirt; players under 18 get "Show a grown-up" with a QR code (`src/ui/merch.ts`).
 - **Missions.** 3 daily and 3 weekly, paid in treats.
+- **Friend races.** After a win, "Challenge a friend" sends a link (apps.goodwookie.com/race/#code) with the level, the time, the pace and the pet's name (no name for under-13s). The friend's game runs a pink ghost at that pace. No server: the race lives in the link (`src/race.ts`, the Races card in `src/ui/cards.ts`, the page in `hosting/public/race/`, the app's `fetchdash://` link in `mobile/App.tsx`).
 - **Seasonal events.** For a few weeks an event item (Spring Fling: blossoms) turns up in place of some treats on every trail, with a reward track, a mission a day and a trophy. Events are downloaded packs of pictures and settings, never code, so a new one needs no store update. Rewards are earned only. See [docs/events.md](docs/events.md).
 - **Awards.** 26 achievements and 5 leaderboards (Google Play Games and Game Center).
 

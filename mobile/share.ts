@@ -8,6 +8,7 @@
 
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { Share } from 'react-native';
 
 interface ShareMsg {
   fd?: string;
@@ -19,6 +20,8 @@ interface ShareMsg {
   name?: string;
   /** a line for the share sheet's title */
   title?: string;
+  /** type 'text': the message to share (a race challenge with its link) */
+  text?: string;
 }
 
 type Reply = (js: string) => void;
@@ -47,6 +50,18 @@ async function share(msg: ShareMsg, reply: Reply): Promise<void> {
   }
 }
 
+/** A message with a link (a friend race, src/race.ts) through the phone's own share sheet. */
+async function shareText(msg: ShareMsg, reply: Reply): Promise<void> {
+  try {
+    const text = (msg.text ?? '').slice(0, 600);
+    if (!text) return done(reply, msg.id, false);
+    const r = await Share.share({ message: text });
+    done(reply, msg.id, r.action === Share.sharedAction);
+  } catch {
+    done(reply, msg.id, false);
+  }
+}
+
 export const sharer = {
   /** Handles {fd:'share', type:'image', ...} messages from the game (src/share.ts). */
   handle(raw: string, reply: Reply): void {
@@ -58,5 +73,6 @@ export const sharer = {
       return;
     }
     if (msg.type === 'image') void share(msg, reply);
+    else if (msg.type === 'text') void shareText(msg, reply);
   },
 };
