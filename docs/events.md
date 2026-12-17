@@ -26,8 +26,9 @@ review. The code that runs every event is already in the game.
   A pack whose event is on, or starts within 3 days, is saved into the
   game's folder (`game/events/<id>/`) and shown only once every file has
   arrived. Ended packs are removed. With no network, the saved pack works.
-- **Web game** (dev server, a browser) fetches the pack itself from
-  `VITE_EVENTS_BASE` (default `https://apps.goodwookie.com`).
+- **Web game** in a browser fetches the pack itself from `VITE_EVENTS_BASE`
+  (a built web game defaults to `https://apps.goodwookie.com`; the dev server
+  fetches nothing unless it's set).
 - **The game checks every value** in the pack and shows nothing it doesn't
   understand. File names must be plain (`blossom.webp`); pictures come only
   from the pack's own folder.

@@ -173,8 +173,12 @@ function setLive(v: unknown): void {
   listeners.forEach((fn) => fn());
 }
 
-/** Where the web game looks for packs (the phone app downloads them itself). */
-const WEB_BASE = (import.meta.env.VITE_EVENTS_BASE as string | undefined) ?? 'https://apps.goodwookie.com';
+/**
+ * Where the web game looks for packs (the phone app downloads them itself).
+ * The dev server only looks when VITE_EVENTS_BASE is set, so the smoke test
+ * and everyday work don't call the live site.
+ */
+const WEB_BASE = (import.meta.env.VITE_EVENTS_BASE as string | undefined) ?? (import.meta.env.PROD ? 'https://apps.goodwookie.com' : undefined);
 
 async function fetchWebEvent(): Promise<void> {
   try {
@@ -199,7 +203,7 @@ async function fetchWebEvent(): Promise<void> {
 export function startEvents(): void {
   w.__fetchDashEvent = { set: setLive };
   if (w.__fdEvent) setLive(w.__fdEvent);
-  else if (!w.ReactNativeWebView) void fetchWebEvent();
+  else if (!w.ReactNativeWebView && WEB_BASE) void fetchWebEvent();
 }
 
 /** Today for events. A dev build can pretend (?eventDate=2027-03-20) to test one. */
