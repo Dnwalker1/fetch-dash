@@ -69,6 +69,7 @@ import { track } from '../analytics';
 import { shareLabel, shareText } from '../share';
 import { RACE_LINK, addRace, challengeText, decodeRace, encodeRace, loadRaces, markRacesSeen, newRaces, onRacesChange, raceResult, racer, senderName, splitsOf, startRaces, type Race, type RaceRec } from '../race';
 import { loadGhost, runTime } from '../ghost';
+import { bigText, lessMotion, setBigText, setLessMotion } from '../access';
 import { shareHeroPicture } from './sharePic';
 import { SHOP, kidMerch, merchOffer, shirtPreview, shopButton, shopLine, shopUrl } from './merch';
 import {
@@ -2462,6 +2463,8 @@ export function openSettings(host: CardHost): void {
     'Settings',
     `<div class="field">Sound <div class="segs">${seg('sound', isMuted() ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div></div>
      <div class="field">Music <div class="segs">${seg('music', isMusicOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>
+     <div class="field">Text size <div class="segs">${seg('bigtext', bigText() ? 'on' : 'off', [['off', 'Normal'], ['on', 'Bigger']])}</div></div>
+     <div class="field">Motion <div class="segs">${seg('motion', lessMotion() ? 'less' : 'full', [['full', 'Full'], ['less', 'Less']])}</div></div>
      ${nudgesOn() ? `<div class="field">Reminders <div class="segs">${seg('remind', remindState() === 'on' ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>` : ''}
      <div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
@@ -2485,6 +2488,21 @@ export function openSettings(host: CardHost): void {
   r.querySelectorAll<HTMLButtonElement>('[data-music]').forEach((b) =>
     b.addEventListener('click', () => {
       setMusicOn(b.dataset.music === 'on');
+      openSettings(host);
+    }),
+  );
+  // Accessibility (access.ts): bigger words, and no shaking, flashing or moving decoration
+  r.querySelectorAll<HTMLButtonElement>('[data-bigtext]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setBigText(b.dataset.bigtext === 'on');
+      track('setting', { name: 'big_text', on: b.dataset.bigtext === 'on' });
+      openSettings(host);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setLessMotion(b.dataset.motion === 'less');
+      track('setting', { name: 'less_motion', on: b.dataset.motion === 'less' });
       openSettings(host);
     }),
   );

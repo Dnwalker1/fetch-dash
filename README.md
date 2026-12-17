@@ -61,6 +61,8 @@ Each world has one: Backyard Toss, Beach Disc Toss, Treat Rain, Firefly Catch, S
 
 The iPhone and Android app lives in [mobile/](mobile/README.md): an Expo app that ships this game in a WebView and builds with EAS. The app adds ads (AdMob, with a one-time Remove ads), treat packs and bundles (RevenueCat), the share sheet, store ratings, opt-in reminders, Firebase Analytics, Crashlytics and Remote Config (`docs/remote-config.md`), and Play Games / Game Center. Cloud save keeps progress and treats on goodwookie.com, so a reinstall or a new phone loses nothing.
 
+Settings has **Bigger text** (cards and the words in a run about 20% larger) and **Less motion** (no screen shake or flashes, less confetti, still card decorations; on by default when the phone asks for reduced motion), in `src/access.ts`.
+
 Players under 13, and players who haven't said their age, get child-safe ads; a grown-up check stands before purchases and outside links. Photos and portraits are for players 18 and over. See `docs/data-retention.md`.
 
 ## Run it on your computer

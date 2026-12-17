@@ -2,6 +2,7 @@
 // Part of GameScene: these methods are added to its prototype (see the end of
 // GameScene.ts), so `this` is the running level and they can use all of it.
 import Phaser from 'phaser';
+import { fontPx } from '../../access';
 import { artScale } from '../../art/paint';
 import { LEDGE_H, ledgeTexture, pillarIsArt, pillarTexture } from '../../art/ledges';
 import { paintNightLight } from '../../art/round2';
@@ -309,7 +310,7 @@ export const extras = {
       const box = this.add.container(right, CHALLENGE_HUD.y + i * CHALLENGE_HUD.gap).setDepth(20).setVisible(false);
       const bg = this.add.rectangle(0, 0, CHALLENGE_HUD.width, 22, 0x16202a, 0.55).setOrigin(1, 0.5);
       const text = this.add
-        .text(-8, 0, '', { fontFamily: 'Arial, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#fff8e8', resolution: RENDER_SCALE })
+        .text(-8, 0, '', { fontFamily: 'Arial, sans-serif', fontSize: fontPx(14), fontStyle: 'bold', color: '#fff8e8', resolution: RENDER_SCALE })
         .setOrigin(1, 0.5);
       box.add([bg, text]);
       box.setData('bg', bg).setData('text', text);

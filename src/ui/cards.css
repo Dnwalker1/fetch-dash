@@ -1209,3 +1209,16 @@
 #ui .racecard .codebox .racecode { flex: 1; }
 #ui .racecard .award .btn { flex: none; }
 #ui .homescr .racenote .raceit { margin-left: 0.6em; font-size: 0.9em; padding: 0.25em 0.9em; }
+
+/* Accessibility (access.ts, Dec 17 2026): Bigger text and Less motion from Settings */
+html.fd-big-text #ui .card { font-size: clamp(14px, 2.8vh, 19px); }
+html.fd-big-text #ui h1 { font-size: clamp(21px, 5vh, 36px); }
+html.fd-big-text #ui .note, html.fd-big-text #ui .small, html.fd-big-text #ui .fine { font-size: 0.92em; }
+html.fd-big-text #ui .homescr .tile span { font-size: calc(3.5 * var(--u)); }
+html.fd-big-text #ui .homescr .meet { font-size: 1.05em; max-width: 52%; }
+html.fd-big-text #ui .homescr .playzone .modes .dailybtn { font-size: calc(3.2 * var(--u)); }
+html.fd-big-text #ui .homescr .eventbtn { font-size: 1.12em; }
+html.fd-less-motion #ui *, html.fd-less-motion #ui *::before, html.fd-less-motion #ui *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+}

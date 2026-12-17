@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { fontPx, lessMotion } from '../access';
 import { connectStore } from '../store';
 import { type Ghost } from '../ghost';
 import { decodeRace, type Race } from '../race';
@@ -843,19 +844,19 @@ export class GameScene extends Phaser.Scene {
     this.darkSky = dark;
     this.skyIsDark = dark;
     this.scoreText = this.add
-      .text(SAFE_X + 20, 16, '', { ...font, fontSize: '24px', fontStyle: 'bold', color: dark ? '#fff8e8' : '#1d2b1f' })
+      .text(SAFE_X + 20, 16, '', { ...font, fontSize: fontPx(24), fontStyle: 'bold', color: dark ? '#fff8e8' : '#1d2b1f' })
       .setDepth(10)
       .setShadow(0, 2, dark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)', 0);
     this.add.rectangle(GAME_WIDTH - SAFE_X - 220, 30, 200, 14, 0xffffff, 0.7).setOrigin(0, 0.5).setDepth(10);
     this.progressFill = this.add.rectangle(GAME_WIDTH - SAFE_X - 220, 30, 0, 14, 0x3f7d3a).setOrigin(0, 0.5).setDepth(10);
     this.add.circle(GAME_WIDTH - SAFE_X - 14, 30, 10, 0xd8e65a).setStrokeStyle(2, 0x7a8a1a).setDepth(10);
     this.centerText = this.add
-      .text(GAME_WIDTH / 2, 190, '', { ...font, fontSize: '30px', fontStyle: 'bold', align: 'center', color: dark ? '#fff8e8' : '#1d2b1f' })
+      .text(GAME_WIDTH / 2, 190, '', { ...font, fontSize: fontPx(30), fontStyle: 'bold', align: 'center', color: dark ? '#fff8e8' : '#1d2b1f' })
       .setOrigin(0.5)
       .setDepth(10)
       .setShadow(0, 2, dark ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.6)', 0);
     this.toastText = this.add
-      .text(GAME_WIDTH / 2, 110, '', { ...font, fontSize: '28px', fontStyle: 'bold', color: '#1f6f2a' })
+      .text(GAME_WIDTH / 2, 110, '', { ...font, fontSize: fontPx(28), fontStyle: 'bold', color: '#1f6f2a' })
       .setOrigin(0.5)
       .setDepth(10)
       .setAlpha(0)
@@ -2794,7 +2795,7 @@ export class GameScene extends Phaser.Scene {
     this.leaveTreatsBehind();
     for (const g of [this.obstacles, this.treats, this.decor]) g.clear(true, true);
     const cam = this.cameras.main;
-    cam.flash(250, 255, 255, 255);
+    if (!lessMotion()) cam.flash(250, 255, 255, 255);
     if (hz.dark) this.setHudDark(true);
     this.hint('horizon', this.sys.game.device.input.touch ? 'Swipe left and right to change lanes, tap to jump' : '\u2190 \u2192 change lanes, Space jumps');
   }
@@ -2807,7 +2808,7 @@ export class GameScene extends Phaser.Scene {
     const hz = this.level.horizon!;
     this.nextHorizonAt = this.distancePx + Phaser.Math.Between(hz.gapM[0], hz.gapM[1]) * SCORE.pixelsPerMeter;
     this.nextSpawnIn = 500;
-    this.cameras.main.flash(250, 255, 255, 255);
+    if (!lessMotion()) this.cameras.main.flash(250, 255, 255, 255);
     this.backLook = undefined;
     this.applyPet();
     this.updatePetSprite();
@@ -2958,7 +2959,9 @@ export class GameScene extends Phaser.Scene {
   /** Confetti falling to the ground. At the finish it stays (behind the end card); `stay` false fades it once it lands. */
   confetti(stay = true): void {
     const colors = [0xd6402b, 0xf2c14e, 0x3f7d3a, 0x5aa7e6, 0xe07ab8];
-    for (let i = 0; i < 70; i++) {
+    // (Less motion, access.ts: a few pieces instead of a shower)
+    const n = lessMotion() ? 16 : 70;
+    for (let i = 0; i < n; i++) {
       const piece = this.add
         .rectangle(Phaser.Math.Between(0, GAME_WIDTH), Phaser.Math.Between(-120, -10), 8, 12, colors[i % colors.length])
         .setDepth(15);
@@ -3004,6 +3007,8 @@ export class GameScene extends Phaser.Scene {
    * just enough while it shakes. `px` is the most it moves, in game px.
    */
   shake(ms: number, px: number): void {
+    // (Less motion, access.ts: no screen shake)
+    if (lessMotion()) return;
     const cam = this.cameras.main;
     const home = () => cam.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     cam.setZoom(RENDER_SCALE * (1 + (px + 1) / (GAME_HEIGHT / 2)));
@@ -3117,7 +3122,7 @@ export class GameScene extends Phaser.Scene {
     const label = this.add
       .text(0, 32, this.say('Swipe up', 'Press \u2191'), {
         fontFamily: 'Arial, sans-serif',
-        fontSize: '15px',
+        fontSize: fontPx(15),
         fontStyle: 'bold',
         color: '#16202a',
         backgroundColor: 'rgba(255,248,232,0.85)',
@@ -3192,7 +3197,7 @@ export class GameScene extends Phaser.Scene {
     const tri = this.add.triangle(cx + 4, cy - 6, 0, 0, 0, 32, 28, 16, 0x16202a);
     const why = auto ? (touch ? 'The game paused while you were away.' : 'The game paused because its window lost focus.') : '';
     const how = touch ? 'Tap to keep going' : 'Click the game or press Space to keep going';
-    const lines = this.add.text(cx, cy + 72, why ? `${why}\n${how}` : how, { ...font, fontSize: '19px', lineSpacing: 6 }).setOrigin(0.5);
+    const lines = this.add.text(cx, cy + 72, why ? `${why}\n${how}` : how, { ...font, fontSize: fontPx(19), lineSpacing: 6 }).setOrigin(0.5);
     this.pausePanel = this.add.container(0, 0, [shade, card, title, play, tri, lines]).setDepth(25);
     this.tweens.add({ targets: play, scale: { from: 1, to: 1.12 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
