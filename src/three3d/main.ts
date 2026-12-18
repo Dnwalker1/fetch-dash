@@ -1,0 +1,640 @@
+// Fetch Dash 3D: a test slice of Level 1 (Park Trail) in three.js.
+// It runs on its own page (3d.html) and leaves the 2D game untouched.
+// The pet is a rigged GLB from Meshy (public/art/3d/<name>.glb, kept out of git);
+// ?pet=<name> picks another one.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// ---------- tuning ----------
+const T = {
+  goal: 600, // trail length (m), as Level 1
+  speedStart: 9,
+  speedMax: 15,
+  speedGain: 0.1, // m/s per second
+  laneW: 1.6,
+  laneSwitchS: 0.16,
+  gravity: 30,
+  jumpV: 8.4,
+  fastFall: 40,
+  slideM: 4.6, // a slide covers this much trail
+  petH: 0.95, // the pet's height on screen (m)
+  stumbleS: 1.0,
+  safeS: 1.5,
+  firstSquirrelS: 9,
+  squirrelEvery: [11, 15],
+  squirrelWarnS: 1.4,
+  spawnAhead: 90,
+};
+
+type Kind = 'fence' | 'wide-fence' | 'puddle' | 'branch';
+interface Obstacle { kind: Kind; lane: number; z: number; obj: THREE.Object3D; hit: boolean }
+interface Treat { lane: number; z: number; y: number; obj: THREE.Sprite; got: boolean }
+
+const params = new URLSearchParams(location.search);
+const petName = (params.get('pet') || 'chihuahua').replace(/[^a-z0-9_-]/gi, '');
+
+// ---------- renderer and scene ----------
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const HAZE = 0xd8efff;
+scene.fog = new THREE.Fog(HAZE, 40, 115);
+const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 400);
+
+const tex = new THREE.TextureLoader();
+const load = (src: string) => {
+  const t = tex.load(src);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+};
+scene.background = load('art/l1/sky.webp');
+
+scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x6f8f36, 1.5));
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+sun.position.set(-6, 14, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+const sc = sun.shadow.camera;
+sc.left = -10; sc.right = 10; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 50;
+sun.shadow.bias = -0.0008;
+scene.add(sun, sun.target);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- ground ----------
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat: [number, number]) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(...repeat);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+const speckle = (g: CanvasRenderingContext2D, w: number, h: number, base: string, cols: string[], n: number, r: [number, number]) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = cols[i % cols.length];
+    g.globalAlpha = 0.25 + Math.random() * 0.4;
+    g.beginPath();
+    g.ellipse(Math.random() * w, Math.random() * h, r[0] + Math.random() * r[1], (r[0] + Math.random() * r[1]) * 0.6, Math.random() * 3, 0, 7);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+};
+const grassTex = canvasTex(256, 256, (g) => speckle(g, 256, 256, '#8fb04a', ['#6f8f36', '#a6c65a', '#7ea040'], 900, [2, 6]), [40, 60]);
+const dirtTex = canvasTex(256, 256, (g) => {
+  speckle(g, 256, 256, '#c7a776', ['#a3855a', '#d8bb8a', '#b39466'], 700, [1, 4]);
+  // worn wheel lines between the lanes
+  g.fillStyle = 'rgba(140,110,70,0.18)';
+  for (const x of [80, 176]) g.fillRect(x - 3, 0, 6, 256);
+}, [1, 12]);
+
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(240, 360), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
+grass.rotation.x = -Math.PI / 2;
+grass.position.set(0, -0.01, -150);
+grass.receiveShadow = true;
+scene.add(grass);
+const PATH_W = T.laneW * 3 + 1.2;
+const path = new THREE.Mesh(new THREE.PlaneGeometry(PATH_W, 360), new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 0.95 }));
+path.rotation.x = -Math.PI / 2;
+path.position.set(0, 0, -150);
+path.receiveShadow = true;
+scene.add(path);
+// grass edges along the path
+for (const s of [-1, 1]) {
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 360), new THREE.MeshStandardMaterial({ color: 0x7ea040, roughness: 1 }));
+  edge.position.set((s * PATH_W) / 2, 0.02, -150);
+  edge.receiveShadow = true;
+  scene.add(edge);
+}
+
+// painted hills far away (the 2D level's strips)
+function strip(src: string, w: number, h: number, y: number, z: number) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: load(src), transparent: true, fog: false, depthWrite: false }));
+  m.position.set(0, y, z);
+  scene.add(m);
+  return m;
+}
+strip('art/l1/far.webp', 420, 42, 12, -200);
+strip('art/l1/mid.webp', 300, 56, 8, -170);
+
+// ---------- scenery ----------
+const mat = (color: number, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+const M = {
+  bark: mat(0x7a5236), leaf: mat(0x5f9a3a), leaf2: mat(0x79b04a), leaf3: mat(0x4c8530),
+  wood: mat(0xf2e6cf, 0.7), woodDark: mat(0x9b6b45), stone: mat(0xb9b2a4), metal: mat(0x3f4a46, 0.5),
+  bush: mat(0x5c9238), flower: [mat(0xff7aa8), mat(0xffd54d), mat(0xffffff), mat(0xb48cff)],
+};
+const shadowAll = (o: THREE.Object3D) => o.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+function tree(): THREE.Object3D {
+  const g = new THREE.Group();
+  const h = 2.2 + Math.random() * 1.6;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, h, 8), M.bark);
+  trunk.position.y = h / 2;
+  g.add(trunk);
+  const leaves = [M.leaf, M.leaf2, M.leaf3];
+  for (let i = 0; i < 5; i++) {
+    const r = 1 + Math.random() * 0.7;
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), leaves[i % 3]);
+    b.position.set((Math.random() - 0.5) * 1.6, h + 0.4 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6);
+    b.scale.y = 0.85;
+    g.add(b);
+  }
+  shadowAll(g);
+  return g;
+}
+function bush(): THREE.Object3D {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + Math.random() * 0.25, 1), M.bush);
+    b.position.set(i * 0.5 - 0.5, 0.35, Math.random() * 0.3);
+    g.add(b);
+  }
+  for (let i = 0; i < 6; i++) {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), M.flower[i % 4]);
+    f.position.set(Math.random() * 1.4 - 0.7, 0.55 + Math.random() * 0.3, 0.35);
+    g.add(f);
+  }
+  shadowAll(g);
+  return g;
+}
+function lamp(): THREE.Object3D {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.6, 8), M.metal);
+  pole.position.y = 1.3;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffe9a0, emissiveIntensity: 0.4 }));
+  head.position.y = 2.7;
+  g.add(pole, head);
+  shadowAll(g);
+  return g;
+}
+function bench(): THREE.Object3D {
+  const g = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.4), M.woodDark);
+  seat.position.y = 0.45;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.06), M.woodDark);
+  back.position.set(0, 0.75, -0.18);
+  g.add(seat, back);
+  for (const x of [-0.6, 0.6]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.38), M.metal);
+    leg.position.set(x, 0.22, 0);
+    g.add(leg);
+  }
+  shadowAll(g);
+  return g;
+}
+
+interface Deco { obj: THREE.Object3D; z: number }
+const decos: Deco[] = [];
+function placeDeco(d: Deco, z: number) {
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const near = d.obj.userData.near as boolean;
+  const x = side * (PATH_W / 2 + (near ? 0.9 + Math.random() * 0.6 : 3 + Math.random() * 14));
+  d.z = z;
+  d.obj.position.set(x, 0, z);
+  d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.random() * 6.28;
+}
+{
+  const makers: [() => THREE.Object3D, number, boolean][] = [[tree, 34, false], [bush, 14, false], [lamp, 5, true], [bench, 4, true]];
+  for (const [make, n, near] of makers) {
+    for (let i = 0; i < n; i++) {
+      const o = make();
+      o.userData.near = near;
+      scene.add(o);
+      const d = { obj: o, z: 0 };
+      placeDeco(d, 8 - Math.random() * 130);
+      decos.push(d);
+    }
+  }
+}
+
+// ---------- obstacles ----------
+function fence(lanes: number): THREE.Object3D {
+  const g = new THREE.Group();
+  const w = lanes * T.laneW - 0.15;
+  const posts = Math.max(2, lanes + 1);
+  for (let i = 0; i < posts; i++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.1), M.wood);
+    p.position.set(-w / 2 + (w * i) / (posts - 1), 0.31, 0);
+    g.add(p);
+  }
+  for (const y of [0.24, 0.48]) {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.09, 0.05), M.wood);
+    r.position.set(0, y, 0.02);
+    g.add(r);
+  }
+  shadowAll(g);
+  return g;
+}
+function puddle(lanes: number): THREE.Object3D {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshStandardMaterial({ color: 0x6fa6c9, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.85 }));
+  m.rotation.x = -Math.PI / 2;
+  m.scale.set(lanes * T.laneW * 0.95, 1.6, 1);
+  m.position.y = 0.015;
+  m.receiveShadow = true;
+  const g = new THREE.Group();
+  g.add(m);
+  return g;
+}
+function branch(): THREE.Object3D {
+  const g = new THREE.Group();
+  const w = PATH_W + 3;
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, w, 10), M.bark);
+  log.rotation.z = Math.PI / 2;
+  log.position.y = 0.82;
+  g.add(log);
+  for (let i = 0; i < 7; i++) {
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 + Math.random() * 0.2, 1), [M.leaf, M.leaf2][i % 2]);
+    b.position.set(-w / 2 + 0.6 + (i * (w - 1.2)) / 6, 1.02 + Math.random() * 0.15, (Math.random() - 0.5) * 0.3);
+    g.add(b);
+  }
+  for (const s of [-1, 1]) {
+    const t = tree();
+    t.position.x = (s * (w + 0.4)) / 2;
+    g.add(t);
+  }
+  shadowAll(g);
+  return g;
+}
+
+const obstacles: Obstacle[] = [];
+const treats: Treat[] = [];
+const boneTex = load('art/props/bone.webp');
+const boneMat = new THREE.SpriteMaterial({ map: boneTex });
+
+function laneX(l: number) { return (l - 1) * T.laneW; }
+
+function addTreats(lane: number, z: number, n: number, arc = false) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(boneMat);
+    s.scale.set(0.55, 0.32, 1);
+    const tz = z - i * 1.3;
+    const y = arc ? 0.5 + Math.sin((i / (n - 1)) * Math.PI) * 1.2 : 0.45;
+    s.position.set(laneX(lane), y, tz);
+    scene.add(s);
+    treats.push({ lane, z: tz, y, obj: s, got: false });
+  }
+  S.treatsAll += n;
+}
+
+function spawn(z: number) {
+  const r = Math.random();
+  let kind: Kind, lanes = 1, lane = Math.floor(Math.random() * 3);
+  if (r < 0.3) kind = 'fence';
+  else if (r < 0.5) { kind = 'wide-fence'; lanes = 3; lane = 1; }
+  else if (r < 0.75) { kind = 'puddle'; lanes = Math.random() < 0.5 ? 1 : 2; if (lanes === 2) lane = Math.random() < 0.5 ? 0.5 : 1.5; }
+  else { kind = 'branch'; lanes = 3; lane = 1; }
+  const obj = kind === 'branch' ? branch() : kind === 'puddle' ? puddle(lanes) : fence(lanes);
+  obj.position.set(laneX(lane), 0, z);
+  scene.add(obj);
+  obstacles.push({ kind, lane, z, obj, hit: false });
+  obj.userData.lanes = lanes;
+  // treats: over a fence in an arc, or a line in a free lane
+  if (Math.random() < 0.6) {
+    if (kind === 'fence' || kind === 'wide-fence') addTreats(kind === 'fence' ? lane : Math.floor(Math.random() * 3), z + 2.6, 5, true);
+    else addTreats(Math.floor(Math.random() * 3), z - 6, 5);
+  }
+}
+
+// ---------- the ball at the end ----------
+const ball = new THREE.Group();
+{
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), new THREE.MeshStandardMaterial({ color: 0xd8f03c, roughness: 0.6 }));
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.022, 6, 40), mat(0xffffff, 0.5));
+  seam.rotation.x = 1.1;
+  ball.add(b, seam);
+  ball.position.y = 0.3;
+  ball.visible = false;
+  shadowAll(ball);
+  scene.add(ball);
+}
+
+// ---------- squirrel ----------
+const squirrel = new THREE.Sprite(new THREE.SpriteMaterial({ map: load('art/critters/squirrel.webp') }));
+squirrel.scale.set(0.9, 0.65, 1);
+squirrel.visible = false;
+scene.add(squirrel);
+
+// ---------- the pet ----------
+const pet = new THREE.Group();
+scene.add(pet);
+let mixer: THREE.AnimationMixer | null = null;
+let runAct: THREE.AnimationAction | null = null;
+let jumpAct: THREE.AnimationAction | null = null;
+let model: THREE.Object3D | null = null;
+let baseScale = 1;
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2;
+blob.position.y = 0.02;
+scene.add(blob);
+
+// A page that can't serve .glb files (the shared test link) sets window.__fdPetGlb
+// to the model as base64 in a script instead.
+function loadPet(): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+  const b64 = (window as unknown as { __fdPetGlb?: string }).__fdPetGlb;
+  if (!b64) return new GLTFLoader().loadAsync(`art/3d/${petName}.glb`);
+  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return new GLTFLoader().parseAsync(bin.buffer, '');
+}
+const loaded = loadPet().then((g) => {
+  model = g.scene;
+  const box = new THREE.Box3().setFromObject(model);
+  baseScale = T.petH / (box.max.y - box.min.y);
+  model.scale.setScalar(baseScale);
+  model.rotation.y = Math.PI; // Meshy faces +Z; the trail runs to -Z
+  model.position.y = -box.min.y * baseScale;
+  model.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
+  pet.add(model);
+  mixer = new THREE.AnimationMixer(model);
+  const run = g.animations.find((a) => /run/i.test(a.name) && !/02/.test(a.name)) ?? g.animations[0];
+  const jump = g.animations.find((a) => /02|jump/i.test(a.name));
+  if (run) { runAct = mixer.clipAction(run); runAct.play(); }
+  if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
+}).catch((e) => {
+  // no model: a stand-in box so the level still plays
+  console.error(e);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.9), mat(0xc58a4a));
+  m.position.y = 0.25;
+  m.castShadow = true;
+  pet.add(m);
+});
+
+// ---------- game state ----------
+const S = {
+  playing: false, over: false,
+  dist: 0, speed: T.speedStart, time: 0,
+  lane: 1, x: 0, laneFrom: 0, laneT: 1,
+  y: 0, vy: 0, air: false, slideLeft: 0,
+  paws: 3, bumps: 0, safe: 0, stumble: 0,
+  score: 0, run: 0, bonus: 0, treatsGot: 0, treatsAll: 0,
+  nextSpawn: 30, ballSpawned: false,
+  squirrelIn: T.firstSquirrelS, squirrelT: -1, squirrelSide: 1, called: false, distracted: 0,
+  shake: 0,
+};
+
+const $ = (id: string) => document.getElementById(id)!;
+let popTimer = 0;
+function pop(text: string) {
+  const p = $('pop');
+  p.textContent = text;
+  p.style.opacity = '1';
+  popTimer = 1.1;
+}
+function hud() {
+  $('paws').textContent = '🐾'.repeat(S.paws) + '·'.repeat(3 - S.paws);
+  $('score').textContent = String(S.score);
+  $('treats').textContent = `🦴 ${S.treatsGot}`;
+  ($('bar').firstElementChild as HTMLElement).style.width = `${Math.min(100, (S.dist / T.goal) * 100)}%`;
+}
+function card(html: string, button: string, onClick: () => void) {
+  $('msg').innerHTML = `<div id="card">${html}<br><button>${button}</button></div>`;
+  $('msg').querySelector('button')!.addEventListener('click', (e) => { e.stopPropagation(); $('msg').innerHTML = ''; onClick(); });
+}
+
+function reset() {
+  for (const o of obstacles) scene.remove(o.obj);
+  for (const t of treats) scene.remove(t.obj);
+  obstacles.length = 0;
+  treats.length = 0;
+  Object.assign(S, {
+    playing: true, over: false, dist: 0, speed: T.speedStart, time: 0, lane: 1, x: 0, laneFrom: 0, laneT: 1,
+    y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, treatsGot: 0, treatsAll: 0,
+    nextSpawn: 30, ballSpawned: false, squirrelIn: T.firstSquirrelS, squirrelT: -1, called: false, distracted: 0, shake: 0,
+  });
+  ball.visible = false;
+  squirrel.visible = false;
+  while (S.nextSpawn < T.spawnAhead) { spawn(-S.nextSpawn); S.nextSpawn += gap(); }
+  hud();
+}
+function gap() { return (14 + Math.random() * 14) * (S.speed / T.speedStart); }
+
+// ---------- input ----------
+function jump() {
+  if (!S.playing) return;
+  if (!S.air) {
+    S.vy = T.jumpV; S.air = true; S.slideLeft = 0;
+    if (jumpAct && runAct) { jumpAct.reset().setEffectiveTimeScale(1.1).fadeIn(0.08).play(); runAct.fadeOut(0.08); }
+  }
+}
+function slide() {
+  if (!S.playing) return;
+  if (S.air) S.vy = Math.min(S.vy, -T.fastFall * 0.3);
+  S.slideLeft = T.slideM;
+}
+function lane(d: number) {
+  if (!S.playing) return;
+  const n = Math.max(0, Math.min(2, S.lane + d));
+  if (n === S.lane) return;
+  S.laneFrom = S.x; S.lane = n; S.laneT = 0;
+}
+function callBack() {
+  if (!S.playing) return;
+  if (S.squirrelT >= 0 && !S.called && S.squirrelT < T.squirrelWarnS + 0.6) {
+    S.called = true; S.bonus += 50; pop('Good pup! +50');
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Space') jump();
+  else if (e.code === 'ArrowDown' || e.code === 'KeyS') slide();
+  else if (e.code === 'ArrowUp' || e.code === 'KeyW') callBack();
+  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') lane(-1);
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') lane(1);
+});
+let down: { x: number; y: number; t: number; done: boolean } | null = null;
+canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), done: false }; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!down || down.done) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  const min = Math.min(window.innerWidth, window.innerHeight) * 0.06;
+  if (Math.hypot(dx, dy) < min) return;
+  down.done = true;
+  if (Math.abs(dx) > Math.abs(dy)) lane(dx > 0 ? 1 : -1);
+  else if (dy > 0) slide();
+  else callBack();
+});
+canvas.addEventListener('pointerup', () => { if (down && !down.done) jump(); down = null; });
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+const camPos = new THREE.Vector3(0, 2.0, 3.9);
+const camLook = new THREE.Vector3(0, 0.7, -6);
+
+function hitTest(o: Obstacle): boolean {
+  const lanes = o.obj.userData.lanes as number;
+  const half = (lanes * T.laneW) / 2 - 0.25;
+  if (Math.abs(S.x - laneX(o.lane)) > half + 0.2) return false;
+  if (o.kind === 'puddle') return S.y < 0.12;
+  if (o.kind === 'branch') return S.slideLeft <= 0 && S.y < 1.0;
+  return S.y < 0.5; // fences
+}
+
+function end(win: boolean) {
+  S.playing = false; S.over = true;
+  const treatPct = S.treatsAll ? S.treatsGot / S.treatsAll : 0;
+  const stars = win ? 1 + (treatPct >= 0.7 ? 1 : 0) + (S.bumps === 0 ? 1 : 0) : 0;
+  card(
+    win
+      ? `<h1>Caught it! ${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</h1><p>Score ${S.score} · treats ${S.treatsGot}/${S.treatsAll} · bumps ${S.bumps}</p>`
+      : `<h1>Ouch!</h1><p>Three bumps. You made it ${Math.round(S.dist)} m of ${T.goal} m.</p>`,
+    'Run again', reset,
+  );
+}
+
+function update(dt: number) {
+  if (mixer) mixer.update(dt);
+  if (popTimer > 0 && (popTimer -= dt) <= 0) $('pop').style.opacity = '0';
+  if (!S.playing) return;
+  S.time += dt;
+  const target = Math.min(T.speedMax, T.speedStart + S.time * T.speedGain);
+  let v = target;
+  if (S.stumble > 0) { S.stumble -= dt; v *= 0.45 + 0.55 * (1 - S.stumble / T.stumbleS); }
+  if (S.distracted > 0) { S.distracted -= dt; v *= 0.6; }
+  S.speed = v;
+  const step = v * dt;
+  S.dist += step;
+  S.run += step;
+  S.score = Math.floor(S.run) + S.bonus;
+  if (S.safe > 0) S.safe -= dt;
+
+  // lanes
+  if (S.laneT < 1) { S.laneT = Math.min(1, S.laneT + dt / T.laneSwitchS); }
+  const k = S.laneT * S.laneT * (3 - 2 * S.laneT);
+  S.x = S.laneFrom + (laneX(S.lane) - S.laneFrom) * k;
+
+  // jump and slide
+  if (S.air) {
+    S.vy -= (S.slideLeft > 0 ? T.fastFall : T.gravity) * dt;
+    S.y += S.vy * dt;
+    if (S.y <= 0) {
+      S.y = 0; S.vy = 0; S.air = false;
+      if (jumpAct && runAct) { runAct.reset().fadeIn(0.1).play(); jumpAct.fadeOut(0.1); }
+    }
+  } else if (S.slideLeft > 0) S.slideLeft -= step;
+
+  // move the world toward the pet
+  for (const o of obstacles) { o.z += step; o.obj.position.z = o.z; }
+  for (const t of treats) { t.z += step; t.obj.position.z = t.z; t.obj.position.y = t.y + Math.sin(S.time * 4 + t.z) * 0.06; }
+  for (const d of decos) { d.z += step; d.obj.position.z = d.z; if (d.z > 12) placeDeco(d, d.z - 140); }
+  dirtTex.offset.y += step / (360 / 12);
+  grassTex.offset.y += step / (360 / 60);
+  S.nextSpawn -= step;
+
+  // spawn ahead, and the ball at the end
+  const left = T.goal - S.dist;
+  while (S.nextSpawn < T.spawnAhead && left > S.nextSpawn + 25) {
+    spawn(-S.nextSpawn);
+    S.nextSpawn += gap();
+  }
+  if (!S.ballSpawned && left < T.spawnAhead) { S.ballSpawned = true; ball.visible = true; }
+  if (ball.visible) {
+    ball.position.set(THREE.MathUtils.lerp(ball.position.x, S.x, 0.05), 0.4 + Math.abs(Math.sin(S.time * 5)) * 0.35, -left);
+    ball.rotation.x -= dt * 6;
+  }
+
+  // collisions
+  for (const o of obstacles) {
+    if (o.hit || o.z < -0.5 || o.z > 0.6) continue;
+    if (hitTest(o) && S.safe <= 0) {
+      o.hit = true;
+      S.paws--; S.bumps++; S.safe = T.safeS; S.stumble = T.stumbleS; S.shake = 0.25;
+      pop(S.paws > 0 ? 'Bump!' : 'Oof!');
+      if (S.paws <= 0) { hud(); end(false); return; }
+    }
+  }
+  for (const t of treats) {
+    if (t.got || Math.abs(t.z) > 0.6) continue;
+    if (Math.abs(t.obj.position.x - S.x) < 0.7 && Math.abs(t.y - (S.y + 0.4)) < 0.75) {
+      t.got = true; t.obj.visible = false; S.treatsGot++; S.bonus += 10;
+    }
+  }
+  // tidy up what's behind the camera
+  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].z > 10) { scene.remove(obstacles[i].obj); obstacles.splice(i, 1); }
+  for (let i = treats.length - 1; i >= 0; i--) if (treats[i].z > 6) { scene.remove(treats[i].obj); treats.splice(i, 1); }
+
+  // squirrel: dashes onto the trail; swipe up to call your pet back
+  if (S.squirrelT < 0) {
+    S.squirrelIn -= dt;
+    if (S.squirrelIn <= 0 && left > 60) {
+      S.squirrelT = 0; S.called = false; S.squirrelSide = Math.random() < 0.5 ? -1 : 1; squirrel.visible = true;
+      pop('Squirrel! Swipe up ↑');
+    }
+  } else {
+    S.squirrelT += dt;
+    const p = Math.min(1, S.squirrelT / T.squirrelWarnS);
+    squirrel.position.set(S.squirrelSide * (PATH_W / 2 + 2.5 - p * 2.2), 0.35 + Math.abs(Math.sin(S.squirrelT * 12)) * 0.15, -9 + S.squirrelT * 1.5);
+    if (S.squirrelT >= T.squirrelWarnS && !S.called && S.distracted <= 0 && squirrel.visible) {
+      S.distracted = 1.8; pop('Distracted!');
+    }
+    if (S.squirrelT > T.squirrelWarnS + 1.2) {
+      squirrel.visible = false; S.squirrelT = -1;
+      S.squirrelIn = T.squirrelEvery[0] + Math.random() * (T.squirrelEvery[1] - T.squirrelEvery[0]);
+    }
+  }
+
+  if (left <= 0) { S.bonus += 100; S.score += 100; hud(); end(true); return; }
+  hud();
+}
+
+function place(dt: number) {
+  pet.position.set(S.x, S.y, 0);
+  blob.position.x = S.x;
+  blob.scale.setScalar(Math.max(0.4, 1 - S.y * 0.35));
+  if (model) {
+    const sliding = S.slideLeft > 0 && !S.air;
+    const sy = sliding ? 0.6 : 1, sz = sliding ? 1.15 : 1;
+    model.scale.set(baseScale, baseScale * THREE.MathUtils.lerp(model.scale.y / baseScale, sy, Math.min(1, dt * 18)), baseScale * sz);
+    model.rotation.z = (S.laneT < 1 ? (laneX(S.lane) - S.laneFrom) * -0.12 : 0);
+    if (S.distracted > 0) model.rotation.y = Math.PI + S.squirrelSide * -0.5;
+    else model.rotation.y = THREE.MathUtils.lerp(model.rotation.y, Math.PI, Math.min(1, dt * 8));
+    // blink while safe after a bump
+    model.visible = S.safe <= 0 || Math.floor(S.safe * 10) % 2 === 0;
+  }
+  if (runAct) runAct.setEffectiveTimeScale(0.55 + S.speed / 16);
+  // camera: behind and above, easing after the lane
+  const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
+  camPos.set(S.x * 0.55 + (Math.random() - 0.5) * sh, 2.0 + S.y * 0.3, 3.9);
+  camera.position.lerp(camPos, Math.min(1, dt * 6));
+  camLook.set(S.x * 0.4, 0.7 + S.y * 0.2, -6);
+  camera.lookAt(camLook);
+  sun.position.set(S.x - 6, 14, 6);
+  sun.target.position.set(S.x, 0, -4);
+}
+
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta());
+  update(dt);
+  place(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+loaded.then(() => {
+  reset();
+  S.playing = false;
+  card(
+    '<h1>Park Trail in 3D</h1><p>Tap to jump · swipe down to slide · swipe left/right to change lanes · swipe up to call your pet back from a squirrel.</p><p>Keyboard: Space, ↓, ← →, ↑</p>',
+    'Play',
+    () => { S.playing = true; clock.getDelta(); },
+  );
+  frame();
+});
+(window as unknown as { __fd3d: typeof S }).__fd3d = S;

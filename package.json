@@ -11,9 +11,11 @@
     "test:wix": "node --import ./wix-backend/test/register.mjs --test wix-backend/test/*.test.mjs"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
+    "@types/three": "0.187.0",
     "typescript": "5.9.3",
     "vite": "6.4.6"
   }

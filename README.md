@@ -113,3 +113,13 @@ Every obstacle and gopher-hole picture, with its size, placement and hit box, is
 ## Phone app
 
 The iPhone and Android app lives in [mobile/](mobile/README.md). It is an Expo app that ships this game inside a WebView and builds with EAS.
+
+## 3D test slice (Park Trail)
+
+`3d.html` (code in `src/three3d/`) is a separate test page: Level 1 in three.js, seen from behind the pet, with
+three lanes. It doesn't touch the 2D game or the phone app build. Run `npm run dev` and open
+`http://localhost:5173/3d.html`. Controls: tap or Space to jump, swipe down or ↓ to slide, swipe left/right or ← → to
+change lanes, swipe up or ↑ to call your pet back from a squirrel.
+
+The pet is a rigged Meshy model at `public/art/3d/<name>.glb` (`?pet=<name>`, default `chihuahua`). Pet models are
+kept out of this public repo (see `.gitignore`); copy one in from the private notes before running it.
