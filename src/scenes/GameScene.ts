@@ -3819,14 +3819,15 @@ function pet3d(c: PetChoice): string | undefined {
 let webgl2: boolean | undefined;
 /**
  * The 3D test is switched on per device while it's being tested (the models
- * aren't in the builds yet): open the game once with ?3d=1 (?3d=0 turns it off).
+ * aren't in the builds yet): open the game once with ?3d=1 (?3d=0 turns it off). Phone test builds have it on.
  */
 function testing3d(): boolean {
   try {
     const q = new URLSearchParams(location.search).get('3d');
-    if (q === '1') localStorage.setItem('fetch-dash-3d', '1');
-    if (q === '0') localStorage.removeItem('fetch-dash-3d');
-    return localStorage.getItem('fetch-dash-3d') === '1';
+    if (q === '1' || q === '0') localStorage.setItem('fetch-dash-3d', q);
+    const saved = localStorage.getItem('fetch-dash-3d');
+    // (test builds of the phone app have it on: mobile/scripts/bundle-game.mjs)
+    return saved ? saved === '1' : import.meta.env.VITE_3D_TEST === '1';
   } catch {
     return false;
   }
