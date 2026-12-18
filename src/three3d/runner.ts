@@ -279,13 +279,15 @@ function placeDeco(d: Deco, z: number) {
     : side * (PATH_W / 2 + (near ? 0.9 + Math.random() * 0.6 : 3 + Math.random() * 14));
   d.z = z;
   d.obj.position.set(x, 0, z);
+  // (the gopher's hole turns up only now and then)
+  if (d.obj.userData.rare) d.obj.visible = Math.random() < 0.35;
   // (low bushes in front of the trail in the side view stay small, so they never fill the screen)
   const base = (d.obj.userData.scale0 ??= d.obj.scale.clone()) as THREE.Vector3;
   d.obj.scale.copy(base).multiplyScalar(side > 0 && view === 'side' ? 0.55 : 1);
   d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.random() * 6.28;
 }
 function buildDecos() {
-  const makers: [() => THREE.Object3D | null, number, boolean][] = [[tree, 34, false], [bush, 14, false], [lamp, 5, true], [bench, 4, true], [butterfly, 4, true], [gopherHole, 2, true]];
+  const makers: [() => THREE.Object3D | null, number, boolean][] = [[tree, 34, false], [bush, 14, false], [lamp, 5, true], [bench, 4, true], [butterfly, 4, true], [gopherHole, 1, true]];
   for (const [make, n, near] of makers) {
     for (let i = 0; i < n; i++) {
       const o = make();
@@ -583,14 +585,17 @@ function butterfly(): THREE.Object3D {
   return g;
 }
 function gopherHole(): THREE.Object3D | null {
-  const den = prop('den', 0.3, 1.1), gopher = prop('gopher', 0.5);
+  // (the hole keeps its own shape: sized by its width, never stretched)
+  const ds = PROPS.den?.userData.size as THREE.Vector3 | undefined;
+  const den = ds ? prop('den', (1.1 * ds.y) / ds.x) : null, gopher = prop('gopher', 0.5);
   if (!den || !gopher) return null;
   const g = new THREE.Group();
   g.add(den, gopher);
+  g.userData.rare = true;
   const seed = Math.random() * 10;
   g.userData.live = (t: number) => {
-    // up for a look round, then back down the hole
-    const c = (t * 0.35 + seed) % 1;
+    // up for a look round, then back down the hole: once in a while, not all the time
+    const c = (t * 0.12 + seed) % 1;
     const up = c < 0.15 ? c / 0.15 : c < 0.6 ? 1 : c < 0.7 ? 1 - (c - 0.6) / 0.1 : 0;
     gopher.position.y = -0.5 + up * 0.55;
     gopher.visible = up > 0.02;
@@ -615,7 +620,8 @@ function flyBird(dt: number) {
   bird.visible = true;
   const side = view === 'side';
   bird.position.set(side ? -4 + p * 2 : dir * (-8 + p * 16), 2.3 + Math.sin(p * Math.PI) * 0.9, side ? -4 - dir * (-8 + p * 16) : -10 - p * 3);
-  bird.rotation.set(Math.sin(p * 12) * 0.12, side ? (dir > 0 ? 0 : Math.PI) : dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
+  // (head first: the Meshy bird faces -Z)
+  bird.rotation.set(Math.sin(p * 12) * 0.12, side ? (dir > 0 ? Math.PI : 0) : dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
 }
 
 // ---------- the pet ----------
