@@ -40,14 +40,16 @@ const ART = {
   squirrel_brain: 'critters/squirrel.webp',
   over_the_moon: 'props/moon-ball.webp',
   power_pup: 'props/rocket-pack.webp',
+  top_of_the_tower: 'tower/tower-ball.webp',
 };
-const BOARD_ART = { treats_caught: 'props/bone.webp' };
-const BOARD_EMOJI = { trail_score: '🏁', most_stars: '⭐', daily_trail: '🌅' };
+const BOARD_ART = { treats_caught: 'props/bone.webp', zoomies_run: 'props/pw-zoomies.webp' };
+const BOARD_EMOJI = { trail_score: '🏁', most_stars: '⭐', daily_trail: '🌅', tower_time: '⏱️' };
 
 /** Background color by kind of achievement. */
 function tint(a) {
   if (a.hidden) return '#6a3d8f';
   if (/busted|chase|king|vanquished/.test(a.key)) return '#a85433';
+  if (a.key === 'top_of_the_tower') return '#7a5a12';
   if (/moon|space/.test(a.key)) return '#24346a';
   if (a.steps > 1) return '#c79a3e';
   return '#3c7a3e';
