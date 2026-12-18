@@ -55,8 +55,8 @@
   <string name="achievement_squirrel_brain" translatable="false">CgkIyePB-5MTEAIQGA</string>
   <!--achievement Comeback Kid-->
   <string name="achievement_comeback_kid" translatable="false">CgkIyePB-5MTEAIQFA</string>
-  <!--achievement Top of the Tower: paste its ID from Play Console > Achievements (left empty = not sent yet)-->
-  <string name="achievement_top_of_the_tower" translatable="false"></string>
+  <!--achievement Top of the Tower-->
+  <string name="achievement_top_of_the_tower" translatable="false">CgkIyePB-5MTEAIQHw</string>
   <!--leaderboard Trail Score-->
   <string name="leaderboard_trail_score" translatable="false">CgkIyePB-5MTEAIQGw</string>
   <!--leaderboard Most Stars-->
