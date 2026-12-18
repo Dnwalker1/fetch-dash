@@ -466,9 +466,12 @@ const loaded = loadPet().then((g) => {
   const jump = g.animations.find((a) => /02|jump/i.test(a.name));
   const sl = null;
   void sl;
+  // Every leg, spine, neck and tail bone takes the slide pose (its rest pose plus SLIDE_POSE), so the
+  // run clip can't fold the lower legs under the body; the head, ears and jaw keep animating.
   model.traverse((o) => {
-    const e = (o as THREE.Bone).isBone ? SLIDE_POSE[o.name] : undefined;
-    if (e) slideBones.push({ bone: o, target: o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e))) });
+    if (!(o as THREE.Bone).isBone || /^(head|ear|jaw)/.test(o.name)) return;
+    const e = SLIDE_POSE[o.name] ?? [0, 0, 0];
+    slideBones.push({ bone: o, target: o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e))) });
   });
   if (run) { runAct = mixer.clipAction(run); runAct.play(); }
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
