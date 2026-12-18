@@ -525,7 +525,7 @@ let squirrelMixer: THREE.AnimationMixer | null = null;
 loadGlb(`${MODELS_BASE}squirrel.glb`, 'fd_squirrel').then((g) => {
   const m = g.scene;
   const box = new THREE.Box3().setFromObject(m);
-  const k = 0.42 / (box.max.y - box.min.y);
+  const k = 0.62 / (box.max.y - box.min.y); // (game size: easy to spot, like the painted one)
   m.scale.setScalar(k);
   m.position.y = -box.min.y * k - 0.35; // (the group rides 0.35 up for the card's hop)
   m.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
