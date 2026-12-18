@@ -121,5 +121,5 @@ three lanes. It doesn't touch the 2D game or the phone app build. Run `npm run d
 `http://localhost:5173/3d.html`. Controls: tap or Space to jump, swipe down or ↓ to slide, swipe left/right or ← → to
 change lanes, swipe up or ↑ to call your pet back from a squirrel.
 
-The pet is a rigged Meshy model at `public/art/3d/<name>.glb` (`?pet=<name>`, default `chihuahua`). Pet models are
-kept out of this public repo (see `.gitignore`); copy one in from the private notes before running it.
+Props are Meshy models made from the painted 2D props, at `public/art/3d/props/fdp_<name>.glb` (drawn stand-ins are used if missing). The pet is a rigged Meshy model at `public/art/3d/<name>.glb` (`?pet=<name>`, default `chihuahua`). Pet models are
+kept out of this public repo for now, like the props (see `.gitignore`); copy them in from the private notes before running it.

@@ -157,7 +157,42 @@ const M = {
 };
 const shadowAll = (o: THREE.Object3D) => o.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true; } });
 
+// ---------- Meshy props (public/art/3d/props/fdp_<name>.glb, made from the painted 2D props) ----------
+// Each is wrapped so its feet are at y = 0 and it is centred; size is set where it is used.
+const PROPS: Record<string, THREE.Object3D> = {};
+const PROP_NAMES = ['fence', 'branch', 'tree', 'parktree', 'bush', 'lamp', 'rock', 'bench'];
+type GlbStore = { __fdGlb?: Record<string, string> };
+function loadGlb(path: string, key: string) {
+  const b64 = (window as unknown as GlbStore).__fdGlb?.[key];
+  if (!b64) return new GLTFLoader().loadAsync(path);
+  return new GLTFLoader().parseAsync(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer, '');
+}
+const propsLoaded = Promise.all(PROP_NAMES.map((n) =>
+  loadGlb(`art/3d/props/fdp_${n}.glb`, `fdp_${n}`).then((g) => {
+    const box = new THREE.Box3().setFromObject(g.scene);
+    const c = box.getCenter(new THREE.Vector3());
+    g.scene.position.set(-c.x, -box.min.y, -c.z);
+    const w = new THREE.Group();
+    w.add(g.scene);
+    w.userData.size = box.getSize(new THREE.Vector3());
+    shadowAll(w);
+    PROPS[n] = w;
+  }).catch(() => { /* missing: the drawn stand-in is used */ }),
+));
+/** A copy of a prop, scaled so its height is h (and its width w, if given, stretching it). */
+function prop(name: string, h: number, w?: number): THREE.Object3D | null {
+  const src = PROPS[name];
+  if (!src) return null;
+  const size = src.userData.size as THREE.Vector3;
+  const o = src.clone();
+  const k = h / size.y;
+  o.scale.set(w ? w / size.x : k, k, k);
+  return o;
+}
+
 function tree(): THREE.Object3D {
+  const m = Math.random() < 0.7 ? prop('tree', 3.6 + Math.random() * 1.8) : prop('parktree', 4 + Math.random() * 1.5);
+  if (m) return m;
   const g = new THREE.Group();
   const h = 2.2 + Math.random() * 1.6;
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, h, 8), M.bark);
@@ -175,6 +210,8 @@ function tree(): THREE.Object3D {
   return g;
 }
 function bush(): THREE.Object3D {
+  const m = Math.random() < 0.8 ? prop('bush', 0.7 + Math.random() * 0.5) : prop('rock', 0.45 + Math.random() * 0.4);
+  if (m) return m;
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + Math.random() * 0.25, 1), M.bush);
@@ -190,6 +227,8 @@ function bush(): THREE.Object3D {
   return g;
 }
 function lamp(): THREE.Object3D {
+  const m = prop('lamp', 2.9);
+  if (m) return m;
   const g = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.6, 8), M.metal);
   pole.position.y = 1.3;
@@ -200,6 +239,8 @@ function lamp(): THREE.Object3D {
   return g;
 }
 function bench(): THREE.Object3D {
+  const m = prop('bench', 0.95);
+  if (m) return m;
   const g = new THREE.Group();
   const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.4), M.woodDark);
   seat.position.y = 0.45;
@@ -229,7 +270,7 @@ function placeDeco(d: Deco, z: number) {
   d.obj.position.set(x, 0, z);
   d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.random() * 6.28;
 }
-{
+function buildDecos() {
   const makers: [() => THREE.Object3D, number, boolean][] = [[tree, 34, false], [bush, 14, false], [lamp, 5, true], [bench, 4, true]];
   for (const [make, n, near] of makers) {
     for (let i = 0; i < n; i++) {
@@ -247,6 +288,15 @@ function placeDeco(d: Deco, z: number) {
 // ---------- obstacles ----------
 function fence(lanes: number): THREE.Object3D {
   const g = new THREE.Group();
+  if (PROPS.fence) {
+    // one painted fence piece per lane, squashed to a jumpable height
+    for (let i = 0; i < lanes; i++) {
+      const f = prop('fence', 0.72, T.laneW - 0.05)!;
+      f.position.x = (i - (lanes - 1) / 2) * T.laneW;
+      g.add(f);
+    }
+    return g;
+  }
   const w = lanes * T.laneW - 0.15;
   const posts = Math.max(2, lanes + 1);
   for (let i = 0; i < posts; i++) {
@@ -275,6 +325,18 @@ function puddle(lanes: number): THREE.Object3D {
 function branch(): THREE.Object3D {
   const g = new THREE.Group();
   const w = PATH_W + 3;
+  if (PROPS.branch && PROPS.parktree) {
+    // the painted branch across the trail, held up by a park tree on each side
+    const b = prop('branch', 0.75, w)!;
+    b.position.y = 0.62;
+    g.add(b);
+    for (const s of [-1, 1]) {
+      const t = prop('tree', 4.2)!;
+      t.position.x = (s * (w + 0.6)) / 2;
+      g.add(t);
+    }
+    return g;
+  }
   const log = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, w, 10), M.bark);
   log.rotation.z = Math.PI / 2;
   log.position.y = 0.82;
@@ -363,6 +425,8 @@ scene.add(pet);
 let mixer: THREE.AnimationMixer | null = null;
 let runAct: THREE.AnimationAction | null = null;
 let jumpAct: THREE.AnimationAction | null = null;
+let slideAct: THREE.AnimationAction | null = null;
+let sliding = false;
 let model: THREE.Object3D | null = null;
 let baseScale = 1;
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
@@ -374,7 +438,7 @@ scene.add(blob);
 // to the model as base64 in a script instead.
 function loadPet(): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   const b64 = (window as unknown as { __fdPetGlb?: string }).__fdPetGlb;
-  if (!b64) return new GLTFLoader().loadAsync(`art/3d/${petName}.glb`);
+  if (!b64) return loadGlb(`art/3d/${petName}.glb`, `fd_${petName}`);
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   return new GLTFLoader().parseAsync(bin.buffer, '');
 }
@@ -390,6 +454,8 @@ const loaded = loadPet().then((g) => {
   mixer = new THREE.AnimationMixer(model);
   const run = g.animations.find((a) => /run/i.test(a.name) && !/02/.test(a.name)) ?? g.animations[0];
   const jump = g.animations.find((a) => /02|jump/i.test(a.name));
+  const sl = g.animations.find((a) => /slide/i.test(a.name));
+  if (sl) { slideAct = mixer.clipAction(sl); slideAct.setLoop(THREE.LoopOnce, 1); slideAct.clampWhenFinished = true; }
   if (run) { runAct = mixer.clipAction(run); runAct.play(); }
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
 }).catch((e) => {
@@ -623,8 +689,14 @@ function place(dt: number) {
   blob.position.x = S.x;
   blob.scale.setScalar(Math.max(0.4, 1 - S.y * 0.35));
   if (model) {
-    const sliding = S.slideLeft > 0 && !S.air;
-    const sy = sliding ? 0.6 : 1, sz = sliding ? 1.15 : 1;
+    const slidingNow = S.slideLeft > 0 && !S.air;
+    if (slideAct && runAct && slidingNow !== sliding) {
+      // Meshy has no dog slide: hold the crouched pose of its cower clip (0.6 s in), squashed a little more
+      if (slidingNow) { slideAct.reset().play(); slideAct.time = 0.6; slideAct.setEffectiveTimeScale(0); slideAct.fadeIn(0.06); runAct.fadeOut(0.06); }
+      else { slideAct.fadeOut(0.1); if (!S.air) runAct.reset().fadeIn(0.1).play(); }
+    }
+    sliding = slidingNow;
+    const sy = sliding ? (slideAct ? 0.72 : 0.6) : 1, sz = sliding ? 1.12 : 1;
     model.scale.set(baseScale, baseScale * THREE.MathUtils.lerp(model.scale.y / baseScale, sy, Math.min(1, dt * 18)), baseScale * sz);
     model.rotation.z = (S.laneT < 1 ? (laneX(S.lane) - S.laneFrom) * -0.12 : 0);
     if (S.distracted > 0) model.rotation.y = Math.PI + S.squirrelSide * -0.5;
@@ -683,7 +755,8 @@ function start() {
   });
 }
 
-loaded.then(() => {
+Promise.all([loaded, propsLoaded]).then(() => {
+  buildDecos();
   setView(view);
   start();
   frame();

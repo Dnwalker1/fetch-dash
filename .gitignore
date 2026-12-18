@@ -6,4 +6,4 @@ dist-app
 play-games-pack/
 
 # 3D pet models made from players' or test photos stay out of this public repo
-public/art/3d/*.glb
+public/art/3d/**/*.glb
