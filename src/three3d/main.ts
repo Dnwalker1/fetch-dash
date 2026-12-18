@@ -23,7 +23,7 @@ function choose(): void {
 }
 
 async function run(view: View3d): Promise<void> {
-  const r = await play3d({ view, pet });
+  const r = await play3d({ view, pet, standIn: true });
   const stars = r.won ? 1 + (r.treatsTotal && r.treats / r.treatsTotal >= 0.7 ? 1 : 0) + (r.bumps === 0 ? 1 : 0) : 0;
   card(
     r.won

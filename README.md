@@ -128,4 +128,7 @@ The runner (`src/three3d/runner.ts`) is also played from the game itself: on the
 button next to Play for a dog (the chihuahua model, side view). The run saves stars, treats and best score like a 2D
 run and ends on the usual end card (`GameScene.run3d` / `finish3d`). three.js loads only when a 3D run starts (its own
 chunk on the web). The button is hidden unless the device has been opened once with `?3d=1` (`?3d=0` hides it again),
-because the models aren't in the builds yet.
+because the models aren't in the builds yet. Built versions download the models from
+`https://fetch-dash-3d.web.app/v1/` (`MODELS_BASE` in `runner.ts`, `VITE_MODELS_BASE` overrides it); that site is published
+from the private notes repo, so the models never enter this repo. If they can't be downloaded, the player is told and
+goes back to the 2D level.

@@ -187,6 +187,14 @@ const shadowAll = (o: THREE.Object3D) => o.traverse((c) => { if ((c as THREE.Mes
 // Each is wrapped so its feet are at y = 0 and it is centred; size is set where it is used.
 const PROPS: Record<string, THREE.Object3D> = {};
 const PROP_NAMES = ['fence', 'branch', 'tree', 'parktree', 'bush', 'lamp', 'rock', 'bench'];
+/**
+ * Where the models come from. Run locally: public/art/3d/ (copied in from the private notes).
+ * Built game and app: downloaded from the 3D models site (Firebase Hosting, deployed from the
+ * private notes repo, so the models stay out of this public repo), then kept in the browser's cache.
+ * VITE_MODELS_BASE overrides it.
+ */
+export const MODELS_BASE = (import.meta.env.VITE_MODELS_BASE as string | undefined)
+  ?? (import.meta.env.DEV ? 'art/3d/' : 'https://fetch-dash-3d.web.app/v1/');
 type GlbStore = { __fdGlb?: Record<string, string> };
 function loadGlb(path: string, key: string) {
   const b64 = (window as unknown as GlbStore).__fdGlb?.[key];
@@ -194,7 +202,7 @@ function loadGlb(path: string, key: string) {
   return new GLTFLoader().parseAsync(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer, '');
 }
 const propsLoaded = Promise.all(PROP_NAMES.map((n) =>
-  loadGlb(`art/3d/props/fdp_${n}.glb`, `fdp_${n}`).then((g) => {
+  loadGlb(`${MODELS_BASE}props/fdp_${n}.glb`, `fdp_${n}`).then((g) => {
     const box = new THREE.Box3().setFromObject(g.scene);
     const c = box.getCenter(new THREE.Vector3());
     g.scene.position.set(-c.x, -box.min.y, -c.z);
@@ -474,7 +482,7 @@ scene.add(blob);
 // to the model as base64 in a script instead.
 function loadPet(name: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   const b64 = (window as unknown as { __fdPetGlb?: string }).__fdPetGlb;
-  if (!b64) return loadGlb(`art/3d/${name}.glb`, `fd_${name}`);
+  if (!b64) return loadGlb(`${MODELS_BASE}${name}.glb`, `fd_${name}`);
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   return new GLTFLoader().parseAsync(bin.buffer, '');
 }
@@ -508,7 +516,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   if (run) { runAct = mixer.clipAction(run); runAct.play(); }
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
 }).catch((e) => {
-  // no model: a stand-in box so the level still plays
+  // no model: a stand-in box so the test page still plays (the game itself gives up instead: play3d)
   console.error(e);
   petLoaded = name;
   pet.clear();
@@ -818,6 +826,8 @@ export function prepare3d(petName: string): Promise<void> {
 
 export interface Play3d {
   view: View3d;
+  /** play with a stand-in box if the pet's model can't be loaded (the test page); otherwise play3d throws */
+  standIn?: boolean;
   pet: string;
   /** the trail's length (m) */
   goal?: number;
@@ -837,6 +847,13 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
   await prepare3d(o.pet);
+  if (!model && !o.standIn) {
+    // the first 3D run downloads the models: tell the player, then the caller goes back to 2D
+    petLoaded = '';
+    await new Promise<void>((ok) => card('<h1>3D didn\'t load</h1><p>The 3D trail downloads the first time you play it. Check your connection and try again.</p>', 'OK', ok));
+    hide3d();
+    throw new Error(`3D model for ${o.pet} not loaded`);
+  }
   T.goal = o.goal ?? 600;
   setView(o.view);
   return new Promise<Result3d>((res) => {
