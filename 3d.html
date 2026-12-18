@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Fetch Dash 3D (test)</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #9fd6ff; overflow: hidden; touch-action: none; }
+      #rotate { display: none; position: fixed; inset: 0; z-index: 60; align-items: center; justify-content: center;
+        background: rgba(29, 43, 31, 0.92); color: #fff; font: bold 22px Arial, sans-serif; text-align: center; padding: 16px; }
+      @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+    </style>
+  </head>
+  <body>
+    <div id="rotate">Turn your phone sideways to play</div>
+    <script type="module" src="/src/three3d/main.ts"></script>
+  </body>
+</html>

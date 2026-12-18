@@ -93,3 +93,22 @@ The run itself is `src/scenes/GameScene.ts`. Each way of playing has its own fil
 ## Art specs
 
 Every obstacle and gopher-hole picture, with its size, placement and hit box, is listed in [docs/art-specs.md](docs/art-specs.md), so painted replacements drop in without code changes.
+
+## 3D test slice (Park Trail)
+
+`3d.html` (code in `src/three3d/`) is a separate test page: Level 1 in three.js, seen from behind the pet, with
+three lanes. It doesn't touch the 2D game or the phone app build. Run `npm run dev` and open
+`http://localhost:5173/3d.html`. Controls: tap or Space to jump, swipe down or ↓ to slide, swipe left/right or ← → to
+change lanes, swipe up or ↑ to call your pet back from a squirrel.
+
+Props are Meshy models made from the painted 2D props, at `public/art/3d/props/fdp_<name>.glb` (drawn stand-ins are used if missing). The pet is a rigged Meshy model at `public/art/3d/<name>.glb` (`?pet=<name>`, default `chihuahua`). Pet models are
+kept out of this public repo for now, like the props (see `.gitignore`); copy them in from the private notes before running it.
+
+The runner (`src/three3d/runner.ts`) is also played from the game itself: on the trail map, Level 1 gets a **3D ▶**
+button next to Play for a dog (the chihuahua model, side view). The run saves stars, treats and best score like a 2D
+run and ends on the usual end card (`GameScene.run3d` / `finish3d`). three.js loads only when a 3D run starts (its own
+chunk on the web). The button is hidden unless the device has been opened once with `?3d=1` (`?3d=0` hides it again),
+because the models aren't in the builds yet. Built versions download the models from
+`https://fetch-dash-3d.web.app/v1/` (`MODELS_BASE` in `runner.ts`, `VITE_MODELS_BASE` overrides it); that site is published
+from the private notes repo, so the models never enter this repo. If they can't be downloaded, the player is told and
+goes back to the 2D level.

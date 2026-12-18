@@ -24,6 +24,7 @@ import { SIZE_SCALE, hasSavedPet, loadPet, makePetTextures, petKey, savePet, typ
 import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
+import type { Result3d } from '../three3d/runner';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
 import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
@@ -612,7 +613,7 @@ export class GameScene extends Phaser.Scene {
     if (this.load.list.size > 0) this.load.start();
   }
 
-  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean; endless?: EndlessRun | true; race?: string }): void {
+  create(data?: { level?: number; auto?: boolean; boss?: string; daily?: boolean; endless?: EndlessRun | true; race?: string; three?: boolean }): void {
     this.hideLoading();
     // The canvas is RENDER_SCALE times the world's size; zoom in so the world fills it
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
@@ -891,7 +892,10 @@ export class GameScene extends Phaser.Scene {
     // The title screen first, once per launch. Then on a first visit: make
     // your hero; after that: meet your hero and pick a level. Between runs:
     // straight to "Tap to run".
-    if (this.endless && this.endless.leg > 0) {
+    if (data?.three) {
+      // a 3D run picked on the trail map (it was asked for on another level, so the scene restarted here)
+      this.time.delayedCall(0, () => this.run3d());
+    } else if (this.endless && this.endless.leg > 0) {
       // the next trail of a Zoomies Run: straight on running
       this.cameras.main.fadeIn(320, 251, 246, 234);
       this.startRun();
@@ -1009,6 +1013,15 @@ export class GameScene extends Phaser.Scene {
         saveProgress(this.progress);
         savePet(this.choice);
         this.scene.restart({ endless: true, auto: true });
+      },
+      has3d: (lvl) => has3d(lvl, this.choice),
+      play3d: (lvl) => {
+        closeCards();
+        this.progress.current = lvl;
+        saveProgress(this.progress);
+        savePet(this.choice);
+        if (lvl === this.level.id && this.state === 'ready' && !this.boss && !this.daily && !this.endless && !this.race) this.run3d();
+        else this.scene.restart({ level: lvl, auto: true, three: true });
       },
       playRace: (code) => {
         closeCards();
@@ -1453,6 +1466,77 @@ export class GameScene extends Phaser.Scene {
     // each level has its own tune; a boss chase has its boss's take on the chase tune
     if (this.boss) music.playBoss(this.boss.def.id);
     else music.playLevel(this.level.art);
+  }
+
+  // ---------- 3D runs (src/three3d/, a test for now: Park Trail, dogs) ----------
+
+  /** Plays this level in 3D over the scene, then saves the run and shows the usual end card. */
+  private run3d(): void {
+    const pet = pet3d(this.choice);
+    if (!pet || this.state !== 'ready') return;
+    this.state = 'over';
+    this.scene.pause();
+    music.playLevel(this.level.art);
+    import('../three3d/runner')
+      .then(async (m) => {
+        const r = await m.play3d({ view: 'side', pet, goal: this.level.goalMeters });
+        m.hide3d();
+        this.scene.resume();
+        this.finish3d(r);
+      })
+      .catch((e) => {
+        console.error(e);
+        this.scene.resume();
+        this.scene.restart({ level: this.level.id, auto: true });
+      });
+  }
+
+  /** The end of a 3D run: the same saving and end card as a 2D run (see endRun). */
+  private finish3d(r: Result3d): void {
+    music.stopMusic(r.won ? 0.3 : 0.15);
+    const id = this.level.id;
+    if (r.quit) {
+      this.scene.restart({ level: id, auto: true });
+      return;
+    }
+    const score = r.meters + r.treats * SCORE.treat + r.calls;
+    const newBest = score > this.best;
+    if (newBest) {
+      this.best = score;
+      this.progress.best[id] = score;
+    }
+    const goals = {
+      finish: r.won,
+      treats: r.treatsTotal > 0 && r.treats >= Math.ceil(r.treatsTotal * TREAT_STAR_SHARE),
+      clean: r.bumps === 0,
+    };
+    const stars = r.won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
+    this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
+    this.progress.bonusTreats += r.treats;
+    if (r.won) {
+      if (!this.progress.done.includes(id)) this.progress.done.push(id);
+      const gate = bossAfter(id);
+      const opens = gate && !bossBeaten(this.progress, gate) ? id : id + 1;
+      if (gate && !bossBeaten(this.progress, gate)) armBoss(this.progress, gate);
+      this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, opens));
+    }
+    saveProgress(this.progress);
+    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score, calls: r.calls / 50, powers: 0 } as const;
+    queueMicrotask(() => recordRun(this.progress, run));
+    openEnd(this.cardHost(), {
+      level: id,
+      won: r.won,
+      reason: r.reason,
+      score,
+      best: this.best,
+      newBest,
+      meters: r.meters,
+      treats: r.treats,
+      treatsTotal: r.treatsTotal,
+      goals,
+      stars,
+      bestStars: this.progress.stars[id] ?? 0,
+    });
   }
 
   endRun(reason: string, won = false): void {
@@ -3727,3 +3811,35 @@ export class GameScene extends Phaser.Scene {
 }
 
 Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras, endless, season);
+
+/** The 3D model for a pet (the 3D test: every dog plays the chihuahua for now). */
+function pet3d(c: PetChoice): string | undefined {
+  return c.species === 'dog' ? 'chihuahua' : undefined;
+}
+let webgl2: boolean | undefined;
+/**
+ * The 3D test is switched on per device while it's being tested (the models
+ * aren't in the builds yet): open the game once with ?3d=1 (?3d=0 turns it off).
+ */
+function testing3d(): boolean {
+  try {
+    const q = new URLSearchParams(location.search).get('3d');
+    if (q === '1') localStorage.setItem('fetch-dash-3d', '1');
+    if (q === '0') localStorage.removeItem('fetch-dash-3d');
+    return localStorage.getItem('fetch-dash-3d') === '1';
+  } catch {
+    return false;
+  }
+}
+/** Whether a level can be played in 3D on this device for this pet (Park Trail only, for now). */
+function has3d(level: number, c: PetChoice): boolean {
+  if (!testing3d()) return false;
+  if (webgl2 === undefined) {
+    try {
+      webgl2 = !!document.createElement('canvas').getContext('webgl2');
+    } catch {
+      webgl2 = false;
+    }
+  }
+  return webgl2 && levelById(level).art === 1 && !!pet3d(c);
+}

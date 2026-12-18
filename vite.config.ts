@@ -26,6 +26,10 @@ export default defineConfig(({ mode }) => ({
           modulePreload: false,
           rollupOptions: { output: { format: 'iife', inlineDynamicImports: true } },
         }
-      : { chunkSizeWarningLimit: 1800 },
+      : {
+          chunkSizeWarningLimit: 1800,
+          // 3d.html: the 3D test slice (src/three3d/), web build only
+          rollupOptions: { input: { main: 'index.html', three3d: '3d.html' } },
+        },
   plugins: mode === 'app' ? [classicScript()] : [],
 }));
