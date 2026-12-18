@@ -425,8 +425,18 @@ scene.add(pet);
 let mixer: THREE.AnimationMixer | null = null;
 let runAct: THREE.AnimationAction | null = null;
 let jumpAct: THREE.AnimationAction | null = null;
-let slideAct: THREE.AnimationAction | null = null;
-let sliding = false;
+// The slide is a pose made in code on the Meshy quadruped rig: a belly slide with the front legs
+// stretched forward, back legs out behind and the tail flat. Meshy has no dog slide clip, and its
+// leopard clips pull a small dog out of shape. Values are turns (radians) on each bone's own axes,
+// after its rest pose; drop is how far the body sinks, as a share of the pet's height.
+const SLIDE_POSE: Record<string, [number, number, number]> = {
+  frontUprL: [-1.4, 0, 0], frontUprR: [-1.4, 0, 0], frontLwrL: [0.3, 0, 0], frontLwrR: [0.3, 0, 0],
+  rearUprL: [1.4, 0, 0], rearUprR: [1.4, 0, 0], neck_01: [0.35, 0, 0], tail1: [-0.8, 0, 0],
+};
+const SLIDE_DROP = 0.38;
+const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion }[] = [];
+let slideW = 0; // 0 = running, 1 = full slide pose
+let modelY = 0;
 let model: THREE.Object3D | null = null;
 let baseScale = 1;
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
@@ -448,14 +458,18 @@ const loaded = loadPet().then((g) => {
   baseScale = T.petH / (box.max.y - box.min.y);
   model.scale.setScalar(baseScale);
   model.rotation.y = Math.PI; // Meshy faces +Z; the trail runs to -Z
-  model.position.y = -box.min.y * baseScale;
+  model.position.y = modelY = -box.min.y * baseScale;
   model.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
   pet.add(model);
   mixer = new THREE.AnimationMixer(model);
   const run = g.animations.find((a) => /run/i.test(a.name) && !/02/.test(a.name)) ?? g.animations[0];
   const jump = g.animations.find((a) => /02|jump/i.test(a.name));
-  const sl = g.animations.find((a) => /slide/i.test(a.name));
-  if (sl) { slideAct = mixer.clipAction(sl); slideAct.setLoop(THREE.LoopOnce, 1); slideAct.clampWhenFinished = true; }
+  const sl = null;
+  void sl;
+  model.traverse((o) => {
+    const e = (o as THREE.Bone).isBone ? SLIDE_POSE[o.name] : undefined;
+    if (e) slideBones.push({ bone: o, target: o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e))) });
+  });
   if (run) { runAct = mixer.clipAction(run); runAct.play(); }
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
 }).catch((e) => {
@@ -689,14 +703,14 @@ function place(dt: number) {
   blob.position.x = S.x;
   blob.scale.setScalar(Math.max(0.4, 1 - S.y * 0.35));
   if (model) {
-    const slidingNow = S.slideLeft > 0 && !S.air;
-    if (slideAct && runAct && slidingNow !== sliding) {
-      // Meshy has no dog slide: hold the crouched pose of its cower clip (0.6 s in), squashed a little more
-      if (slidingNow) { slideAct.reset().play(); slideAct.time = 0.6; slideAct.setEffectiveTimeScale(0); slideAct.fadeIn(0.06); runAct.fadeOut(0.06); }
-      else { slideAct.fadeOut(0.1); if (!S.air) runAct.reset().fadeIn(0.1).play(); }
-    }
-    sliding = slidingNow;
-    const sy = sliding ? (slideAct ? 0.72 : 0.6) : 1, sz = sliding ? 1.12 : 1;
+    const sliding = S.slideLeft > 0 && !S.air;
+    const posed = slideBones.length > 0;
+    // ease into the pose fast, out a little slower; the run clip keeps playing underneath
+    slideW = THREE.MathUtils.clamp(slideW + (sliding ? dt / 0.08 : -dt / 0.14), 0, 1);
+    if (posed && slideW > 0) for (const b of slideBones) b.bone.quaternion.slerp(b.target, slideW);
+    model.position.y = modelY - (posed ? SLIDE_DROP * T.petH * slideW * slideW * (3 - 2 * slideW) : 0);
+    // a pet without the rig is squashed instead
+    const sy = sliding && !posed ? 0.6 : 1, sz = sliding && !posed ? 1.15 : 1;
     model.scale.set(baseScale, baseScale * THREE.MathUtils.lerp(model.scale.y / baseScale, sy, Math.min(1, dt * 18)), baseScale * sz);
     model.rotation.z = (S.laneT < 1 ? (laneX(S.lane) - S.laneFrom) * -0.12 : 0);
     if (S.distracted > 0) model.rotation.y = Math.PI + S.squirrelSide * -0.5;
@@ -704,7 +718,7 @@ function place(dt: number) {
     // blink while safe after a bump
     model.visible = S.safe <= 0 || Math.floor(S.safe * 10) % 2 === 0;
   }
-  if (runAct) runAct.setEffectiveTimeScale(0.55 + S.speed / 16);
+  if (runAct) runAct.setEffectiveTimeScale((0.55 + S.speed / 16) * (1 - 0.85 * slideW));
   // camera: behind and above, easing after the lane
   const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
   if (side()) {
