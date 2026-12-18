@@ -82,6 +82,11 @@ Each achievement and leaderboard has a key, e.g. `first_fetch`.
   name ("First Fetch" -> `achievement_first_fetch`). So the names in Play
   Console must match `AWARDS` / `BOARDS` exactly. With no file, Android builds
   carry on without Play Games and the Awards screen says "Coming soon".
+  An entry may be left empty (`<string name="leaderboard_zoomies_run" ...></string>`)
+  while it waits for its console ID: the module treats empty as missing and
+  sends nothing for it. As of 18 Dec 2026 `top_of_the_tower`, `tower_time` and
+  `zoomies_run` are empty: create them in Play Console (Tower Time with
+  smaller is better), then paste their IDs in or download a fresh file.
 - **iPhone**: the IDs are typed in App Store Connect as `fetchdash.<key>`
   (`fetchdash.first_fetch`, `fetchdash.trail_score`).
 
