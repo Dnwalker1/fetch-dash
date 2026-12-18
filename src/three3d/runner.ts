@@ -438,10 +438,27 @@ const boneMat = new THREE.SpriteMaterial({ map: boneTex });
 
 function laneX(l: number) { return (l - 1) * T.laneW; }
 
+/** The Meshy biscuit bone as a treat: lying across, about as long as the painted one, centred so it turns in place. */
+function boneTreat(): THREE.Object3D | null {
+  const src = PROPS.bone;
+  if (!src) return null;
+  const size = src.userData.size as THREE.Vector3;
+  const inner = src.clone();
+  inner.position.y = -size.y / 2;
+  const mid = new THREE.Group();
+  mid.add(inner);
+  mid.scale.setScalar(0.6 / Math.max(size.x, size.y, size.z));
+  // (Meshy stood it on one end: lay it down)
+  if (size.y > size.x && size.y > size.z) mid.rotation.z = Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(mid);
+  g.rotation.x = 0.35;
+  return g;
+}
 function addTreats(lane: number, z: number, n: number, arc = false) {
   for (let i = 0; i < n; i++) {
     // the Meshy biscuit bone, turning slowly (the painted bone on a card until it has loaded)
-    const bone = PROPS.bone ? prop('bone', 0.2) : null;
+    const bone = boneTreat();
     const s: THREE.Object3D = bone ?? new THREE.Sprite(boneMat);
     if (bone) bone.rotation.y = Math.random() * 6;
     else s.scale.set(0.55, 0.32, 1);
@@ -586,7 +603,7 @@ bird.visible = false;
 scene.add(bird);
 let birdT = 6;
 function flyBird(dt: number) {
-  if (!bird.children.length && PROPS.bird) bird.add(prop('bird', 0.3)!);
+  if (!bird.children.length && PROPS.bird) bird.add(prop('bird', 0.55)!);
   if (!bird.children.length) return;
   birdT -= dt;
   if (birdT > 0) { bird.visible = false; return; }
@@ -597,7 +614,7 @@ function flyBird(dt: number) {
   if (p < dt / 4 + 0.001) bird.userData.dir = Math.random() < 0.5 ? -1 : 1;
   bird.visible = true;
   const side = view === 'side';
-  bird.position.set(side ? -6 + p * 3 : dir * (-9 + p * 18), 3 + Math.sin(p * Math.PI) * 1.2, side ? -6 - dir * (-10 + p * 20) : -14 - p * 4);
+  bird.position.set(side ? -4 + p * 2 : dir * (-8 + p * 16), 2.3 + Math.sin(p * Math.PI) * 0.9, side ? -4 - dir * (-8 + p * 16) : -10 - p * 3);
   bird.rotation.set(Math.sin(p * 12) * 0.12, side ? (dir > 0 ? 0 : Math.PI) : dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
 }
 
@@ -1041,3 +1058,5 @@ export function can3d(): boolean {
 }
 $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing) end(false, true); });
 (window as unknown as { __fd3d: typeof S }).__fd3d = S;
+// (for the screenshot checks: put treats or the bird in view)
+(window as unknown as { __fd3dTest: object }).__fd3dTest = { treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; } };
