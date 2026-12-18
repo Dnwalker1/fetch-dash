@@ -74,8 +74,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const HAZE = 0xd8efff;
-scene.fog = new THREE.Fog(HAZE, 40, 115);
+const HAZE = 0xc9dca6; // (the meadow fades toward the painted hills, not into a pale band)
+scene.fog = new THREE.Fog(HAZE, 50, 170);
 const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 400);
 
 const tex = new THREE.TextureLoader();
@@ -105,54 +105,31 @@ function resize() {
 window.addEventListener('resize', () => active && resize());
 
 // ---------- ground ----------
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat: [number, number]) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d')!);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+// Elon's painted ground for the runs into the screen (the 2D Park Trail's meadow and trail), tiled
+function tiled(src: string, repeat: [number, number]) {
+  const t = load(src);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(...repeat);
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return t;
 }
-const speckle = (g: CanvasRenderingContext2D, w: number, h: number, base: string, cols: string[], n: number, r: [number, number]) => {
-  g.fillStyle = base; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = cols[i % cols.length];
-    g.globalAlpha = 0.25 + Math.random() * 0.4;
-    g.beginPath();
-    g.ellipse(Math.random() * w, Math.random() * h, r[0] + Math.random() * r[1], (r[0] + Math.random() * r[1]) * 0.6, Math.random() * 3, 0, 7);
-    g.fill();
-  }
-  g.globalAlpha = 1;
-};
-const grassTex = canvasTex(256, 256, (g) => speckle(g, 256, 256, '#8fb04a', ['#6f8f36', '#a6c65a', '#7ea040'], 900, [2, 6]), [100, 100]);
-const dirtTex = canvasTex(256, 256, (g) => {
-  speckle(g, 256, 256, '#c7a776', ['#a3855a', '#d8bb8a', '#b39466'], 700, [1, 4]);
-  // worn wheel lines between the lanes
-  g.fillStyle = 'rgba(140,110,70,0.18)';
-  for (const x of [80, 176]) g.fillRect(x - 3, 0, 6, 256);
-}, [1, 12]);
-
+const PATH_W = T.laneW * 3 + 1.6;
+const grassTex = tiled('art/horizon/hz-ground-meadow.webp', [120, 120]);
+const dirtTex = tiled('art/horizon/hz-road-meadow.webp', [1, 360 / PATH_W]);
 const grass = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
 grass.rotation.x = -Math.PI / 2;
 grass.position.set(0, -0.01, -150);
 grass.receiveShadow = true;
 scene.add(grass);
-const PATH_W = T.laneW * 3 + 1.2;
-const path = new THREE.Mesh(new THREE.PlaneGeometry(PATH_W, 360), new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 0.95 }));
+// (the painted trail has grass tufts down both edges, fading into the meadow)
+const path = new THREE.Mesh(
+  new THREE.PlaneGeometry(PATH_W, 360),
+  new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 0.95, transparent: true, alphaTest: 0.05 }),
+);
 path.rotation.x = -Math.PI / 2;
-path.position.set(0, 0, -150);
+path.position.set(0, 0.005, -150);
 path.receiveShadow = true;
 scene.add(path);
-// grass edges along the path
-for (const s of [-1, 1]) {
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 360), new THREE.MeshStandardMaterial({ color: 0x7ea040, roughness: 1 }));
-  edge.position.set((s * PATH_W) / 2, 0.02, -150);
-  edge.receiveShadow = true;
-  scene.add(edge);
-}
 
 // painted hills far away (the 2D level's strips)
 function strip(src: string, w: number, h: number, y: number, z: number) {
@@ -298,10 +275,13 @@ function placeDeco(d: Deco, z: number) {
   // side view: everything behind the trail, except low bushes in front of it
   const side = view === 'side' ? (low && Math.random() < 0.4 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1;
   const x = side > 0 && view === 'side'
-    ? PATH_W / 2 + 0.8 + Math.random() * 1.2
+    ? PATH_W / 2 + 0.2 + Math.random() * 0.6
     : side * (PATH_W / 2 + (near ? 0.9 + Math.random() * 0.6 : 3 + Math.random() * 14));
   d.z = z;
   d.obj.position.set(x, 0, z);
+  // (low bushes in front of the trail in the side view stay small, so they never fill the screen)
+  const base = (d.obj.userData.scale0 ??= d.obj.scale.clone()) as THREE.Vector3;
+  d.obj.scale.copy(base).multiplyScalar(side > 0 && view === 'side' ? 0.55 : 1);
   d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.random() * 6.28;
 }
 function buildDecos() {
@@ -346,25 +326,86 @@ function fence(lanes: number): THREE.Object3D {
   shadowAll(g);
   return g;
 }
+// A muddy puddle, painted on a canvas in the look of the 2D art: a soft rim of wet mud, then water
+// that darkens toward its edge and picks up the sky, with a few bright glints.
+function puddleTex(seed: number) {
+  const W = 512, H = 256, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  const blob = (k: number, wob: number) => {
+    g.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const r = 1 + wob * (Math.sin(a * 3 + seed) * 0.6 + Math.sin(a * 5 + seed * 2.3) * 0.4);
+      const x = W / 2 + Math.cos(a) * (W / 2 - 14) * k * r, y = H / 2 + Math.sin(a) * (H / 2 - 14) * k * r;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+  };
+  // wet mud, soft at the edge
+  g.filter = 'blur(6px)';
+  g.fillStyle = 'rgba(92,62,36,0.85)';
+  blob(0.97, 0.06);
+  g.fill();
+  g.filter = 'none';
+  // the water: dark near the rim, sky blue in the middle (the far side is the top of the texture)
+  blob(0.84, 0.07);
+  g.save();
+  g.clip();
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#d7ecf7');
+  sky.addColorStop(0.55, '#8dbbd8');
+  sky.addColorStop(1, '#4f7d9c');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+  const rim = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.55);
+  rim.addColorStop(0.55, 'rgba(40,60,70,0)');
+  rim.addColorStop(1, 'rgba(40,60,70,0.55)');
+  g.fillStyle = rim;
+  g.fillRect(0, 0, W, H);
+  // a cloud's reflection and glints
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.beginPath(); g.ellipse(W * 0.38, H * 0.32, W * 0.16, H * 0.07, -0.1, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 5; i++) {
+    g.beginPath(); g.ellipse(W * (0.25 + i * 0.12), H * (0.45 + (i % 2) * 0.15), 14 + (i % 3) * 8, 3, 0, 0, 7); g.fill();
+  }
+  g.restore();
+  // a thin dark edge where the water meets the mud
+  g.strokeStyle = 'rgba(60,40,24,0.6)';
+  g.lineWidth = 4;
+  blob(0.84, 0.07);
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
 function puddle(lanes: number): THREE.Object3D {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshStandardMaterial({ color: 0x6fa6c9, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.85 }));
-  m.rotation.x = -Math.PI / 2;
-  m.scale.set(lanes * T.laneW * 0.95, 1.6, 1);
-  m.position.y = 0.015;
-  m.receiveShadow = true;
   const g = new THREE.Group();
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(lanes * T.laneW * 1.05, 2.2),
+    new THREE.MeshStandardMaterial({ map: puddleTex(Math.random() * 6), roughness: 0.2, transparent: true, depthWrite: false }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.02;
+  m.receiveShadow = true;
   g.add(m);
   return g;
 }
 function branch(): THREE.Object3D {
   const g = new THREE.Group();
   const w = PATH_W + 3;
+  // (from the side the camera stands just off the near edge of the trail, so the branch stops at
+  // that edge and only the far tree holds it up)
+  const side = view === 'side';
   if (PROPS.branch && PROPS.parktree) {
     // the painted branch across the trail, held up by a park tree on each side
-    const b = prop('branch', 0.75, w)!;
-    b.position.y = 0.62;
+    const near = side ? PATH_W / 2 + 0.3 : w / 2;
+    const b = prop('branch', 0.75, near + w / 2)!;
+    b.position.set((near - w / 2) / 2, 0.62, 0);
     g.add(b);
-    for (const s of [-1, 1]) {
+    for (const s of side ? [-1] : [-1, 1]) {
       const t = prop('tree', 4.2)!;
       t.position.x = (s * (w + 0.6)) / 2;
       g.add(t);
@@ -380,7 +421,7 @@ function branch(): THREE.Object3D {
     b.position.set(-w / 2 + 0.6 + (i * (w - 1.2)) / 6, 1.02 + Math.random() * 0.15, (Math.random() - 0.5) * 0.3);
     g.add(b);
   }
-  for (const s of [-1, 1]) {
+  for (const s of side ? [-1] : [-1, 1]) {
     const t = tree();
     t.position.x = (s * (w + 0.4)) / 2;
     g.add(t);
@@ -437,10 +478,30 @@ function spawn(z: number) {
 // ---------- the ball at the end ----------
 const ball = new THREE.Group();
 {
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), new THREE.MeshStandardMaterial({ color: 0xd8f03c, roughness: 0.6 }));
-  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.022, 6, 40), mat(0xffffff, 0.5));
-  seam.rotation.x = 1.1;
-  ball.add(b, seam);
+  // a tennis ball: fuzzy yellow-green felt with the white seam curving round it, painted on a canvas
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#d4ec3a';
+  g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 2500; i++) {
+    g.fillStyle = ['#c3dc2c', '#e2f55a', '#b9d12a'][i % 3];
+    g.globalAlpha = 0.35;
+    g.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
+  }
+  g.globalAlpha = 1;
+  g.strokeStyle = '#fbfbf2';
+  g.lineWidth = 9;
+  g.beginPath();
+  for (let x = 0; x <= 512; x += 4) {
+    const y = 128 + Math.sin((x / 512) * Math.PI * 4) * 62;
+    if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 20), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
+  ball.add(b);
   ball.position.y = 0.3;
   ball.visible = false;
   shadowAll(ball);
@@ -699,8 +760,8 @@ function update(dt: number) {
   for (const o of obstacles) { o.z += step; o.obj.position.z = o.z; }
   for (const t of treats) { t.z += step; t.obj.position.z = t.z; t.obj.position.y = t.y + Math.sin(S.time * 4 + t.z) * 0.06; }
   for (const d of decos) { d.z += step; d.obj.position.z = d.z; if (d.z > 12) placeDeco(d, d.z - 140); }
-  dirtTex.offset.y += step / (360 / 12);
-  grassTex.offset.y += step / (600 / 100);
+  dirtTex.offset.y += step / PATH_W;
+  grassTex.offset.y += step / (600 / 120);
   S.nextSpawn -= step;
 
   // spawn ahead, and the ball at the end
