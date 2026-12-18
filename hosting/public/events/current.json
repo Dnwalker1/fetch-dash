@@ -1,0 +1,5 @@
+{
+  "events": [
+    { "id": "spring-2027", "version": 1, "start": "2027-03-19", "end": "2027-04-11", "files": ["event.json", "blossom.webp", "icon.webp"] }
+  ]
+}

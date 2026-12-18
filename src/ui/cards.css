@@ -737,6 +737,7 @@
 #ui .petpic img.card-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #ui .petpic img.flip { position: absolute; left: 5%; right: 5%; bottom: 8%; width: 90%; object-fit: contain; }
 #ui .petpic img.rider { position: absolute; pointer-events: none; }
+#ui .petpic img.slothshade { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 #ui .petpic img.hat { position: absolute; pointer-events: none; }
 #ui .portrait .card-pic .petpic.withrider { height: 100%; width: auto; margin: 0 auto; }
 #ui .petpic.home { width: calc(48 * var(--u)); margin-bottom: calc(-5 * var(--u)); animation: bob 1.4s ease-in-out infinite; }
@@ -777,7 +778,7 @@
   flex: none; width: 88%; border-radius: 999px; font-size: calc(10 * var(--u)); padding: 0.32em 0; letter-spacing: 0.03em;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); animation: breathe 1.8s ease-in-out 0.6s infinite;
 }
-#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 54%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
+#ui .homescr .dock { position: absolute; right: 3%; bottom: 3.5%; width: 60%; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(2 * var(--u)); }
 #ui .homescr .tile { display: flex; flex-direction: column; align-items: center; gap: calc(1 * var(--u)); background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
 #ui .homescr .tile i {
   width: 82%; aspect-ratio: 1; border-radius: 50%; border: calc(0.8 * var(--u)) solid var(--gold);
@@ -1163,4 +1164,63 @@
   right: min(0px, calc(50% - 22px));
   top: min(0px, calc(50% - 22px));
   bottom: min(0px, calc(50% - 22px));
+}
+
+/* Merch funnel (Dec 14): the shirt at moments of pride, and the grown-up card */
+#ui .shop.proud { display: flex; align-items: center; gap: 0.8em; text-align: left; }
+#ui .shop.proud .grow { flex: 1; min-width: 0; }
+#ui .shirt.mini { width: 5.6em; }
+#ui .shirt .tag { position: absolute; left: 50%; top: auto; right: auto; bottom: 6%; transform: translateX(-50%); font-size: 0.6em; color: var(--aged); background: rgba(22, 32, 42, 0.8); padding: 0 0.4em; border-radius: 4px; }
+#ui .grownshirt .box { max-width: min(520px, 92vw); text-align: center; }
+#ui .grownshirt .gsrow { display: flex; justify-content: center; align-items: center; gap: 1em; margin: 0.4em 0; }
+#ui .grownshirt .shirt.gs { width: 9em; }
+#ui .grownshirt .qr { width: 8.5em; background: #fff; padding: 0.3em; border-radius: 8px; }
+#ui .grownshirt .qr svg { display: block; width: 100%; height: auto; }
+#ui .grownshirt .shoplink { color: var(--slate); }
+
+/* Daily Trail and Zoomies Run side by side under Play (Dec 14) */
+#ui .homescr .playzone .modes { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(1.6 * var(--u)); }
+#ui .homescr .playzone .modes .dailybtn { font-size: calc(2.7 * var(--u)); padding: 0.35em 0.9em; }
+#ui .zoomiesbtn:not(.locked) { background: #fff3d6; border-color: #e08a1e; }
+
+/* Seasonal events (season.ts): the button under Play, the event's card and the end-card line */
+#ui .homescr .playzone .eventbtn {
+  position: relative; display: inline-flex; align-items: center; gap: 0.5em; margin-top: calc(1.4 * var(--u));
+  font: calc(2.6 * var(--u)) inherit; color: #5a1f38; cursor: pointer;
+  background: linear-gradient(#fff0f5, #fbd9e6); border: 2px solid #d96b98; border-radius: 999px; padding: 0.3em 1em 0.3em 0.5em;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+#ui .eventbtn .evicon { width: 1.8em; height: 1.8em; object-fit: contain; font-size: 1.3em; line-height: 1.8em; text-align: center; }
+#ui .eventbtn .badge { position: absolute; top: -0.6em; right: -0.5em; min-width: 1.5em; height: 1.5em; border-radius: 999px; background: #d8452f; color: #fff; font: bold calc(2.6 * var(--u))/1.5em Arial, sans-serif; text-align: center; border: 2px solid #fff; }
+#ui .eventcard .evhead { align-items: center; gap: 0.8em; }
+#ui .eventcard .evbig { width: 3.4em; height: 3.4em; object-fit: contain; font-size: 2.4em; line-height: 1; text-align: center; }
+#ui .eventcard .evcount { text-align: center; margin: 0.6em 0; font-size: 1.05em; }
+#ui .eventcard .evcount > b { font-size: 1.6em; color: #a8315f; }
+#ui .eventcard .evcount .bar, #ui .eventcard .mission .bar { height: 0.6em; border-radius: 999px; background: #f3e4ea; overflow: hidden; margin: 0.35em auto; max-width: 30em; }
+#ui .eventcard .evcount .bar span, #ui .eventcard .mission .bar span { display: block; height: 100%; background: linear-gradient(90deg, #f29bbd, #d96b98); }
+#ui .eventcard .mission.done { opacity: 0.7; }
+#ui .evline { color: #a8315f; }
+
+/* Friend races (race.ts, Dec 17 2026) */
+#ui .raceline { margin: 0.35em 0; color: var(--navy); }
+#ui .raceline small { display: block; color: var(--slate); }
+#ui .raceline .racebtns { display: flex; flex-wrap: wrap; gap: 0.4em; margin-top: 0.3em; }
+#ui .raceline .racebtns .btn { font-size: 0.85em; padding: 0.35em 0.8em; }
+#ui .racebox input, #ui .racecard .racecode { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.85em; padding: 0.45em 0.6em; border: 2px solid var(--aged); border-radius: 10px; background: #fff; color: var(--navy); }
+#ui .racecard .codebox { display: flex; gap: 0.5em; align-items: center; margin: 0.6em 0 0.2em; }
+#ui .racecard .codebox .racecode { flex: 1; }
+#ui .racecard .award .btn { flex: none; }
+#ui .homescr .racenote .raceit { margin-left: 0.6em; font-size: 0.9em; padding: 0.25em 0.9em; }
+
+/* Accessibility (access.ts, Dec 17 2026): Bigger text and Less motion from Settings */
+html.fd-big-text #ui .card { font-size: clamp(14px, 2.8vh, 19px); }
+html.fd-big-text #ui h1 { font-size: clamp(21px, 5vh, 36px); }
+html.fd-big-text #ui .note, html.fd-big-text #ui .small, html.fd-big-text #ui .fine { font-size: 0.92em; }
+html.fd-big-text #ui .homescr .tile span { font-size: calc(3.5 * var(--u)); }
+html.fd-big-text #ui .homescr .meet { font-size: 1.05em; max-width: 52%; }
+html.fd-big-text #ui .homescr .playzone .modes .dailybtn { font-size: calc(3.2 * var(--u)); }
+html.fd-big-text #ui .homescr .eventbtn { font-size: 1.12em; }
+html.fd-less-motion #ui *, html.fd-less-motion #ui *::before, html.fd-less-motion #ui *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0.01ms !important; scroll-behavior: auto !important;
 }

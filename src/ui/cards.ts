@@ -66,8 +66,12 @@ import {
 } from '../hero/store';
 import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
-import { shareLabel } from '../share';
+import { shareLabel, shareText } from '../share';
+import { RACE_LINK, addRace, challengeText, decodeRace, encodeRace, loadRaces, markRacesSeen, newRaces, onRacesChange, raceResult, racer, senderName, splitsOf, startRaces, type Race, type RaceRec } from '../race';
+import { loadGhost, runTime } from '../ghost';
+import { bigText, lessMotion, setBigText, setLessMotion } from '../access';
 import { shareHeroPicture } from './sharePic';
+import { SHOP, kidMerch, merchOffer, shirtPreview, shopButton, shopLine, shopUrl } from './merch';
 import {
   COUPON,
   couponsOn,
@@ -90,6 +94,8 @@ import {
   watchForPortrait,
 } from '../store';
 import { DAILY_AFTER, dailyDone, dailyOpen, dailyStreak } from '../daily';
+import { ENDLESS_AFTER, endlessOpen } from '../endless';
+import { activeEvent, claimMission as claimEventMission, claimStep, daysLeft, eventRec, eventRunGot, eventTrophies, missionView, onEventChange, settleEnded, stepsToClaim, type LiveEvent } from '../season';
 import { claimMission, missionList, missionsLeft, missionsToClaim, type MissionView } from '../missions';
 import { BOSSES, BOSS_TAGS, bossAfter, bossBeaten, bossById, bossDue, bossOpen, type BossDef } from '../bosses';
 import { FLOORS, champion, floorWorld, lapOf, startOver, towerGates, towerOpen, towerSave } from '../tower';
@@ -117,8 +123,12 @@ export interface CardHost {
   bossPic?(key: string): string;
   /** Starts today's Daily Trail (daily.ts). */
   playDaily?(): void;
+  /** starts a Zoomies Run, the endless run (endless.ts) */
+  playEndless?(): void;
   /** Starts the Boss Tower climb (tower.ts), from its last checkpoint. */
   playTower?(): void;
+  /** Races a friend's ghost (race.ts). */
+  playRace?(code: string): void;
   /** Whether a level has a 3D version for this pet (the 3D test, Park Trail first). */
   has3d?(level: number): boolean;
   /** Starts the 3D version of a level. */
@@ -165,10 +175,16 @@ export interface RunResult {
   boss?: { id: string; tags: number; chest: number };
   /** a Daily Trail: its length, the treats it paid (0 if already done today), and the streak now */
   daily?: { goalMeters: number; reward: number; streak: number };
+  /** a Zoomies Run (endless.ts): how far it got, the best now, the trails run, and the last trail's name */
+  endless?: { meters: number; best: number; newBest: boolean; trails: number; last: string };
   /** the boss who ran off with the ball at the end of the level (it's chased next) */
   thief?: string;
   /** the level's mini-challenges (challenges.ts): how far this run got, done (now or before), and done for the first time now */
   challenges?: { text: string; n: number; count: number; done: boolean; newly: boolean }[];
+  /** a level won: the run's time and distances, for Challenge a friend (race.ts) */
+  run?: { ms: number; goalPx: number; d: number[] };
+  /** a friend race: its code, and whether it was a practice race (a level not open yet) */
+  race?: { code: string; practice: boolean };
 }
 
 /**
@@ -204,16 +220,6 @@ function letterLine(p: Progress, id: number): string {
   return `Letters ${[...LETTERS].map((c) => (got.includes(c) ? c : '_')).join(' ')}`;
 }
 
-const SHOP = 'https://www.goodwookie.com/design-your-pet';
-const shopUrl = (where: string) => `${SHOP}?utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}`;
-/** The end cards' shop button: the player's own portrait on a shirt when the
- * server still has it (w3, 8 Dec 2026), the Design Your Pet page otherwise. */
-function shopButton(hero: Hero | null, name: string, where: string): string {
-  const id = shirtLinksOn() ? shirtDesignId(hero) : undefined;
-  if (!id) return `<a class="btn gold" href="${shopUrl(where)}" target="_blank" rel="noopener">Shop Design Your Pet →</a>`;
-  const href = `${SHOP}?design=${encodeURIComponent(id)}&utm_source=fetch-dash&utm_medium=game&utm_campaign=${where}-portrait`;
-  return `<a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">Put ${esc(name)} on a shirt →</a>`;
-}
 /** The Design Your Pet app in the stores. */
 const DYP_PLAY = 'https://play.google.com/store/apps/details?id=com.goodwookie.designyourpet&referrer=utm_source%3Dfetch-dash%26utm_medium%3Dgame';
 const DYP_APP_STORE = 'https://apps.apple.com/us/app/design-your-pet-by-goodwookie/id6828224743';
@@ -966,7 +972,7 @@ function petPicture(c: PetChoice, cls = ''): string {
   const card = petCardUrl(c);
   const flip = `<div class="petpic ${cls}"><img class="flip" alt="" /></div>`;
   if (!card) return flip;
-  const sloth = slothRides(c) ? `<img class="rider" src="art/sloth/side.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
+  const sloth = slothRides(c) ? `<img class="rider" src="art/sloth/ride.webp" alt="" data-size="${slothFit(c).size}" data-sink="${slothFit(c).sink}" />` : '';
   // the worn hat (seated in seatSloths), and a dog wearing things the card picture can't show is shown
   // as it stands on the trail (gamePet.ts; Don, 10 Dec)
   const worn = wornTopper();
@@ -989,28 +995,79 @@ function petPicture(c: PetChoice, cls = ''): string {
  * top of the head instead of the face.
  */
 const CARD_SLOTH = {
-  /** how far back from the head's top he sits, as a share of his own width */
-  back: 0.2,
+  /**
+   * Where he rides (Dec 14, Don: "he's not riding Chewy's back, he's pasted on
+   * top"): on the back, just behind the neck. His tummy's seat goes this far
+   * back from the head, as a share of the pet's length.
+   */
+  back: 0.3,
   /** his size next to the in-game seat */
   size: 0.86,
-  /** how far down into the fur he sinks, as a share of the pet's height (the in-game sink is 0.07-0.24) */
-  sink: 0.045,
+  /** how far down into the fur he sinks, as a share of the pet's height */
+  sink: 0.08,
   /** the band (share of his width) that has to be all pet for him to lie on it */
   band: 0.4,
   /** ...and how much of that band */
   fill: 0.92,
-  /** on a neck that slopes down behind the head: the most he tips back along it (degrees) */
-  maxTilt: 22,
-  /** ...and how much of the slope's drop he sinks by, so his middle touches the fur */
-  drop: 0.35,
+  /** he lies along the slope of the back there, at most this much (degrees) */
+  maxTilt: 24,
+  /** the soft shadow he casts on the fur: how far down (share of his height) and how dark */
+  shade: { drop: 0.05, alpha: 0.35 },
 };
 
 /**
- * Seats the sloth on the pet's head in a card picture: the head is the
- * highest point of the front 40% of the body (pets face right), and he lies
- * a little behind that point, on the outline there (CARD_SLOTH). On a win he
- * cheers, arms up (Elon's cheer.webp has the same size and seat as side.webp).
+ * Seats the sloth on the pet's back in a card picture, lying along it with his
+ * arms round the neck (the head is the highest point of the front 40% of the
+ * body, pets face right). On a win he points ahead (point.webp has the same
+ * size and seat as side.webp). His shadow is cut to the pet's outline.
  */
+/**
+ * The sloth's soft shadow on the fur: a blurred dark copy of him, a little
+ * lower, cut to the pet's outline, drawn into a picture laid between the pet
+ * and him (so it falls on the pet and never on the sky).
+ */
+async function slothShade(pet: HTMLImageElement, sloth: HTMLImageElement, box: { x: number; y: number; w: number; h: number; rot: number }, w: number, h: number): Promise<void> {
+  try {
+    const parent = sloth.parentElement;
+    if (!parent) return;
+    parent.querySelector('img.slothshade')?.remove();
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d')!;
+    // the sloth, turned about his seat, dropped a little
+    const ox = box.x + SLOTH.seat.ride.x * box.w;
+    const oy = box.y + SLOTH.seat.ride.y * box.h + CARD_SLOTH.shade.drop * box.h;
+    g.save();
+    g.translate(ox, oy);
+    g.rotate((-box.rot * Math.PI) / 180);
+    g.drawImage(sloth, -SLOTH.seat.ride.x * box.w, -SLOTH.seat.ride.y * box.h, box.w, box.h);
+    g.restore();
+    // black, then softened by shrinking and growing
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    const small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(w / 14));
+    small.height = Math.max(1, Math.round(h / 14));
+    small.getContext('2d')!.drawImage(c, 0, 0, small.width, small.height);
+    g.globalCompositeOperation = 'copy';
+    g.imageSmoothingEnabled = true;
+    g.drawImage(small, 0, 0, w, h);
+    // only where the pet is
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(pet, 0, 0, w, h);
+    const img = document.createElement('img');
+    img.className = 'slothshade';
+    img.alt = '';
+    img.src = c.toDataURL('image/png');
+    img.style.opacity = String(CARD_SLOTH.shade.alpha);
+    parent.insertBefore(img, sloth);
+  } catch {
+    // no shadow: a picture that can't be read back
+  }
+}
+
 function seatSloths(r: HTMLElement, cheer = false): void {
   r.querySelectorAll<HTMLElement>('.petpic').forEach((box) => {
     const pet = box.querySelector<HTMLImageElement>('img.card-art');
@@ -1018,7 +1075,7 @@ function seatSloths(r: HTMLElement, cheer = false): void {
     const sloth = box.querySelector<HTMLImageElement>('img.rider');
     const hat = box.querySelector<HTMLImageElement>('img.hat');
     if (!sloth && !hat && !pet.dataset.game && !pet.dataset.wear) return;
-    if (sloth && cheer) sloth.src = 'art/sloth/cheer.webp';
+    if (sloth && cheer) sloth.src = 'art/sloth/ride-point.webp';
     if (sloth) sloth.style.visibility = 'hidden';
     if (hat) hat.style.visibility = 'hidden';
     // the card picture with the Wardrobe items on, once it's made (cardWear.ts)
@@ -1112,29 +1169,38 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         const size = (Number(sloth.dataset.size) || SLOTH.size.dog) * CARD_SLOTH.size;
         const sh = petH * size;
         const sw = sh * (sloth.naturalWidth / sloth.naturalHeight);
-        // back along the head, onto the outline there: the first row that's solid
-        // across a band as wide as his tummy (so a tall, narrow ear, a Corgi's
-        // or a Papillon's, is stood in front of, not sat on)
-        const sx = Math.max(0, Math.round(headX - CARD_SLOTH.back * sw));
+        // the pet's length: from its rearmost to its frontmost point at the middle of its height
+        let left = w;
+        let right = 0;
+        const midY = Math.round(top + petH * 0.45);
+        for (let x = 0; x < w; x++) if (solid(x, midY)) { left = Math.min(left, x); right = Math.max(right, x); }
+        const len = right > left ? right - left : w * 0.6;
+        // on the back, behind the neck: the first row down that's solid across a band
+        // as wide as his tummy
         const half = Math.max(2, Math.round(sw * CARD_SLOTH.band * 0.5));
+        const sx = Math.max(half, Math.round(headX - CARD_SLOTH.back * len));
         const edge = outlineAt(sx, half) ?? top;
-        // where his back end lies: on a neck that slopes down to the back (a terrier's), he tips
-        // back along it instead of lying flat above it (Don, 10 Dec: the sloth floated over Chewy2's neck)
-        const rearX = Math.max(0, Math.round(sx - sw * 0.45));
-        const rear = outlineAt(rearX, Math.max(2, Math.round(half * 0.5)));
-        const drop = rear !== undefined ? Math.max(0, rear - edge) : 0;
-        const rot = Math.min(CARD_SLOTH.maxTilt, (Math.atan2(drop, sx - rearX) * 180) / Math.PI);
-        const y = edge + petH * CARD_SLOTH.sink + Math.min(drop, sh * 0.25) * CARD_SLOTH.drop;
-        const left = sx - SLOTH.seat.side.x * sw;
-        const tp = y - SLOTH.seat.side.y * sh;
+        // the slope of the back under him: the outline a little in front and behind
+        const reach = sw * 0.35;
+        const front = outlineAt(Math.min(w - 1, Math.round(sx + reach)), Math.max(2, Math.round(half * 0.5)));
+        const rear = outlineAt(Math.max(0, Math.round(sx - reach)), Math.max(2, Math.round(half * 0.5)));
+        const fy = front ?? edge;
+        const ry = rear ?? edge;
+        // (front higher than the rear: he tips up toward the neck)
+        let rot = (Math.atan2(ry - fy, 2 * reach) * 180) / Math.PI;
+        rot = Math.max(-CARD_SLOTH.maxTilt, Math.min(CARD_SLOTH.maxTilt, rot));
+        const y = edge + petH * CARD_SLOTH.sink;
+        const lx = sx - SLOTH.seat.ride.x * sw;
+        const tp = y - SLOTH.seat.ride.y * sh;
         sloth.style.width = `${(sw / w) * 100}%`;
-        sloth.style.left = `${(left / w) * 100}%`;
+        sloth.style.left = `${(lx / w) * 100}%`;
         sloth.style.top = `${(tp / h) * 100}%`;
-        // (turned about his seat, the spot on his tummy that rests on the head)
-        sloth.style.transformOrigin = `${SLOTH.seat.side.x * 100}% ${SLOTH.seat.side.y * 100}%`;
-        sloth.style.transform = rot > 1 ? `rotate(${-rot}deg)` : '';
+        // (turned about his seat, the spot on his tummy that rests on the back)
+        sloth.style.transformOrigin = `${SLOTH.seat.ride.x * 100}% ${SLOTH.seat.ride.y * 100}%`;
+        sloth.style.transform = Math.abs(rot) > 1 ? `rotate(${-rot}deg)` : '';
         sloth.style.visibility = '';
-        slothBox = { x: left, y: tp, w: sw, h: sh, rot };
+        slothBox = { x: lx, y: tp, w: sw, h: sh, rot };
+        void slothShade(pet, sloth, slothBox, w, h);
       }
       if (hat && hat.naturalWidth) {
         // as in the game (GameScene.syncTopper): on the sloth's head when he rides, else on the pet's
@@ -1143,13 +1209,13 @@ function seatSloths(r: HTMLElement, cheer = false): void {
         let size = TOPPER.size.dog;
         let lean = 0;
         if (slothBox) {
-          const cr = TOPPER.slothCrown.side;
+          const cr = (cheer ? TOPPER.slothCrown.ridePoint : TOPPER.slothCrown.ride);
           // the crown point turned with him about his seat
-          const ox = (cr.x - SLOTH.seat.side.x) * slothBox.w;
-          const oy = (cr.y - SLOTH.seat.side.y) * slothBox.h;
+          const ox = (cr.x - SLOTH.seat.ride.x) * slothBox.w;
+          const oy = (cr.y - SLOTH.seat.ride.y) * slothBox.h;
           const a = (-slothBox.rot * Math.PI) / 180;
-          hx = slothBox.x + SLOTH.seat.side.x * slothBox.w + ox * Math.cos(a) - oy * Math.sin(a);
-          hy = slothBox.y + SLOTH.seat.side.y * slothBox.h + ox * Math.sin(a) + oy * Math.cos(a) + TOPPER.slothSink * petH;
+          hx = slothBox.x + SLOTH.seat.ride.x * slothBox.w + ox * Math.cos(a) - oy * Math.sin(a);
+          hy = slothBox.y + SLOTH.seat.ride.y * slothBox.h + ox * Math.sin(a) + oy * Math.cos(a) + TOPPER.slothSink * petH;
           size *= TOPPER.onSloth;
         } else {
           const alpha = new Uint8Array(w * h);
@@ -1559,6 +1625,8 @@ const ICON = {
   shirt: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M14 5l-9 5 3 8 4-2v19h16V16l4 2 3-8-9-5q-2 4-6 4t-6-4z" fill="#fff"/><circle cx="20" cy="21" r="4.5" fill="#c79a3e"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" fill="#ffd76a" stroke="#16202a" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v1.5A3.5 3.5 0 0 0 7.5 10M17 5h3v1.5a3.5 3.5 0 0 1-3.5 3.5" fill="none"/><path d="M12 13v4M8.5 21h7l-1-4h-5z"/></svg>',
   target: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2"><circle cx="20" cy="20" r="15" fill="#d8452f"/><circle cx="20" cy="20" r="10" fill="#fffdf6"/><circle cx="20" cy="20" r="5" fill="#d8452f"/><path d="M20 20l13-13M27 6l6 1 1 6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // a checkered race flag on its pole
+  flag: '<svg viewBox="0 0 40 40" stroke="#16202a" stroke-width="2" stroke-linejoin="round"><path d="M9 36V5" fill="none" stroke-linecap="round"/><path d="M9 6h24l-4 8 4 8H9z" fill="#fff"/><path d="M9 6h6v4H9zM21 6h6v4h-6zM15 10h6v4h-6zM27 10h4l-2 4h-2zM9 14h6v4H9zM21 14h6v4h-6zM15 18h6v4h-6zM27 18h2l2 4h-4z" fill="#16202a" stroke="none"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="#16202a" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
@@ -1569,7 +1637,14 @@ function treatPill(host: CardHost, cls = ''): string {
   return `<button class="treatpill ${cls}" data-open="treats" title="Your treats" aria-label="Your treats: ${host.progress().bonusTreats}"><img src="art/props/${cat ? 'fish' : 'bone'}.webp" alt="" /><b>${host.progress().bonusTreats.toLocaleString()}</b></button>`;
 }
 
+// An event that arrives while the home screen is up (the app hands it over after the page loads) shows at once
+let homeHost: CardHost | undefined;
+onEventChange(() => {
+  if (homeHost && root?.querySelector('.homescr')) openHome(homeHost);
+});
+
 export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: boolean } = {}): void {
+  homeHost = host;
   checkShirtLinks();
   const hero = loadHero();
   const p = host.progress();
@@ -1577,14 +1652,17 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   const name = displayName(hero, c.species);
   // the waiting reminders start again from now (nudges.ts)
   planReminders(p, cap(name));
-  const l = levelById(p.current);
+  // Play goes on to the next level to win: after a replay of a level already
+  // won (from the map, or the end card's Home), not that level again (Don, 14 Dec)
+  const next = p.done.includes(p.current) && p.current < p.unlocked ? p.unlocked : p.current;
+  const l = levelById(next);
   const toClaim = missionsToClaim(p);
   // The boss that stands in the way is what Play starts (the map still has every open level)
   const due = bossDue(p);
-  const boss = due && due.after === p.current && host.playBoss ? due : undefined;
+  const boss = due && due.after === next && host.playBoss ? due : undefined;
   // every boss beaten and the tower not won yet: Play climbs it
   const tower = !boss && host.playTower && towerOpen(p) && !champion(p);
-  const play = () => (boss ? host.playBoss!(boss.id) : tower ? host.playTower!() : host.play(host.progress().current));
+  const play = () => (boss ? host.playBoss!(boss.id) : tower ? host.playTower!() : host.play(next));
   const r = show(
     `<div class="homescr${opts.reveal ? ' reveal' : ''}">
       <img class="logo" src="./art/logo.webp" alt="Fetch Dash" />
@@ -1608,7 +1686,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
       </div>`
           : ''
       }
-      ${opts.reveal ? "" : guideNote(hero, name) || newsNote()}
+      ${opts.reveal ? "" : eventEndNote(p) || raceNote(host) || guideNote(hero, name) || newsNote()}
       ${opts.notSaved ? `<p class="error homeerr">We couldn't save this portrait on your phone. Use Save picture after your next run: our copy is deleted after ${SERVER_PORTRAIT_DAYS} days.</p>` : ''}
       <div class="playzone">
         ${
@@ -1619,7 +1697,8 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
               : `<button class="lvlribbon" data-open="map">Level ${l.id} · ${esc(l.name)} <span class="stars">${starRow(p.stars[l.id] ?? 0)}</span></button>`
         }
         <button class="btn primary play">Play ▶</button>
-        ${dailyButton(host)}
+        <div class="modes">${dailyButton(host)}${endlessButton(host)}</div>
+        ${eventButton()}
       </div>
       <nav class="dock" aria-label="Menu">
         <button class="tile" data-open="pet"><i>${ICON.paw}</i><span>My Pet</span></button>
@@ -1627,6 +1706,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
         <button class="tile" data-open="wardrobe"><i>${ICON.bandana}</i><span>Wardrobe</span></button>
         <button class="tile" data-open="missions"><i>${ICON.target}${toClaim ? `<b class="badge">${toClaim}</b>` : ''}</i><span>Missions</span></button>
         <button class="tile" data-open="treats"><i>${ICON.jar}</i><span>Treats</span></button>
+        <button class="tile" data-open="races"><i>${ICON.flag}${newRaces() ? `<b class="badge">${newRaces()}</b>` : ''}</i><span>Races</span></button>
         <button class="tile" data-open="merch"><i>${ICON.shirt}</i><span>Merch</span></button>
       </nav>
     </div>`,
@@ -1638,6 +1718,7 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
   seatSloths(r);
   r.querySelector('.play')?.addEventListener('click', play);
   r.querySelector('.dailybtn')?.addEventListener('click', () => host.playDaily?.());
+  r.querySelector('.zoomiesbtn')?.addEventListener('click', () => host.playEndless?.());
   r.querySelector('.edit')?.addEventListener('click', () => openSetup(host, { canGoBack: true, step: 0 }));
   r.querySelector('.settings')?.addEventListener('click', () => openSettings(host));
   const meet = r.querySelector<HTMLElement>('.meet:not(.guide):not(.news)');
@@ -1666,6 +1747,18 @@ export function openHome(host: CardHost, opts: { reveal?: boolean; notSaved?: bo
     guide.classList.add('gone');
     setTimeout(() => guide.remove(), 300);
   });
+  const rNote = r.querySelector<HTMLElement>('.racenote');
+  rNote?.querySelector('.raceit')?.addEventListener('click', (e) => host.playRace?.((e.currentTarget as HTMLButtonElement).dataset.code!));
+  rNote?.querySelector('.shut')?.addEventListener('click', () => {
+    markRacesSeen();
+    rNote.classList.add('gone');
+    setTimeout(() => rNote.remove(), 300);
+  });
+  const evNote = r.querySelector<HTMLElement>('.evend');
+  evNote?.querySelector('.shut')?.addEventListener('click', () => {
+    evNote.classList.add('gone');
+    setTimeout(() => evNote.remove(), 300);
+  });
   const news = r.querySelector<HTMLElement>('.news');
   news?.querySelector('.shut')?.addEventListener('click', () => {
     try {
@@ -1692,6 +1785,98 @@ function newsNote(): string {
     // show it
   }
   return `<div class="meet news" role="status"><div class="words">${esc(msg)}</div><button class="shut" aria-label="Close">×</button></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Seasonal events (season.ts, 16 Dec 2026): the button on home, the event's
+// card with its reward track and daily mission, the line on end cards, and a
+// note on home after an event ends.
+
+function eventIcon(ev: LiveEvent, cls = 'evicon'): string {
+  return ev.pack.icon ? `<img class="${cls}" src="${esc(ev.base + ev.pack.icon)}" alt="" />` : `<span class="${cls}">${esc(ev.pack.item.emoji)}</span>`;
+}
+
+function eventButton(): string {
+  const ev = activeEvent();
+  if (!ev) return '';
+  const r = eventRec(ev.pack.id);
+  const n = stepsToClaim(ev.pack.id);
+  const left = daysLeft(ev.pack);
+  return `<button class="eventbtn" data-open="event">${eventIcon(ev)}<span><b>${esc(ev.pack.name)}</b> · ${(r?.have ?? 0).toLocaleString()} ${esc(ev.pack.item.many)} · ${left} day${left === 1 ? '' : 's'} left</span>${n ? `<b class="badge">${n}</b>` : ''}</button>`;
+}
+
+/** "+N blossoms" on an end card, while an event runs. */
+function eventRunLine(): string {
+  const ev = activeEvent();
+  const got = eventRunGot();
+  if (!ev || !got) return '';
+  const have = eventRec(ev.pack.id)?.have ?? 0;
+  return `<p class="jarline evline">${esc(ev.pack.item.emoji)} <b>+${got}</b> ${esc(got === 1 ? ev.pack.item.one : ev.pack.item.many)} for ${esc(ev.pack.name)} (${have.toLocaleString()} in all)</p>`;
+}
+
+/** Once an event has ended: what it paid (shown once, on the next home screen). */
+let settled: { name: string; treats: number; emoji: string }[] = [];
+function eventEndNote(p: Progress): string {
+  settled = settled.concat(settleEnded(p));
+  const s = settled.shift();
+  if (!s) return '';
+  return `<div class="meet news evend" role="status"><div class="words"><b>${esc(s.name)} is over.</b> Thanks for playing! ${s.treats ? `Your rewards and leftover ${esc(s.emoji)} made <b>+${s.treats.toLocaleString()}</b> treats in the jar.` : 'Everything you earned is yours to keep.'}</div><button class="shut" aria-label="Close">×</button></div>`;
+}
+
+export function openEvent(host: CardHost): void {
+  const ev = activeEvent();
+  if (!ev) {
+    openHome(host);
+    return;
+  }
+  const pk = ev.pack;
+  const rec = eventRec(pk.id);
+  const have = rec?.have ?? 0;
+  const treat = host.choice().species === 'cat' ? '🐟' : '🦴';
+  const next = pk.track.find((s) => have < s.at);
+  const prevAt = pk.track.filter((s) => have >= s.at).reduce((a, s) => Math.max(a, s.at), 0);
+  const pct = next ? Math.round((100 * (have - prevAt)) / (next.at - prevAt)) : 100;
+  const steps = pk.track
+    .map((s, i) => {
+      const reached = have >= s.at;
+      const claimed = !!rec?.claimed.includes(i);
+      const what = s.kind === 'trophy' ? '🏆' : s.kind === 'item' ? '🎀' : treat;
+      return `<li class="award${claimed ? ' done' : ''}">
+        <i>${what}</i>
+        <div class="grow"><b>${esc(s.label)}</b><small>${s.at.toLocaleString()} ${esc(pk.item.many)}${reached ? '' : ` · ${(s.at - have).toLocaleString()} to go`}</small></div>
+        ${claimed ? '<em class="tick" aria-label="Claimed">✓</em>' : reached ? `<button class="btn gold claimstep" data-step="${i}">Claim</button>` : ''}
+      </li>`;
+    })
+    .join('');
+  const m = missionView(ev);
+  const mission = m
+    ? `<h2>Today's ${esc(pk.name)} mission</h2>
+      <div class="row mission${m.claimed ? ' done' : ''}"><div class="grow"><b>${esc(m.text)}</b><div class="bar"><span style="width:${Math.round((100 * m.have) / m.goal)}%"></span></div><small>${m.have} / ${m.goal} · reward ${m.reward} ${esc(pk.item.many)}</small></div>
+      ${m.claimed ? '<em class="tick">✓</em>' : m.done ? '<button class="btn gold claimmission">Claim</button>' : ''}</div>`
+    : '';
+  const double = pk.double.length ? ` The ${pk.double.map((d) => (d === 'daily' ? 'Daily Trail' : 'Zoomies Run')).join(' and ')} count${pk.double.length === 1 ? 's' : ''} double.` : '';
+  const r = homeCard(
+    host,
+    'eventcard',
+    `${esc(pk.name)}`,
+    `<div class="row warm evhead">${eventIcon(ev, 'evbig')}<div class="grow"><b>${esc(pk.tagline)}</b><br><small>${daysLeft(pk)} day${daysLeft(pk) === 1 ? '' : 's'} left · ends ${esc(new Date(`${pk.end}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))}</small></div></div>
+     <div class="evcount"><b>${esc(pk.item.emoji)} ${have.toLocaleString()}</b> ${esc(pk.item.many)}${next ? `<div class="bar"><span style="width:${pct}%"></span></div><small>${(next.at - have).toLocaleString()} more for: ${esc(next.label)}</small>` : '<small>Every reward reached!</small>'}</div>
+     ${mission}
+     <h2>Rewards</h2>
+     <ul class="awardlist">${steps}</ul>
+     <p class="note">${esc(cap(pk.item.many))} turn up on every trail.${pk.starBonus ? ` 3 stars on a level adds ${pk.starBonus}.` : ''}${double} When the event ends, rewards you reached are yours, and extra ${esc(pk.item.many)} turn into treats. Rewards can't be bought.</p>`,
+  );
+  r.querySelectorAll<HTMLButtonElement>('.claimstep').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (claimStep(host.progress(), pk.id, Number(b.dataset.step))) ding();
+      openEvent(host);
+    }),
+  );
+  r.querySelector('.claimmission')?.addEventListener('click', () => {
+    if (claimEventMission(pk.id)) ding();
+    openEvent(host);
+  });
+  track('event_open', { event: pk.id });
 }
 
 // ---------------------------------------------------------------------------
@@ -1775,6 +1960,8 @@ function bindOpeners(r: HTMLElement, host: CardHost): void {
       else if (to === 'merch') openMerch(host);
       else if (to === 'awards') openAwards(host);
       else if (to === 'missions') openMissions(host);
+      else if (to === 'event') openEvent(host);
+      else if (to === 'races') openRaces(host);
       else if (to === 'home') openHome(host);
       if (to && to !== 'home') track('card_open', { card: to });
     }),
@@ -2204,7 +2391,7 @@ export function openMerch(host: CardHost): void {
            <button class="seg${merchPrint === 'back' ? ' on' : ''}" data-print="back" role="radio" aria-checked="${merchPrint === 'back'}">Back print $34</button>
          </div>
          <p class="small printnote">${merchPrint === 'back' ? 'Big on the back, with the Goodwookie logo on the left chest.' : 'On the front, with the Goodwookie logo on the left sleeve.'}</p>
-         <div class="actions"><a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
+         <div class="actions">${kidMerch() ? '<button class="btn gold growncall" data-where="home-merch">👪 Show a grown-up</button>' : `<a class="btn gold" href="${esc(href)}" target="_blank" rel="noopener">${id ? `Open ${esc(name)} on a shirt →` : 'Open Design Your Pet →'}</a>`}${hero?.portrait ? (hero.personalUse && !id ? '<button class="btn ghost addphoto">Make a new hero portrait</button>' : '') : '<button class="btn ghost addphoto">Make a hero portrait</button>'}</div>
          ${why ? `<p class="small why">${why}</p>` : ''}
          <p class="small">${couponsOn() ? `Save ${COUPON.treats.toLocaleString()} treats for a $${COUPON.dollars} coupon on the Treats card.` : `Treat coupons (${COUPON.treats.toLocaleString()} treats for $${COUPON.dollars}) are coming soon.`}</p>
        </div>
@@ -2243,7 +2430,8 @@ export function openAwards(host: CardHost): void {
     'Awards',
     `<div class="row warm gamesrow"></div>
      <h2>Your scores</h2>
-     <div class="scores">${boards.map((b) => `<div><b>${b.def.key === 'tower_time' ? (b.value ? clockTime(b.value * 1000) : '–') : b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
+     <div class="scores">${boards.map((b) => `<div><b>${b.def.key === 'tower_time' ? (b.value ? clockTime(b.value * 1000) : '–') : b.def.key === 'zoomies_run' ? `${b.value.toLocaleString()} m` : b.value.toLocaleString()}</b><small>${esc(b.def.name)}</small></div>`).join('')}</div>
+     ${eventTrophies().length ? `<h2>Event trophies</h2><div class="scores">${eventTrophies().map((n) => `<div><b>🏆</b><small>${esc(n)}</small></div>`).join('')}</div>` : ''}
      <h2>Achievements · ${got} of ${list.length}</h2>
      <ul class="awardlist">${rows}</ul>`,
   );
@@ -2279,6 +2467,8 @@ export function openSettings(host: CardHost): void {
     'Settings',
     `<div class="field">Sound <div class="segs">${seg('sound', isMuted() ? 'off' : 'on', [['on', 'On'], ['off', 'Off']])}</div></div>
      <div class="field">Music <div class="segs">${seg('music', isMusicOn() ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>
+     <div class="field">Text size <div class="segs">${seg('bigtext', bigText() ? 'on' : 'off', [['off', 'Normal'], ['on', 'Bigger']])}</div></div>
+     <div class="field">Motion <div class="segs">${seg('motion', lessMotion() ? 'less' : 'full', [['full', 'Full'], ['less', 'Less']])}</div></div>
      ${nudgesOn() ? `<div class="field">Reminders <div class="segs">${seg('remind', remindState() === 'on' ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])}</div></div>` : ''}
      <div class="actions left">
        ${tutorialDone() ? '<button class="btn ghost tut">Replay tutorial</button>' : ''}
@@ -2302,6 +2492,21 @@ export function openSettings(host: CardHost): void {
   r.querySelectorAll<HTMLButtonElement>('[data-music]').forEach((b) =>
     b.addEventListener('click', () => {
       setMusicOn(b.dataset.music === 'on');
+      openSettings(host);
+    }),
+  );
+  // Accessibility (access.ts): bigger words, and no shaking, flashing or moving decoration
+  r.querySelectorAll<HTMLButtonElement>('[data-bigtext]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setBigText(b.dataset.bigtext === 'on');
+      track('setting', { name: 'big_text', on: b.dataset.bigtext === 'on' });
+      openSettings(host);
+    }),
+  );
+  r.querySelectorAll<HTMLButtonElement>('[data-motion]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setLessMotion(b.dataset.motion === 'less');
+      track('setting', { name: 'less_motion', on: b.dataset.motion === 'less' });
       openSettings(host);
     }),
   );
@@ -2689,12 +2894,19 @@ export function openEnd(host: CardHost, res: RunResult): void {
     openDailyEnd(host, res);
     return;
   }
+  if (res.endless) {
+    openEndlessEnd(host, res);
+    return;
+  }
   const hero = loadHero();
   const level = levelById(res.level);
   const next = LEVELS.find((l) => l.id === res.level + 1);
   // a boss after this level comes next until it's beaten
   const step = res.won ? stepAfter(host, res.level) : { gated: false };
   const name = displayName(hero, host.choice().species);
+  // Played first, pet not made yet (review action 6): the card offers the pet maker instead of the shop
+  const makeYours = !petDesigned();
+  if (makeYours) track('make_yours_offer', { level: res.level, won: res.won });
   const ribbon = res.won ? `Level ${level.id} complete!` : `${Math.min(res.meters, level.goalMeters)} of ${level.goalMeters} m`;
   const thief = bossById(res.thief);
   const him = thief?.he === 'it' ? 'it' : 'him';
@@ -2731,6 +2943,8 @@ export function openEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${challengeBlock(res)}
+          ${raceBlock(host, res)}
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score${res.newBest ? ' · new best!' : ''}</span></div>
             <div><b>${Math.min(res.meters, level.goalMeters)} m</b><span>Distance</span></div>
@@ -2744,8 +2958,13 @@ export function openEnd(host: CardHost, res: RunResult): void {
             <button class="btn primary again">${bonus ? '\u{1F3BE} Bonus round ▶' : primary}</button>
           </div>
           <div class="shop">
-            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            ${shopButton(hero, name, res.won ? 'end-won' : 'end')}
+            ${
+              makeYours
+                ? `<p><b>Want to run as your own pet?</b> Pick the breed, coat and name, and that's who runs the trail.</p>
+            <button class="btn gold makeyours">🐾 Make this YOUR pet</button>`
+                : `<p>${shopLine(hero, name)}</p>
+            ${shopButton(hero, name, res.won ? 'end-won' : 'end')}`
+            }
             <button class="btn link savepic">📤 ${shareLabel()}</button>
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
             ${hero?.source === 'live' && hero.designId ? '<button class="btn link report">Report picture</button>' : ''}
@@ -2756,6 +2975,8 @@ export function openEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  wireRaceBlock(r, host, res);
+  if (!makeYours) merchOffer(res.won ? 'end-won' : 'end');
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.skip')?.addEventListener('click', () =>
@@ -2776,6 +2997,11 @@ export function openEnd(host: CardHost, res: RunResult): void {
     });
   });
   r.querySelector('.make')?.addEventListener('click', () => openSetup(host, { canGoBack: true }));
+  r.querySelector('.makeyours')?.addEventListener('click', () => {
+    track('make_yours_tap', { level: res.level });
+    host.progress().current = primaryLevel;
+    openSetup(host, { canGoBack: true, step: 0 });
+  });
   r.querySelector('.savepic')?.addEventListener('click', () =>
     void shareHeroPicture({
       card: r,
@@ -2796,6 +3022,122 @@ export function openEnd(host: CardHost, res: RunResult): void {
 }
 
 // ---------------------------------------------------------------------------
+// Friend races (race.ts, Dec 17 2026): challenge a friend to race your pet's
+// ghost on a trail you've won, and race the ghosts friends send you.
+// ---------------------------------------------------------------------------
+
+/** A race that arrives while the home screen is up shows at once (home note and badge). */
+export function wireRaces(): void {
+  const redraw = () => {
+    if (homeHost && root?.querySelector('.homescr')) openHome(homeHost);
+  };
+  onRacesChange(redraw);
+  startRaces(() => redraw());
+}
+
+function secs(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** The newest race nobody has looked at, as a note at the top of home. */
+function raceNote(host: CardHost): string {
+  const r = loadRaces().find((x) => !x.seen);
+  if (!r || !host.playRace) return '';
+  const l = LEVELS.find((x) => x.id === r.level);
+  if (!l) return '';
+  return `<div class="meet news racenote" role="status"><div class="words"><b>🏁 ${esc(racer(r))} challenged you!</b> ${esc(l.name)} · time to beat ${secs(r.ms)}<button class="btn primary raceit" data-code="${esc(r.code)}">Race ▶</button></div><button class="shut" aria-label="Close">×</button></div>`;
+}
+
+/** Sends a challenge: this run (or a level's ghost) as a link in a message. */
+async function sendChallenge(host: CardHost, levelId: number, run: { ms: number; d: number[]; goalPx?: number }, where: string, box: HTMLElement | null): Promise<void> {
+  const l = levelById(levelId);
+  const goal = run.goalPx ?? Math.max(...run.d);
+  const race: Race = { level: levelId, ms: run.ms, splits: splitsOf(run.d, run.ms, goal), name: senderName(displayName(loadHero(), host.choice().species)), cat: host.choice().species === 'cat' };
+  const text = challengeText(race, l.name);
+  track('race_send', { level: levelId, where });
+  const how = await shareText(text, `race-${where}`);
+  if (how === 'shared' || !box) return;
+  // no share sheet: the link to copy by hand
+  box.innerHTML = `<p class="note">${how === 'copied' ? 'Copied! Paste it into a message to a friend:' : 'Send this link to a friend:'}</p><input class="racelink" readonly value="${esc(RACE_LINK + encodeRace(race))}" />`;
+  box.querySelector<HTMLInputElement>('.racelink')?.select();
+}
+
+/** The race line on a level's end card: how the race went, or the challenge button after a win. */
+function raceBlock(host: CardHost, res: RunResult): string {
+  if (res.race) {
+    const rec = raceResult(res.race.code, res.won ? res.run?.ms : undefined);
+    if (!rec) return '';
+    const who = esc(racer(rec));
+    const mine = res.won ? res.run?.ms : undefined;
+    const line = mine
+      ? mine < rec.ms
+        ? `🏁 <b>You beat ${who} by ${secs(rec.ms - mine)}!</b> ${secs(mine)} to ${secs(rec.ms)}`
+        : `🏁 <b>${who} was faster by ${secs(mine - rec.ms)}.</b> ${secs(rec.ms)} to your ${secs(mine)}`
+      : `🏁 <b>${who}'s time to beat: ${secs(rec.ms)}</b>`;
+    track('race_result', { level: rec.level, won: !!mine && mine < rec.ms, practice: res.race.practice });
+    return `<div class="raceline">${line}${res.race.practice ? `<small>Practice race: this level isn't open for you yet, so it doesn't count for stars.</small>` : ''}
+      <div class="racebtns"><button class="btn ghost raceagain" data-code="${esc(rec.code)}">🏁 Race again</button>${mine && mine < rec.ms ? '<button class="btn ghost challenge">📤 Send your time back</button>' : ''}</div><div class="racebox"></div></div>`;
+  }
+  if (!res.run || !host.playRace) return '';
+  return `<div class="raceline"><div class="racebtns"><button class="btn ghost challenge">🏁 Challenge a friend to beat ${secs(res.run.ms)}</button></div><div class="racebox"></div></div>`;
+}
+
+function wireRaceBlock(r: HTMLElement, host: CardHost, res: RunResult): void {
+  r.querySelector<HTMLButtonElement>('.raceagain')?.addEventListener('click', (e) => adBreak(() => host.playRace?.((e.currentTarget as HTMLButtonElement).dataset.code!)));
+  r.querySelector('.challenge')?.addEventListener('click', () => {
+    if (res.run) void sendChallenge(host, res.level, res.run, res.race ? 'race-back' : 'end', r.querySelector('.racebox'));
+  });
+}
+
+/** Races: friends' challenges, a box for a code, and challenges to send from your best runs. */
+export function openRaces(host: CardHost): void {
+  const p = host.progress();
+  const races = loadRaces();
+  markRacesSeen();
+  const got = races
+    .map((x: RaceRec) => {
+      const l = LEVELS.find((v) => v.id === x.level);
+      if (!l) return '';
+      const practice = x.level > p.unlocked;
+      const how = x.tried === undefined ? 'Not raced yet' : x.won ? `You won with ${secs(x.tried)} ✓` : x.tried ? `Your best ${secs(x.tried)}` : "Didn't finish yet";
+      return `<li class="award${x.won ? ' done' : ''}"><i>🏁</i><div class="grow"><b>${esc(racer(x))} · ${esc(l.name)}</b><small>Time to beat ${secs(x.ms)} · ${how}${practice ? ' · practice (level not open yet)' : ''}</small></div><button class="btn primary raceit" data-code="${esc(x.code)}">Race ▶</button></li>`;
+    })
+    .join('');
+  const mine = LEVELS.filter((l) => p.done.includes(l.id))
+    .map((l) => ({ l, g: loadGhost(l.id) }))
+    .filter((x) => x.g)
+    .map(({ l, g }) => `<li class="award done"><i>⏱️</i><div class="grow"><b>${esc(l.name)}</b><small>Your best ${runTime(g!.ms)}</small></div><button class="btn ghost sendbest" data-level="${l.id}">📤 Challenge</button></li>`)
+    .join('');
+  const r = homeCard(
+    host,
+    'racecard',
+    '🏁 Races',
+    `<p class="lead">Race a friend's pet on the same trail. Their ghost runs beside you at their pace. No account needed: a race is just a link.</p>
+     <h2>From friends</h2>
+     ${got ? `<ul class="awardlist">${got}</ul>` : '<p class="note">No races yet. When a friend sends you a Fetch Dash race link, open it and it shows up here.</p>'}
+     <div class="row codebox"><input class="racecode" placeholder="Paste a race link or code" aria-label="Race link or code" autocomplete="off" /><button class="btn ghost addcode">Add</button></div>
+     <p class="note codeerr" style="display:none">That isn't a race link. Check it was copied whole.</p>
+     <h2>Challenge a friend</h2>
+     ${mine ? `<ul class="awardlist">${mine}</ul>` : '<p class="note">Win a level and its best time shows here, ready to send.</p>'}
+     <div class="racebox"></div>`,
+  );
+  track('race_card', { got: races.length });
+  r.querySelectorAll<HTMLButtonElement>('.raceit').forEach((b) => b.addEventListener('click', () => host.playRace?.(b.dataset.code!)));
+  r.querySelectorAll<HTMLButtonElement>('.sendbest').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = Number(b.dataset.level);
+      const g = loadGhost(id);
+      if (g) void sendChallenge(host, id, g, 'races', r.querySelector('.racebox'));
+    }),
+  );
+  r.querySelector('.addcode')?.addEventListener('click', () => {
+    const v = r.querySelector<HTMLInputElement>('.racecode')?.value ?? '';
+    if (decodeRace(v) && addRace(v, 'typed')) openRaces(host);
+    else r.querySelector<HTMLElement>('.codeerr')?.style.removeProperty('display');
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Daily Trail
 // ---------------------------------------------------------------------------
 
@@ -2811,8 +3153,81 @@ function dailyButton(host: CardHost): string {
     : `<button class="dailybtn">📅 Daily Trail${fire || ' · new every day'}</button>`;
 }
 
+// ---------------------------------------------------------------------------
+// Zoomies Run, the endless run (endless.ts)
+// ---------------------------------------------------------------------------
+
+/** The Zoomies Run button beside the Daily Trail's (once it's open), with the best so far. */
+function endlessButton(host: CardHost): string {
+  const p = host.progress();
+  if (!host.playEndless || !dailyOpen(p)) return '';
+  if (!endlessOpen(p)) return `<button class="dailybtn zoomiesbtn locked" disabled>⚡ Zoomies Run after Level ${ENDLESS_AFTER}</button>`;
+  const best = p.endless?.best ?? 0;
+  return `<button class="dailybtn zoomiesbtn">⚡ Zoomies Run${best ? ` · best ${best.toLocaleString()} m` : ' · endless'}</button>`;
+}
+
+function openEndlessEnd(host: CardHost, res: RunResult): void {
+  const z = res.endless!;
+  const hero = loadHero();
+  const cat = host.choice().species === 'cat';
+  const name = displayName(hero, host.choice().species);
+  const ribbon = z.newBest ? 'New best!' : `${z.meters.toLocaleString()} m`;
+  const title = `${z.meters.toLocaleString()} m${z.newBest ? ': a new best!' : '!'}`;
+  const lead = `${esc(res.reason.replace(/!$/, ''))} on ${esc(z.last)}, trail ${z.trails} of today's route${z.newBest || !z.best ? '' : ` · Best ${z.best.toLocaleString()} m`}`;
+  const again = () => adBreak(() => host.playEndless!());
+  const r = show(
+    `<div class="card end endlessend${z.newBest ? ' won' : ''}">
+      <div class="cols">
+        <div class="col left">${portraitBlock(host, hero, ribbon)}</div>
+        <div class="col right">
+          <h1>⚡ ${title}</h1>
+          <p class="lead">${lead}</p>
+          <p class="jarline">Every treat caught went in the jar: <b>+${res.treats}</b> ${cat ? '🐟' : '🦴'}. Each trail runs a little faster than the last.</p>
+          ${eventRunLine()}
+          <div class="stats">
+            <div><b>${z.meters.toLocaleString()} m</b><span>Distance</span></div>
+            <div><b>${z.trails}</b><span>Trails</span></div>
+            <div><b>${res.treats}</b><span>Treats</span></div>
+            <div><b>${z.best.toLocaleString()} m</b><span>Best</span></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost levels-btn">Home</button>
+            <button class="btn primary again">Run again ▶</button>
+          </div>
+          <div class="shop">
+            <div class="grow">
+            <p>${shopLine(hero, name)}</p>
+            ${shopButton(hero, name, 'endless')}
+            <button class="btn link sharepic">📤 ${shareLabel()}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`,
+    again,
+  );
+  startRunner(r, host);
+  merchOffer('endless');
+  seatSloths(r, z.newBest);
+  r.querySelector('.again')?.addEventListener('click', again);
+  r.querySelector('.sharepic')?.addEventListener('click', () =>
+    void shareHeroPicture({
+      card: r,
+      portrait: hero?.portrait,
+      line1: `${cap(name)} ran ${z.meters.toLocaleString()} m of Zoomies!`,
+      line2: `${z.trails} trail${z.trails === 1 ? '' : 's'}  ·  Can you beat it?  ·  Fetch Dash by Goodwookie`,
+      name,
+      where: 'endless',
+      sloth: slothWanted() ? 'cheer' : undefined,
+    }),
+  );
+  r.querySelector('.levels-btn')?.addEventListener('click', () => adBreak(() => openHome(host)));
+}
+
 function openDailyEnd(host: CardHost, res: RunResult): void {
   const d = res.daily!;
+  // a week in a row is a moment of pride: the shirt shows (review action 2)
+  const proudStreak = res.won && d.streak >= 7;
   const hero = loadHero();
   const cat = host.choice().species === 'cat';
   const name = displayName(hero, host.choice().species);
@@ -2841,6 +3256,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${d.reward ? `<p class="jarline">Streak reward <b>+${d.reward}</b> ${cat ? '🐟' : '🦴'} in the jar (more for each day in a row, up to 5)</p>` : ''}
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score</span></div>
             <div><b>${Math.min(res.meters, d.goalMeters)} m</b><span>Distance</span></div>
@@ -2852,10 +3268,13 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
             ${res.won ? '<button class="btn ghost rerun">Run it again</button>' : ''}
             <button class="btn primary again">${res.won ? 'Home ▶' : 'Run again ▶'}</button>
           </div>
-          <div class="shop">
-            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
-            ${shopButton(hero, name, 'daily')}
+          <div class="shop${proudStreak ? ' proud' : ''}">
+            ${proudStreak ? shirtPreview(hero) : ''}
+            <div class="grow">
+            <p>${shopLine(hero, name, proudStreak ? `${d.streak} days in a row!` : undefined)}</p>
+            ${shopButton(hero, name, proudStreak ? 'daily-streak' : 'daily')}
             ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
+            </div>
           </div>
         </div>
       </div>
@@ -2863,6 +3282,7 @@ function openDailyEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  merchOffer(proudStreak ? 'daily-streak' : 'daily', proudStreak);
   // (the sloth on the pet's head: without this he showed full size over the picture)
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
@@ -2940,6 +3360,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
             </ul>
           </div>
           ${chest ? `<p class="jarline">First win! Treat chest <b>+${chest}</b> ${cat ? '🐟' : '🦴'} in the jar</p>` : ''}
+          ${eventRunLine()}
           <div class="stats">
             <div><b>${res.score}</b><span>Score</span></div>
             <div><b>${tags} of ${BOSS_TAGS}</b><span>Tags</span></div>
@@ -2951,11 +3372,14 @@ function openBossEnd(host: CardHost, res: RunResult): void {
             ${res.won && bonus && next ? `<button class="btn ghost skipbonus">Skip to Level ${next.id}</button>` : ''}
             <button class="btn primary again">${primary}</button>
           </div>
-          <div class="shop">
-            <p>${hero?.portrait ? `Love this portrait? Put ${esc(name)} on a shirt, sticker or poster.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+          <div class="shop${res.won ? ' proud' : ''}">
+            ${res.won ? shirtPreview(hero) : ''}
+            <div class="grow">
+            <p>${shopLine(hero, name, res.won ? 'A boss-beating hero!' : undefined)}</p>
             ${shopButton(hero, name, res.won ? 'boss-won' : 'boss')}
             ${res.won ? `<button class="btn link sharepic">📤 ${shareLabel()}</button>` : ''}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+            </div>
           </div>
         </div>
       </div>
@@ -2963,6 +3387,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
     go,
   );
   startRunner(r, host);
+  merchOffer(res.won ? 'boss-won' : 'boss', res.won);
   // (the sloth on the pet's head: without this he covered the whole picture on the boss card)
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
@@ -3053,7 +3478,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
             <button class="btn primary again">${primary}</button>
           </div>
           <div class="shop">
-            <p>Put ${esc(displayName(hero, res.species))} on a shirt, sticker or poster.</p>
+            <p>${shopLine(hero, displayName(hero, res.species))}</p>
             ${shopButton(hero, displayName(hero, res.species), 'bonus-end')}
           </div>
         </div>
@@ -3062,6 +3487,7 @@ export function openBonusEnd(host: CardHost, res: BonusResult): void {
     go,
   );
   startRunner(r, host);
+  merchOffer('bonus-end');
   seatSloths(r, true);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.toss')?.addEventListener('click', () => adBreak(() => host.playBonus?.(res.after ?? 0)));
@@ -3266,10 +3692,13 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
             <button class="btn ghost share">📤 ${shareLabel()}</button>
             <button class="btn primary restart">↺ Start over</button>
           </div>
-          <div class="shop">
-            <p>${hero?.portrait ? `A champion deserves a shirt: put ${esc(name)} on one.` : `Turn ${esc(name)} into art for a shirt, sticker or poster.`}</p>
+          <div class="shop proud">
+            ${shirtPreview(hero)}
+            <div class="grow">
+            <p>${shopLine(hero, name, 'A champion deserves a shirt!')}</p>
             ${shopButton(hero, name, 'tower-won')}
             ${hero?.portrait ? '' : '<button class="btn link make">✨ Make a hero portrait</button>'}
+            </div>
           </div>
         </div>
       </div>
@@ -3277,6 +3706,7 @@ export function openTowerEnd(host: CardHost, res: TowerResult): void {
     () => openHome(host),
   );
   startRunner(r, host);
+  merchOffer('tower-won', true);
   seatSloths(r, true);
   r.querySelector('.keep')?.addEventListener('click', () => adBreak(() => openHome(host)));
   r.querySelector('.restart')?.addEventListener('click', () => openStartOver(host));

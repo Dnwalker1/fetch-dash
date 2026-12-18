@@ -32,6 +32,7 @@ range limit.
 | `video_treats` | Number | 10 | 1 to 100 | Treats for one "watch a video" (Treats card, run end card) |
 | `videos_per_day` | Number | 5 | 0 to 20 | Videos a day on the Treats card |
 | `coupons_on` | Boolean | true | | false hides "Get my coupon" (to pause coupons). It can't turn coupons on in a build without them |
+| `event_off` | Boolean | false | | true stops the seasonal event that is running (src/season.ts): its button, items and decorations go at the next launch. Rewards already earned stay |
 | `home_message` | String | (empty) | 140 characters | A short note at the top of the home screen. Closed, it stays away until the text changes. Plain text only. The getting-started note goes first while a player still has it |
 
 ## Ideas for using them

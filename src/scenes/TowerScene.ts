@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { lessMotion } from '../access';
 import { connectStore } from '../store';
 import { artFromFile, markArt, queueArt } from '../art/artFiles';
 import { artScale, circle, paint, rad } from '../art/paint';
@@ -1009,7 +1010,7 @@ export class TowerScene extends Phaser.Scene {
     b.awayAt = b.t;
     sfx.bark(2);
     starBurst(this, b.x, b.y - b.img.displayHeight * 0.5, HUD - 20, 10);
-    this.cameras.main.shake(160, 0.006);
+    if (!lessMotion()) this.cameras.main.shake(160, 0.006);
     this.bossSays(b.def.moves.bye, b, 1500);
     // a bounce off it, up and on
     this.pet.vy = TOWER.jump * 0.7;
@@ -1204,7 +1205,7 @@ export class TowerScene extends Phaser.Scene {
     this.pawsLost++;
     this.paws--;
     sfx.bonk();
-    this.cameras.main.shake(140, 0.005);
+    if (!lessMotion()) this.cameras.main.shake(140, 0.005);
     this.pet.safeUntil = this.clock + TOWER.safeMs;
     this.tweens.add({ targets: this.petSprite, alpha: 0.35, duration: 140, yoyo: true, repeat: Math.floor(TOWER.safeMs / 280) - 1, onComplete: () => this.petSprite.setAlpha(this.look.alpha ?? 1) });
     if (t.kind === 'charge') {

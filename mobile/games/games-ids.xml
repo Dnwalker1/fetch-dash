@@ -55,6 +55,8 @@
   <string name="achievement_squirrel_brain" translatable="false">CgkIyePB-5MTEAIQGA</string>
   <!--achievement Comeback Kid-->
   <string name="achievement_comeback_kid" translatable="false">CgkIyePB-5MTEAIQFA</string>
+  <!--achievement Top of the Tower-->
+  <string name="achievement_top_of_the_tower" translatable="false">CgkIyePB-5MTEAIQHw</string>
   <!--leaderboard Trail Score-->
   <string name="leaderboard_trail_score" translatable="false">CgkIyePB-5MTEAIQGw</string>
   <!--leaderboard Most Stars-->
@@ -63,4 +65,8 @@
   <string name="leaderboard_daily_trail" translatable="false">CgkIyePB-5MTEAIQHQ</string>
   <!--leaderboard Treats Caught-->
   <string name="leaderboard_treats_caught" translatable="false">CgkIyePB-5MTEAIQHg</string>
+  <!--leaderboard Tower Time-->
+  <string name="leaderboard_tower_time" translatable="false">CgkIyePB-5MTEAIQIA</string>
+  <!--leaderboard Zoomies Run-->
+  <string name="leaderboard_zoomies_run" translatable="false">CgkIyePB-5MTEAIQIQ</string>
 </resources>

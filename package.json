@@ -8,10 +8,13 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:app": "tsc --noEmit && vite build --mode app",
-    "test:wix": "node --import ./wix-backend/test/register.mjs --test wix-backend/test/*.test.mjs"
+    "test:wix": "node --import ./wix-backend/test/register.mjs --test wix-backend/test/*.test.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "check-events": "node tools/check-events.mjs"
   },
   "dependencies": {
     "phaser": "3.90.0",
+    "qrcode-generator": "2.0.4",
     "three": "0.187.0"
   },
   "devDependencies": {

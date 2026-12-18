@@ -1,0 +1,197 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>render3d</title>
+<script type="importmap">
+  { "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+</script>
+<style>html,body{margin:0;background:#888}</style>
+</head>
+<body>
+<script type="module">
+// Renders a rigged GLB into game sprite cells. Driven by render.mjs through window.r3d.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
+let model, mixer, clips = [], opts = {};
+
+/** A 3-step ramp, so the toon look has painted-style light, mid and shadow bands. */
+function toonRamp(steps) {
+  const data = new Uint8Array(steps.length * 4);
+  steps.forEach((v, i) => data.set([v, v, v, 255], i * 4));
+  const tex = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function setLights(style) {
+  scene.children.filter((c) => c.isLight).forEach((l) => scene.remove(l));
+  // Sun from upper left, a little in front, like the painted pets.
+  const sun = new THREE.DirectionalLight(0xffffff, style === 'toon' ? 2.2 : 2.6);
+  sun.position.set(-3, 5, 4);
+  scene.add(sun);
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x6b5a48, style === 'toon' ? 1.1 : 1.3));
+}
+
+function restyle(style) {
+  const ramp = toonRamp([110, 185, 255]);
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    // Some exports carry no normals; lit and toon shading go black without them.
+    if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const next = mats.map((m) => {
+      if (style !== 'toon') return m;
+      return new THREE.MeshToonMaterial({ map: m.map ?? null, color: m.map ? 0xffffff : m.color, gradientMap: ramp, transparent: m.transparent, alphaTest: m.alphaTest, side: m.side });
+    });
+    o.material = Array.isArray(o.material) ? next : next[0];
+  });
+}
+
+/** Keeps the run on the spot: removes forward travel from the top bone's position track. */
+function inPlace(clip) {
+  let top;
+  model.traverse((o) => { if (!top && o.isBone) top = o; });
+  if (!top) return clip;
+  for (const t of clip.tracks) {
+    if (t.name !== `${top.name}.position`) continue;
+    const v = t.values;
+    const x0 = v[0], z0 = v[2];
+    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+  }
+  return clip;
+}
+
+function clipByName(name) {
+  const c = clips.find((c) => c.name === name) ?? clips.find((c) => c.name.toLowerCase().includes(String(name).toLowerCase()));
+  if (!c) throw new Error(`No clip "${name}". Clips: ${clips.map((c) => c.name).join(', ')}`);
+  return c;
+}
+
+/** Poses the model at time t (seconds) of a clip, or at rest for clip "rest". */
+function poseAt(name, t) {
+  mixer.stopAllAction();
+  if (name !== 'rest') {
+    const a = mixer.clipAction(clipByName(name));
+    a.reset().play();
+    a.time = t;
+  }
+  mixer.update(0);
+  model.updateMatrixWorld(true);
+}
+
+/** Bounds of the posed model as the camera sees it (x right, y up), in model units. */
+function viewBox() {
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 2) {
+      if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(pos, i);
+      v.applyMatrix4(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+      box.expandByPoint(v);
+    }
+  });
+  return { x0: box.min.x, x1: box.max.x, y0: box.min.y, y1: box.max.y };
+}
+
+function aimCamera(view) {
+  // The model faces +Z (Meshy's default; yaw turns other models to it).
+  const d = 10;
+  if (view === 'back') camera.position.set(0, 0, -d);
+  else if (view === 'front') camera.position.set(0, 0, d);
+  else camera.position.set(-d, 0, 0); // side: nose to the right
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+}
+
+window.r3d = {
+  async load(url, o) {
+    opts = o;
+    const gltf = await new GLTFLoader().loadAsync(url);
+    model = gltf.scene;
+    model.rotation.y = THREE.MathUtils.degToRad(o.yaw ?? 0);
+    scene.add(model);
+    mixer = new THREE.AnimationMixer(model);
+    clips = gltf.animations.map((c) => (o.inPlace ? inPlace(c) : c));
+    setLights(o.style);
+    restyle(o.style);
+    return clips.map((c) => ({ name: c.name, duration: c.duration }));
+  },
+
+  /** Bounds over the given frames of one pose, in camera units. */
+  measure(view, clip, times) {
+    aimCamera(view);
+    const all = times.map((t) => { poseAt(clip, t); return viewBox(); });
+    return {
+      x0: Math.min(...all.map((b) => b.x0)), x1: Math.max(...all.map((b) => b.x1)),
+      y0: Math.min(...all.map((b) => b.y0)), y1: Math.max(...all.map((b) => b.y1)),
+    };
+  },
+
+  /**
+   * Renders frames into one strip and returns it as a webp data URL.
+   * box: the area (camera units) that maps onto each cell; ppu: cell pixels per unit.
+   */
+  strip(view, clip, times, box, cellW, cellH, ss, outline, outlineColor) {
+    aimCamera(view);
+    const w = cellW * ss, h = cellH * ss;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    camera.left = box.x0; camera.right = box.x0 + cellW / box.ppu;
+    camera.bottom = box.y0; camera.top = box.y0 + cellH / box.ppu;
+    camera.updateProjectionMatrix();
+
+    const strip = document.createElement('canvas');
+    strip.width = cellW * times.length; strip.height = cellH;
+    const g = strip.getContext('2d');
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+
+    const cell = document.createElement('canvas');
+    cell.width = cellW; cell.height = cellH;
+    const cg = cell.getContext('2d');
+    cg.imageSmoothingEnabled = true; cg.imageSmoothingQuality = 'high';
+    const sil = document.createElement('canvas');
+    sil.width = cellW; sil.height = cellH;
+    const sg = sil.getContext('2d');
+
+    times.forEach((t, i) => {
+      poseAt(clip, t);
+      renderer.render(scene, camera);
+      cg.clearRect(0, 0, cellW, cellH);
+      cg.drawImage(renderer.domElement, 0, 0, cellW, cellH);
+      if (outline > 0) {
+        // A dark rim like the painted pets: the silhouette, tinted and pushed out in a ring.
+        sg.clearRect(0, 0, cellW, cellH);
+        sg.globalCompositeOperation = 'source-over';
+        sg.drawImage(cell, 0, 0);
+        sg.globalCompositeOperation = 'source-in';
+        sg.fillStyle = outlineColor;
+        sg.fillRect(0, 0, cellW, cellH);
+        sg.globalCompositeOperation = 'source-over';
+        const steps = 16;
+        for (let k = 0; k < steps; k++) {
+          const a = (k / steps) * Math.PI * 2;
+          g.drawImage(sil, i * cellW + Math.cos(a) * outline, Math.sin(a) * outline);
+        }
+      }
+      g.drawImage(cell, i * cellW, 0);
+    });
+    return strip.toDataURL('image/webp', 0.92);
+  },
+};
+window.r3dReady = true;
+</script>
+</body>
+</html>

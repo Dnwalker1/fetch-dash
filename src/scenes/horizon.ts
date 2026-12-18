@@ -76,6 +76,8 @@ export interface HorizonHost {
   onPickup(img: Img): boolean;
   /** A letter or power bone to put on the trail, if one is due. */
   takePickup(): { key: string; data: Record<string, unknown>; faded?: boolean } | undefined;
+  /** The seasonal event's item picture, if this treat should be one instead (season.ts). */
+  eventItem?(): string | undefined;
   /** The Magnet Bone is on: treats drift over to the pet's lane (letters stay put). */
   magnet(): boolean;
   /** The Zoomies are on (streaks fly past). */
@@ -1187,16 +1189,20 @@ export class HorizonRun {
   private addTreat(lane: number, z: number, lift: number, golden = false): void {
     const sc = this.host.scene;
     const key = this.host.treatKey;
-    const img = sc.add.image(0, 0, key);
+    // now and then the seasonal event's item instead (caught like a letter, not counted as a treat)
+    const ev = golden ? undefined : this.host.eventItem?.();
+    const img = sc.add.image(0, 0, ev ?? key);
     if (golden) {
       img.setTint(0xffd24a).setData('golden', true);
       sc.tweens.add({ targets: img, angle: { from: -10, to: 10 }, duration: 400, yoyo: true, repeat: -1 });
+    } else if (ev) {
+      img.setData('pickup', true).setData('evItem', true);
     } else {
       this.host.onTreatSpawned(1);
     }
     // a small shadow on the ground under it, so its height reads
     const shadow = sc.add.image(0, 0, 'shadow').setData('w', 0.32 * artScale(sc, 'shadow')).setData('a', 0.35);
-    this.things.push({ img, z, lane, kind: 'treat', lift, h: 0, base: artScale(sc, key, golden ? 1.5 : 1.15), shadow });
+    this.things.push({ img, z, lane, kind: 'treat', lift, h: 0, base: artScale(sc, ev ?? key, golden ? 1.5 : 1.15), shadow });
   }
 
   /**
