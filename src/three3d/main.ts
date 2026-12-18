@@ -32,6 +32,9 @@ interface Treat { lane: number; z: number; y: number; obj: THREE.Sprite; got: bo
 
 const params = new URLSearchParams(location.search);
 const petName = (params.get('pet') || 'chihuahua').replace(/[^a-z0-9_-]/gi, '');
+/** 'behind': the camera follows the pet into the screen, three lanes. 'side': 2.5D, seen from the side on one line, like the 2D levels. */
+let view: 'behind' | 'side' = params.get('view') === 'side' ? 'side' : 'behind';
+const side = () => view === 'side';
 
 // ---------- renderer and scene ----------
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -98,7 +101,7 @@ const speckle = (g: CanvasRenderingContext2D, w: number, h: number, base: string
   }
   g.globalAlpha = 1;
 };
-const grassTex = canvasTex(256, 256, (g) => speckle(g, 256, 256, '#8fb04a', ['#6f8f36', '#a6c65a', '#7ea040'], 900, [2, 6]), [40, 60]);
+const grassTex = canvasTex(256, 256, (g) => speckle(g, 256, 256, '#8fb04a', ['#6f8f36', '#a6c65a', '#7ea040'], 900, [2, 6]), [100, 100]);
 const dirtTex = canvasTex(256, 256, (g) => {
   speckle(g, 256, 256, '#c7a776', ['#a3855a', '#d8bb8a', '#b39466'], 700, [1, 4]);
   // worn wheel lines between the lanes
@@ -106,7 +109,7 @@ const dirtTex = canvasTex(256, 256, (g) => {
   for (const x of [80, 176]) g.fillRect(x - 3, 0, 6, 256);
 }, [1, 12]);
 
-const grass = new THREE.Mesh(new THREE.PlaneGeometry(240, 360), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
 grass.rotation.x = -Math.PI / 2;
 grass.position.set(0, -0.01, -150);
 grass.receiveShadow = true;
@@ -132,8 +135,18 @@ function strip(src: string, w: number, h: number, y: number, z: number) {
   scene.add(m);
   return m;
 }
-strip('art/l1/far.webp', 420, 42, 12, -200);
-strip('art/l1/mid.webp', 300, 56, 8, -170);
+const far = strip('art/l1/far.webp', 420, 42, 12, -200);
+const mid = strip('art/l1/mid.webp', 300, 56, 8, -170);
+/** The painted hills sit ahead of the camera: down the trail, or across it in side view. */
+function placeStrips() {
+  if (side()) {
+    far.position.set(-200, 14, -30); far.rotation.y = Math.PI / 2; far.scale.setScalar(1.3);
+    mid.position.set(-165, 9, -30); mid.rotation.y = Math.PI / 2; mid.scale.setScalar(1.3);
+  } else {
+    far.position.set(0, 12, -200); far.rotation.y = 0; far.scale.setScalar(1);
+    mid.position.set(0, 8, -170); mid.rotation.y = 0; mid.scale.setScalar(1);
+  }
+}
 
 // ---------- scenery ----------
 const mat = (color: number, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
@@ -205,9 +218,13 @@ function bench(): THREE.Object3D {
 interface Deco { obj: THREE.Object3D; z: number }
 const decos: Deco[] = [];
 function placeDeco(d: Deco, z: number) {
-  const side = Math.random() < 0.5 ? -1 : 1;
   const near = d.obj.userData.near as boolean;
-  const x = side * (PATH_W / 2 + (near ? 0.9 + Math.random() * 0.6 : 3 + Math.random() * 14));
+  const low = d.obj.userData.low as boolean;
+  // side view: everything behind the trail, except low bushes in front of it
+  const side = view === 'side' ? (low && Math.random() < 0.4 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1;
+  const x = side > 0 && view === 'side'
+    ? PATH_W / 2 + 0.8 + Math.random() * 1.2
+    : side * (PATH_W / 2 + (near ? 0.9 + Math.random() * 0.6 : 3 + Math.random() * 14));
   d.z = z;
   d.obj.position.set(x, 0, z);
   d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.random() * 6.28;
@@ -218,6 +235,7 @@ function placeDeco(d: Deco, z: number) {
     for (let i = 0; i < n; i++) {
       const o = make();
       o.userData.near = near;
+      o.userData.low = make === bush;
       scene.add(o);
       const d = { obj: o, z: 0 };
       placeDeco(d, 8 - Math.random() * 130);
@@ -298,7 +316,12 @@ function addTreats(lane: number, z: number, n: number, arc = false) {
 function spawn(z: number) {
   const r = Math.random();
   let kind: Kind, lanes = 1, lane = Math.floor(Math.random() * 3);
-  if (r < 0.3) kind = 'fence';
+  if (side()) {
+    // one line, as in the 2D levels
+    lane = 1;
+    kind = r < 0.45 ? 'fence' : r < 0.72 ? 'puddle' : 'branch';
+    lanes = kind === 'branch' ? 3 : 1;
+  } else if (r < 0.3) kind = 'fence';
   else if (r < 0.5) { kind = 'wide-fence'; lanes = 3; lane = 1; }
   else if (r < 0.75) { kind = 'puddle'; lanes = Math.random() < 0.5 ? 1 : 2; if (lanes === 2) lane = Math.random() < 0.5 ? 0.5 : 1.5; }
   else { kind = 'branch'; lanes = 3; lane = 1; }
@@ -309,8 +332,9 @@ function spawn(z: number) {
   obj.userData.lanes = lanes;
   // treats: over a fence in an arc, or a line in a free lane
   if (Math.random() < 0.6) {
-    if (kind === 'fence' || kind === 'wide-fence') addTreats(kind === 'fence' ? lane : Math.floor(Math.random() * 3), z + 2.6, 5, true);
-    else addTreats(Math.floor(Math.random() * 3), z - 6, 5);
+    const free = side() ? 1 : Math.floor(Math.random() * 3);
+    if (kind === 'fence' || kind === 'wide-fence') addTreats(kind === 'fence' ? lane : free, z + 2.6, 5, true);
+    else addTreats(free, z - 6, 5);
   }
 }
 
@@ -440,7 +464,7 @@ function slide() {
   S.slideLeft = T.slideM;
 }
 function lane(d: number) {
-  if (!S.playing) return;
+  if (!S.playing || side()) return;
   const n = Math.max(0, Math.min(2, S.lane + d));
   if (n === S.lane) return;
   S.laneFrom = S.x; S.lane = n; S.laneT = 0;
@@ -495,7 +519,7 @@ function end(win: boolean) {
     win
       ? `<h1>Caught it! ${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</h1><p>Score ${S.score} · treats ${S.treatsGot}/${S.treatsAll} · bumps ${S.bumps}</p>`
       : `<h1>Ouch!</h1><p>Three bumps. You made it ${Math.round(S.dist)} m of ${T.goal} m.</p>`,
-    'Run again', reset,
+    'Run again', start,
   );
 }
 
@@ -535,7 +559,7 @@ function update(dt: number) {
   for (const t of treats) { t.z += step; t.obj.position.z = t.z; t.obj.position.y = t.y + Math.sin(S.time * 4 + t.z) * 0.06; }
   for (const d of decos) { d.z += step; d.obj.position.z = d.z; if (d.z > 12) placeDeco(d, d.z - 140); }
   dirtTex.offset.y += step / (360 / 12);
-  grassTex.offset.y += step / (360 / 60);
+  grassTex.offset.y += step / (600 / 100);
   S.nextSpawn -= step;
 
   // spawn ahead, and the ball at the end
@@ -574,7 +598,7 @@ function update(dt: number) {
   if (S.squirrelT < 0) {
     S.squirrelIn -= dt;
     if (S.squirrelIn <= 0 && left > 60) {
-      S.squirrelT = 0; S.called = false; S.squirrelSide = Math.random() < 0.5 ? -1 : 1; squirrel.visible = true;
+      S.squirrelT = 0; S.called = false; S.squirrelSide = side() ? -1 : Math.random() < 0.5 ? -1 : 1; squirrel.visible = true;
       pop('Squirrel! Swipe up ↑');
     }
   } else {
@@ -611,11 +635,18 @@ function place(dt: number) {
   if (runAct) runAct.setEffectiveTimeScale(0.55 + S.speed / 16);
   // camera: behind and above, easing after the lane
   const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
-  camPos.set(S.x * 0.55 + (Math.random() - 0.5) * sh, 2.0 + S.y * 0.3, 3.9);
+  if (side()) {
+    // from the side and a little ahead, so the trail ahead fills the right of the screen
+    camPos.set(5.4, 1.35 + S.y * 0.25, -2.4 + (Math.random() - 0.5) * sh);
+    camLook.set(0, 1.05 + S.y * 0.25, -3.3);
+  } else {
+    camPos.set(S.x * 0.55 + (Math.random() - 0.5) * sh, 2.0 + S.y * 0.3, 3.9);
+    camLook.set(S.x * 0.4, 0.7 + S.y * 0.2, -6);
+  }
   camera.position.lerp(camPos, Math.min(1, dt * 6));
-  camLook.set(S.x * 0.4, 0.7 + S.y * 0.2, -6);
   camera.lookAt(camLook);
-  sun.position.set(S.x - 6, 14, 6);
+  if (side()) sun.position.set(S.x + 7, 14, 4);
+  else sun.position.set(S.x - 6, 14, 6);
   sun.target.position.set(S.x, 0, -4);
 }
 
@@ -627,14 +658,34 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-loaded.then(() => {
+function setView(v: 'behind' | 'side') {
+  view = v;
+  placeStrips();
+  for (const d of decos) placeDeco(d, d.z);
+  camera.position.copy(v === 'side' ? new THREE.Vector3(5.4, 1.35, -2.4) : new THREE.Vector3(0, 2, 3.9));
   reset();
   S.playing = false;
-  card(
-    '<h1>Park Trail in 3D</h1><p>Tap to jump · swipe down to slide · swipe left/right to change lanes · swipe up to call your pet back from a squirrel.</p><p>Keyboard: Space, ↓, ← →, ↑</p>',
-    'Play',
-    () => { S.playing = true; clock.getDelta(); },
-  );
+}
+function start() {
+  $('msg').innerHTML = `<div id="card"><h1>Park Trail in 3D</h1>
+    <p>Tap to jump · swipe down to slide · swipe up to call your pet back from a squirrel.</p>
+    <p><b>Behind</b>: run into the screen, swipe left/right for lanes. <b>Side</b>: 2.5D, one line like the 2D levels.</p>
+    <p>Keyboard: Space, ↓, ↑ (← → for lanes)</p>
+    <button data-v="behind">Play behind</button> <button data-v="side">Play from the side</button></div>`;
+  $('msg').querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('msg').innerHTML = '';
+      setView((b as HTMLElement).dataset.v === 'side' ? 'side' : 'behind');
+      S.playing = true;
+      clock.getDelta();
+    });
+  });
+}
+
+loaded.then(() => {
+  setView(view);
+  start();
   frame();
 });
 (window as unknown as { __fd3d: typeof S }).__fd3d = S;
