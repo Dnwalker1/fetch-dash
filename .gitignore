@@ -4,3 +4,6 @@ dist-app
 .env.local
 .env.*.local
 play-games-pack/
+
+# Private notes repo, if cloned inside this folder by mistake
+fetch-dash-notes/
