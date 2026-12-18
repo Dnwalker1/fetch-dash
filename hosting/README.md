@@ -33,3 +33,30 @@ AdMob. `firebase.json` serves it as plain text and sends everything else at
 AdMob crawls the hostname of the developer website, then one level up (for
 `apps.goodwookie.com` it tries `apps.goodwookie.com`, then `goodwookie.com`),
 so the subdomain is what counts.
+
+## Seasonal event packs (Dec 2026)
+
+`public/events/` holds the seasonal event packs the app downloads
+(`docs/events.md`). `firebase.json` lets the game read them from any page
+(CORS) and keeps `current.json` uncached, so a new event shows up at the
+next launch.
+
+The **Deploy apps.goodwookie.com** GitHub workflow
+(`.github/workflows/deploy-hosting.yml`) checks the packs and publishes
+`hosting/` whenever it changes on main, or when you press Run workflow. It
+needs one secret, once (Don, about 5 minutes):
+
+1. Firebase console, project **Fetch Dash** (fetch-dash-516713), gear icon,
+   **Project settings**, **Service accounts**, **Generate new private key**.
+   A JSON file downloads. Keep it private; never put it in the repo.
+2. GitHub, Dnwalker1/fetch-dash, **Settings**, **Secrets and variables**,
+   **Actions**, **New repository secret**. Name:
+   `FIREBASE_SERVICE_ACCOUNT_FETCH_DASH`. Value: paste the whole JSON file.
+3. Delete the downloaded file from the computer.
+4. Actions, **Deploy apps.goodwookie.com**, **Run workflow** on main. Then
+   `https://apps.goodwookie.com/app-ads.txt` should still show the AdMob
+   line, and `https://apps.goodwookie.com/events/current.json` the list.
+
+(Instead of a key, `firebase init hosting:github` from this folder sets up the
+same secret by itself; it names it after the project, so rename it or change
+the workflow to match.)

@@ -1574,6 +1574,8 @@ export interface Progress {
   lap?: number;
   /** The most stars on each level in earlier laps (the map's stars start fresh on each lap) */
   pastStars?: Record<number, number>;
+  /** Zoomies Run, the endless run (endless.ts): the longest run in meters, the day it was run, and runs so far */
+  endless?: { best: number; bestDate?: string; runs: number };
 }
 
 /** The letters hidden on every level. Find all five for a treat chest. */
@@ -1647,6 +1649,7 @@ export function loadProgress(): Progress {
         tower: raw.tower && typeof raw.tower === 'object' && typeof raw.tower.floor === 'number' ? raw.tower : undefined,
         lap: Number(raw.lap) > 1 ? Math.floor(Number(raw.lap)) : undefined,
         pastStars: raw.pastStars && typeof raw.pastStars === 'object' ? raw.pastStars : undefined,
+        endless: raw.endless && typeof raw.endless === 'object' ? { best: Math.max(0, Math.floor(Number(raw.endless.best) || 0)), bestDate: typeof raw.endless.bestDate === 'string' ? raw.endless.bestDate : undefined, runs: Math.max(0, Math.floor(Number(raw.endless.runs) || 0)) } : undefined,
       };
       p.order = [...ORDER];
       const was = savedOrder(raw);

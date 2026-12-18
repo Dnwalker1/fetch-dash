@@ -27,6 +27,8 @@ export const DEFAULTS = {
   videos_per_day: 5,
   /** treat coupons on the Treats card (only ever turns them off) */
   coupons_on: true,
+  /** stops a seasonal event early (src/season.ts) */
+  event_off: false,
   /** a short note on the home screen ("" for none) */
   home_message: '',
 };

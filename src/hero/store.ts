@@ -388,6 +388,8 @@ export function setNameAck(name: string, ticked: boolean): void {
 
 export function displayName(h: Hero | null, species: 'dog' | 'cat'): string {
   const n = h?.name.trim();
+  // (no pet made yet: it's Chewy, the dog every new player starts with)
+  if (!h && species === 'dog') return 'Chewy';
   return n || (species === 'cat' ? 'your cat' : 'your pup');
 }
 

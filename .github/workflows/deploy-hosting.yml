@@ -1,0 +1,38 @@
+# Publishes hosting/ (app-ads.txt and the seasonal event packs) to Firebase
+# Hosting, which serves apps.goodwookie.com. Runs when hosting/ changes on
+# main, or by hand (Actions, "Deploy apps.goodwookie.com", Run workflow).
+#
+# Needs one secret, FIREBASE_SERVICE_ACCOUNT_FETCH_DASH: a Firebase service
+# account key for project fetch-dash-516713. How to add it: hosting/README.md.
+name: Deploy apps.goodwookie.com
+
+on:
+  push:
+    branches: [main]
+    paths: ['hosting/**', 'tools/check-events.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hosting
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the event packs
+        run: node tools/check-events.mjs
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FETCH_DASH }}
+          projectId: fetch-dash-516713
+          entryPoint: hosting
+          channelId: live

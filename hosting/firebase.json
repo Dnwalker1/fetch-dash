@@ -2,10 +2,61 @@
   "hosting": {
     "public": "public",
     "headers": [
-      { "source": "/app-ads.txt", "headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }] }
+      {
+        "source": "/app-ads.txt",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "text/plain; charset=utf-8"
+          }
+        ]
+      },
+      {
+        "source": "/events/*/**",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=300"
+          }
+        ]
+      },
+      {
+        "source": "/events/current.json",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/race/**",
+        "headers": [
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
+      }
     ],
     "redirects": [
-      { "source": "/", "destination": "https://www.goodwookie.com", "type": 301 }
+      {
+        "source": "/",
+        "destination": "https://www.goodwookie.com",
+        "type": 301
+      }
     ]
   }
 }

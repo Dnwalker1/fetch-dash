@@ -1,0 +1,35 @@
+# Plays every level, boss chase, bonus game and the Boss Tower for a few
+# seconds in a headless browser on every pull request (review action 8,
+# Dec 2026). No Expo build and no cost: it runs on GitHub's free minutes.
+# Run it on a computer with: npm run smoke   (or npm run smoke -- --quick)
+name: Smoke test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check and build
+        run: npm run build
+      - name: Check the seasonal event packs
+        run: npm run check-events
+      - name: Install the headless browser
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Play the game
+        run: npm run smoke

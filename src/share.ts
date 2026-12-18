@@ -10,7 +10,7 @@ import { track } from './analytics';
 
 interface ShareWindow {
   ReactNativeWebView?: { postMessage(msg: string): void };
-  __fdApp?: { share?: boolean };
+  __fdApp?: { share?: boolean; shareText?: boolean };
   __fetchDashShare?: { done(id: number, ok: boolean): void };
 }
 
@@ -74,4 +74,40 @@ export async function sharePicture(canvas: HTMLCanvasElement, fileName: string, 
   a.download = fileName;
   a.click();
   return true;
+}
+
+/**
+ * Shares a line of text with a link (a race challenge, race.ts): the phone's
+ * share sheet in the app (builds from Dec 17 2026) or the browser's, else it
+ * is copied. Resolves 'shared', 'copied' or 'failed' (then the card shows
+ * the link to copy by hand).
+ */
+export async function shareText(text: string, where: string): Promise<'shared' | 'copied' | 'failed'> {
+  track('share_text', { where });
+  if (w.ReactNativeWebView && w.__fdApp?.shareText) {
+    const id = ++seq;
+    const ok = await new Promise<boolean>((resolve) => {
+      waiting.set(id, resolve);
+      window.setTimeout(() => {
+        if (waiting.delete(id)) resolve(false);
+      }, 120_000);
+      w.ReactNativeWebView!.postMessage(JSON.stringify({ fd: 'share', type: 'text', id, text }));
+    });
+    return ok ? 'shared' : 'failed';
+  }
+  const n = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+  if (!w.ReactNativeWebView && typeof n.share === 'function') {
+    try {
+      await n.share({ text });
+      return 'shared';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'failed';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    return 'failed';
+  }
 }
