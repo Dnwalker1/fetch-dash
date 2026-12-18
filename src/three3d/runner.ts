@@ -279,8 +279,11 @@ function placeDeco(d: Deco, z: number) {
     : side * (PATH_W / 2 + (near ? 0.9 + Math.random() * 0.6 : 3 + Math.random() * 14));
   d.z = z;
   d.obj.position.set(x, 0, z);
-  // (the gopher's hole turns up only now and then)
-  if (d.obj.userData.rare) d.obj.visible = Math.random() < 0.35;
+  // (the gopher's hole turns up only now and then, close to the trail so the gopher is easy to see)
+  if (d.obj.userData.rare) {
+    d.obj.visible = Math.random() < 0.35;
+    d.obj.position.x = Math.sign(x) * (PATH_W / 2 + 1.1);
+  }
   // (low bushes in front of the trail in the side view stay small, so they never fill the screen)
   const base = (d.obj.userData.scale0 ??= d.obj.scale.clone()) as THREE.Vector3;
   d.obj.scale.copy(base).multiplyScalar(side > 0 && view === 'side' ? 0.55 : 1);
@@ -544,7 +547,7 @@ let squirrelMixer: THREE.AnimationMixer | null = null;
 loadGlb(`${MODELS_BASE}squirrel.glb`, 'fd_squirrel').then((g) => {
   const m = g.scene;
   const box = new THREE.Box3().setFromObject(m);
-  const k = 0.62 / (box.max.y - box.min.y); // (game size: easy to spot, like the painted one)
+  const k = 0.8 / (box.max.y - box.min.y); // (game size: easy to spot, like the painted one)
   m.scale.setScalar(k);
   m.position.y = -box.min.y * k - 0.35; // (the group rides 0.35 up for the card's hop)
   m.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
@@ -587,17 +590,18 @@ function butterfly(): THREE.Object3D {
 function gopherHole(): THREE.Object3D | null {
   // (the hole keeps its own shape: sized by its width, never stretched)
   const ds = PROPS.den?.userData.size as THREE.Vector3 | undefined;
-  const den = ds ? prop('den', (1.1 * ds.y) / ds.x) : null, gopher = prop('gopher', 0.5);
+  const den = ds ? prop('den', (1.7 * ds.y) / ds.x) : null, gopher = prop('gopher', 0.9);
   if (!den || !gopher) return null;
   const g = new THREE.Group();
   g.add(den, gopher);
   g.userData.rare = true;
   const seed = Math.random() * 10;
   g.userData.live = (t: number) => {
-    // up for a look round, then back down the hole: once in a while, not all the time
-    const c = (t * 0.12 + seed) % 1;
-    const up = c < 0.15 ? c / 0.15 : c < 0.6 ? 1 : c < 0.7 ? 1 - (c - 0.6) / 0.1 : 0;
-    gopher.position.y = -0.5 + up * 0.55;
+    // pops up as the pet comes along (its hole only turns up now and then), looks round, and
+    // ducks back down just before the pet goes by
+    const z = g.position.z;
+    const up = THREE.MathUtils.clamp((z + 38) / 4, 0, 1) * THREE.MathUtils.clamp(-z / 2, 0, 1);
+    gopher.position.y = -0.9 + up * 0.95;
     gopher.visible = up > 0.02;
     gopher.rotation.y = Math.sin(t * 1.5 + seed) * 0.6;
   };
@@ -912,19 +916,27 @@ function update(dt: number) {
   if (S.squirrelT < 0) {
     S.squirrelIn -= dt;
     if (S.squirrelIn <= 0 && left > 60) {
-      S.squirrelT = 0; S.called = false; S.squirrelSide = side() ? -1 : Math.random() < 0.5 ? -1 : 1; squirrel.visible = true;
+      // it comes out of the park on the left (behind the trail from the side) and runs across the trail
+      // ahead of the pet, off the bottom right of the screen
+      S.squirrelT = 0; S.called = false; S.squirrelSide = -1; squirrel.visible = true;
+      squirrel.position.set(-(PATH_W / 2 + 2.5), 0.35, side() ? -5 : -11);
       pop('Squirrel! Swipe up ↑');
     }
   } else {
     S.squirrelT += dt;
-    const p = Math.min(1, S.squirrelT / T.squirrelWarnS);
-    squirrel.position.set(S.squirrelSide * (PATH_W / 2 + 2.5 - p * 2.2), 0.35 + (squirrelMixer ? 0 : Math.abs(Math.sin(S.squirrelT * 12)) * 0.15), -9 + S.squirrelT * 1.5);
-    // (the model runs in toward the trail; Meshy models face +Z)
-    squirrel.rotation.y = p < 1 ? -S.squirrelSide * Math.PI / 2 : 0;
+    // It runs on the ground, so the trail carries it toward the camera like everything else (step), while
+    // it dashes across (vx) and keeps running ahead (vz): from behind it drifts slowly back past the pet;
+    // from the side it keeps just ahead of the pet and runs out of the screen toward the camera.
+    const vx = side() ? 4.6 : 3.6, vz = side() ? -(S.speed + 0.3) : -(S.speed - 3.2);
+    squirrel.position.x += vx * dt;
+    squirrel.position.z += step + vz * dt;
+    squirrel.position.y = 0.35 + (squirrelMixer ? 0 : Math.abs(Math.sin(S.squirrelT * 12)) * 0.15);
+    // (faces the way it runs over the ground; Meshy models face +Z)
+    squirrel.rotation.y = Math.atan2(vx, vz);
     if (S.squirrelT >= T.squirrelWarnS && !S.called && S.distracted <= 0 && squirrel.visible) {
       S.distracted = 1.8; pop('Distracted!');
     }
-    if (S.squirrelT > T.squirrelWarnS + 1.2) {
+    if (squirrel.position.x > PATH_W / 2 + 5 || squirrel.position.z > 4) {
       squirrel.visible = false; S.squirrelT = -1;
       S.squirrelIn = T.squirrelEvery[0] + Math.random() * (T.squirrelEvery[1] - T.squirrelEvery[0]);
     }
@@ -1065,4 +1077,5 @@ export function can3d(): boolean {
 $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing) end(false, true); });
 (window as unknown as { __fd3d: typeof S }).__fd3d = S;
 // (for the screenshot checks: put treats or the bird in view)
-(window as unknown as { __fd3dTest: object }).__fd3dTest = { treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; } };
+(window as unknown as { __fd3dTest: object }).__fd3dTest = { treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; },
+  gopher: (z: number) => { const d = decos.find((e) => e.obj.userData.rare); if (d) { d.z = z; d.obj.position.z = z; d.obj.visible = true; } } };
