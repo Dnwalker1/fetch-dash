@@ -123,3 +123,9 @@ change lanes, swipe up or ↑ to call your pet back from a squirrel.
 
 Props are Meshy models made from the painted 2D props, at `public/art/3d/props/fdp_<name>.glb` (drawn stand-ins are used if missing). The pet is a rigged Meshy model at `public/art/3d/<name>.glb` (`?pet=<name>`, default `chihuahua`). Pet models are
 kept out of this public repo for now, like the props (see `.gitignore`); copy them in from the private notes before running it.
+
+The runner (`src/three3d/runner.ts`) is also played from the game itself: on the trail map, Level 1 gets a **3D ▶**
+button next to Play for a dog (the chihuahua model, side view). The run saves stars, treats and best score like a 2D
+run and ends on the usual end card (`GameScene.run3d` / `finish3d`). three.js loads only when a 3D run starts (its own
+chunk on the web). The button is hidden unless the device has been opened once with `?3d=1` (`?3d=0` hides it again),
+because the models aren't in the builds yet.

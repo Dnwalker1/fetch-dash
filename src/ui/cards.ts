@@ -119,6 +119,10 @@ export interface CardHost {
   playDaily?(): void;
   /** Starts the Boss Tower climb (tower.ts), from its last checkpoint. */
   playTower?(): void;
+  /** Whether a level has a 3D version for this pet (the 3D test, Park Trail first). */
+  has3d?(level: number): boolean;
+  /** Starts the 3D version of a level. */
+  play3d?(level: number): void;
 }
 
 export interface BonusResult {
@@ -2426,6 +2430,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
       </div>
       <div class="mapfoot">
         <div class="info"></div>
+        <button class="btn navy play3d" hidden>3D ▶</button>
         <button class="btn primary play"></button>
       </div>
     </div>`,
@@ -2442,6 +2447,11 @@ export function openMap(host: CardHost, worldIx?: number): void {
     if (bonusPick && host.playBonus) return host.playBonus(bonusPick);
     host.progress().current = levelPick;
     host.play(levelPick);
+  };
+  // The 3D version of the picked level (the 3D test: Park Trail, pets with a model), next to Play
+  const show3d = (id?: number) => {
+    const b = r.querySelector<HTMLButtonElement>('.play3d');
+    if (b) b.hidden = !(id !== undefined && host.play3d && id <= host.progress().unlocked && host.has3d?.(id));
   };
   const standPet = (at: { x: number; y: number }) => {
     const pet = r.querySelector<HTMLElement>('.mappet');
@@ -2462,6 +2472,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
     if (!b) return;
     bossPick = id;
     bonusPick = undefined;
+    show3d();
     highlight(undefined, undefined, id);
     standPet(bossAt.get(id)!);
     const beaten = bossBeaten(host.progress(), b);
@@ -2489,6 +2500,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
   const pickBonus = (after: number) => {
     bossPick = undefined;
     bonusPick = after;
+    show3d();
     highlight(undefined, after);
     standPet(bonusAt.get(after)!);
     const info = r.querySelector('.info');
@@ -2520,6 +2532,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
     }
     const play = r.querySelector('.play');
     if (play) play.textContent = `Play Level ${id} ▶`;
+    show3d(id);
   };
   // (the boss that's next stands out: the pet waits at its stop)
   // Opened from home: the player's place. Paging through the worlds with the
@@ -2549,6 +2562,10 @@ export function openMap(host: CardHost, worldIx?: number): void {
     b.addEventListener('click', () => (b.dataset.boss ? pickBoss(b.dataset.boss) : pickBonus(Number(b.dataset.after)))),
   );
   r.querySelector('.play')?.addEventListener('click', go);
+  r.querySelector('.play3d')?.addEventListener('click', () => {
+    host.progress().current = levelPick;
+    host.play3d?.(levelPick);
+  });
   setHomeShowing(true);
   r.querySelector('.homebtn')?.addEventListener('click', () => openHome(host));
   // Tap the small hero picture to see the whole portrait; tap again to close it

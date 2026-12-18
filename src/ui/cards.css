@@ -488,6 +488,8 @@
 #ui .mapfoot .info b { color: var(--navy); font-size: 1.05em; }
 #ui .mapfoot .info small { flex-basis: 100%; color: var(--slate); }
 #ui .mapfoot .play { flex: none; min-width: 11em; }
+#ui .mapfoot .play3d { flex: none; }
+#ui .mapfoot .play3d[hidden] { display: none; }
 
 /* End of a bonus round */
 #ui .tally { list-style: none; margin: 0.5em 0 0; padding: 0; }
