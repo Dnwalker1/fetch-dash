@@ -17,10 +17,13 @@ that repo into this one.
 - `npm run build:app`: type check and the phone build (`dist-app/`, one classic script, because
   phones load the game from `file://`).
 - `npm run test:wix`: tests for the Wix backend pieces in `wix-backend/`.
-- Smoke test (comes with PR 73, `tools/smoke.mjs`): `npm run smoke` plays every level, boss
+- `npm run smoke` (`tools/smoke.mjs`) plays every level, boss
   chase, bonus game and the tower for a few seconds in a headless browser and fails on any page
   error; `npm run smoke -- --quick` for a short run. Needs Playwright's Chromium. CI runs it on
   every pull request (`.github/workflows/smoke-test.yml`).
+- `npm run check-events`: checks the seasonal event packs in `hosting/public/events/`.
+- 3D test slice: with `npm run dev` running, open http://localhost:5173/3d.html
+  (`?pet=<name>` for another model in `public/art/3d/`).
 - Phone app, from `mobile/`: `npm run game` bundles the web game into `mobile/game/` (not
   committed), `npm start` runs it in Expo, `npm run typecheck`. See `mobile/README.md`.
 
@@ -30,18 +33,21 @@ that repo into this one.
 - `src/levels.ts` levels and `WORLDS`; `src/bosses.ts`, `src/tower.ts`, `src/challenges.ts`,
   `src/missions.ts`, `src/daily.ts`, `src/awards.ts` game systems.
 - `src/scenes/`: `GameScene.ts` (the run), `horizon.ts` (runs into the screen), `BonusScene.ts`,
-  `TowerScene.ts`, `MiniScene.ts`, `SkyScene.ts`. PR 73 splits `GameScene.ts` into
-  `src/scenes/game/` (boss chase, swim, tunnels, rides, powers, tutorial and more).
+  `TowerScene.ts`, `MiniScene.ts`, `SkyScene.ts`; `src/scenes/game/` holds the parts split out of
+  `GameScene.ts` (boss chase, swim, tunnels, rides, powers, tutorial, endless, season and more).
+- `3d.html` + `src/three3d/` the three.js 3D test (Park Trail). Pet `.glb` models in
+  `public/art/3d/` are gitignored: they come from photos and stay out of this public repo.
 - `src/art/` art painted in code and the painted-art loaders; `public/art/` painted
   backgrounds and sprites; `src/ui/` cards and screens; `src/hero/` hero portraits;
   `src/mypet/` My Pet (the pet made from the player's photo); `src/wardrobe.ts`, `src/store.ts`,
   `src/ads.ts`, `src/analytics.ts`, `src/remote.ts`, `src/cloudSave.ts`.
 - `mobile/` the Expo app (WebView around the game, ads, analytics, store, Play Games / Game
-  Center); `.github/workflows/` the Android and iOS EAS build workflows (started by hand).
+  Center); `.github/workflows/` the Android and iOS EAS build workflows (started by hand), the
+  smoke test, and the `hosting/` deploy (runs when `hosting/` changes on `main`).
 - `wix-backend/` the public, testable pieces of the goodwookie.com backend (the rest lives only
-  on the Wix site). `hosting/` the Firebase Hosting site for `app-ads.txt`. `site/` the Fetch
+  on the Wix site). `hosting/` the Firebase Hosting site (`app-ads.txt`, seasonal event packs). `site/` the Fetch
   Dash web page kit. `tools/` art and pet-making scripts (`tools/mypet/`, `tools/wardrobe/`,
-  `play-games-pack.mjs`). `docs/` how each feature works.
+  `tools/render3d/` 3D model to sprite sheets, `play-games-pack.mjs`). `docs/` how each feature works.
 
 ## Standing rules (Don's)
 - **No Expo (EAS) build without Don's OK for that build.** Batch changes; at most one build round
