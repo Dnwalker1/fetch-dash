@@ -790,7 +790,7 @@ function reset() {
     y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, calls: 0, treatsGot: 0, treatsAll: 0,
     nextSpawn: 30, ballSpawned: false, squirrelIn: T.firstSquirrelS, squirrelT: -1, called: false, distracted: 0, shake: 0,
   });
-  ball.visible = false;
+  ball.visible = false; caught = false; ball.scale.setScalar(1);
   squirrel.visible = false;
   while (S.nextSpawn < T.spawnAhead) { spawn(-S.nextSpawn); S.nextSpawn += gap(); }
   hud();
@@ -875,6 +875,7 @@ let finished: ((r: Result3d) => void) | null = null;
 function end(win: boolean, quit = false) {
   if (S.over) return;
   S.playing = false; S.over = true;
+  if (model) model.visible = true; // (never left blinking after a late bump)
   const r: Result3d = {
     won: win, quit, reason: win ? 'Caught the ball' : quit ? 'Quit' : 'Three bumps', meters: Math.min(T.goal, Math.round(S.dist)),
     treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls,
@@ -885,10 +886,23 @@ function end(win: boolean, quit = false) {
   setTimeout(() => done?.(r), quit ? 0 : win ? 900 : 600);
 }
 
+/** The caught ball in the pet's mouth: at the jaw, a little in front of it. */
+const BALL_HELD = 0.32;
+const mouth = new THREE.Vector3();
+function holdBall() {
+  const jaw = model?.getObjectByName('jaw') ?? model?.getObjectByName('jaw_01') ?? model?.getObjectByName('head');
+  if (jaw) jaw.getWorldPosition(mouth);
+  else mouth.set(S.x, T.petH * 0.75, -0.35);
+  ball.scale.setScalar(BALL_HELD);
+  ball.position.set(mouth.x, Math.max(0.12, mouth.y - 0.04), mouth.z - 0.1);
+}
+let caught = false;
+
 function update(dt: number) {
   if (mixer) mixer.update(dt);
   squirrelMixer?.update(dt);
   if (popTimer > 0 && (popTimer -= dt) <= 0) $('pop').style.opacity = '0';
+  if (caught && ball.visible) holdBall();
   if (!S.playing) return;
   S.time += dt;
   const target = Math.min(T.speedMax, T.speedStart + S.time * T.speedGain);
@@ -934,7 +948,10 @@ function update(dt: number) {
   }
   if (!S.ballSpawned && left < T.spawnAhead) { S.ballSpawned = true; ball.visible = true; }
   if (ball.visible) {
-    ball.position.set(THREE.MathUtils.lerp(ball.position.x, S.x, 0.05), 0.4 + Math.abs(Math.sin(S.time * 5)) * 0.35, -left);
+    // (big enough to spot far down the trail, tennis-ball size by the time the pet reaches it)
+    const near = THREE.MathUtils.clamp(left / 10, 0, 1);
+    ball.scale.setScalar(BALL_HELD + (1 - BALL_HELD) * near);
+    ball.position.set(THREE.MathUtils.lerp(ball.position.x, S.x, 0.08), 0.15 + near * 0.25 + Math.abs(Math.sin(S.time * 5)) * 0.35 * near, -left);
     ball.rotation.x -= dt * 6;
   }
 
@@ -988,7 +1005,7 @@ function update(dt: number) {
     }
   }
 
-  if (left <= 0) { S.bonus += 100; S.score += 100; hud(); end(true); return; }
+  if (left <= 0) { S.bonus += 100; S.score += 100; hud(); caught = true; holdBall(); end(true); return; }
   hud();
 }
 
