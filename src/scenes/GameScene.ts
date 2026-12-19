@@ -25,6 +25,8 @@ import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queue
 import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
 import type { Result3d } from '../three3d/runner';
+import { level3d } from '../three3d/levels3d';
+import { BOSS_LEVEL3D, toBoss3d } from '../three3d/boss3d';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
 import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
@@ -50,7 +52,7 @@ import { paintStreetArt, paintZoneArt } from '../art/horizon3d';
 import { RIDE, type RideDef } from '../rides';
 import { recordRun } from '../awards';
 import { BOSS_TAGS, armBoss, bossAfter, bossArt, bossBeaten, bossById, type BossDef } from '../bosses';
-import { AFTER_ROCK, Body, BossFight, CALM_AFTER_MS, CHASERS, COYOTE_MS, DEN_H_OF, DEN_SCALE, Distraction, FINISH_CLEAR_PX, FINISH_STOP_S, FLAT_HIT_H, FLYERS, Greet, HELMET, HITBOX, HORIZON_MIN, Img, JUMP_BUFFER_MS, JUMP_CUT, JUMP_FLOAT, JUMP_FLOAT_MS, JUMP_MIN_MS, LAND_AFTER, LAND_REACT_S, Ledge, OBSTACLES, ObstacleDef, PAWS, PET_COLOR, POWER_FIRST_M, Rect, SLOPE_SPEEDUP, SNIFF_REACH, SNIFF_SNAP, STEER, STUMBLE_SAFE_MS, SURFACE_Y, SWIM_ART_LINE, SWIPE_PX, SniffPrize, State, TRAIL_HAZE, TREAT_HIT, TREE_FLAT, TREE_LEAD, TREE_ORIGIN, TUTORIAL_OBSTACLES, Tutorial, Water, bigTapArea, dim, luma, posesFor, queueLevel } from './game/shared';
+import { AFTER_ROCK, BOSS_TAG_BONUS, Body, BossFight, CALM_AFTER_MS, CHASERS, COYOTE_MS, DEN_H_OF, DEN_SCALE, Distraction, FINISH_CLEAR_PX, FINISH_STOP_S, FLAT_HIT_H, FLYERS, Greet, HELMET, HITBOX, HORIZON_MIN, Img, JUMP_BUFFER_MS, JUMP_CUT, JUMP_FLOAT, JUMP_FLOAT_MS, JUMP_MIN_MS, LAND_AFTER, LAND_REACT_S, Ledge, OBSTACLES, ObstacleDef, PAWS, PET_COLOR, POWER_FIRST_M, Rect, SLOPE_SPEEDUP, SNIFF_REACH, SNIFF_SNAP, STEER, STUMBLE_SAFE_MS, SURFACE_Y, SWIM_ART_LINE, SWIPE_PX, SniffPrize, State, TRAIL_HAZE, TREAT_HIT, TREE_FLAT, TREE_LEAD, TREE_ORIGIN, TUTORIAL_OBSTACLES, Tutorial, Water, bigTapArea, dim, luma, posesFor, queueLevel } from './game/shared';
 
 // The play-style files (src/scenes/game/): their methods are GameScene's own.
 import { swim } from './game/swim';
@@ -1015,6 +1017,15 @@ export class GameScene extends Phaser.Scene {
         this.scene.restart({ endless: true, auto: true });
       },
       has3d: (lvl) => has3d(lvl, this.choice),
+      play3dBoss: (id) => {
+        const b = bossById(id);
+        if (!b) return;
+        closeCards();
+        this.progress.current = b.after;
+        saveProgress(this.progress);
+        savePet(this.choice);
+        this.scene.restart({ level: b.after, boss: id, auto: true, three: true });
+      },
       play3d: (lvl) => {
         closeCards();
         this.progress.current = lvl;
@@ -1468,27 +1479,49 @@ export class GameScene extends Phaser.Scene {
     else music.playLevel(this.level.art);
   }
 
-  // ---------- 3D runs (src/three3d/, a test for now: Park Trail, dogs) ----------
+  // ---------- 3D runs (src/three3d/, a test for now: World 1 and Bandit, dogs) ----------
 
-  /** Plays this level in 3D over the scene, then saves the run and shows the usual end card. */
+  /** Plays this level (or its boss chase) in 3D over the scene, then saves the run and shows the usual end card. */
   private run3d(): void {
     const pet = pet3d(this.choice);
     if (!pet || this.state !== 'ready') return;
     this.state = 'over';
     this.scene.pause();
-    music.playLevel(this.level.art);
+    const boss = this.boss?.def;
+    if (boss) music.playBoss(boss.id);
+    else music.playLevel(this.level.art);
     import('../three3d/runner')
       .then(async (m) => {
-        const r = await m.play3d({ view: 'side', pet, goal: this.level.goalMeters });
+        const r = boss
+          ? await m.play3d({ level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
+          : await m.play3d({ level: this.level.art, pet, goal: this.level.goalMeters });
         m.hide3d();
         this.scene.resume();
-        this.finish3d(r);
+        if (boss) this.finishBoss3d(r);
+        else this.finish3d(r);
       })
       .catch((e) => {
         console.error(e);
         this.scene.resume();
-        this.scene.restart({ level: this.level.id, auto: true });
+        this.scene.restart({ level: this.level.id, boss: boss?.id, auto: true });
       });
+  }
+
+  /** The end of a 3D boss chase: the same saving and end card as the 2D chase (endBoss). */
+  private finishBoss3d(r: Result3d): void {
+    const b = this.boss!;
+    if (r.quit) {
+      this.scene.restart({ level: this.level.id, boss: b.def.id, auto: true });
+      return;
+    }
+    music.stopMusic(r.won ? 0.3 : 0.15);
+    b.tags = r.tags;
+    this.treatCount = r.treats;
+    this.treatsSpawned = r.treatsTotal;
+    this.bumped = r.bumps > 0;
+    this.distancePx = r.meters * SCORE.pixelsPerMeter;
+    this.bonus = r.tags * BOSS_TAG_BONUS;
+    this.endBoss(r.won ? 'Got the ball back' : `${b.def.short} got away!`, r.won, true);
   }
 
   /** The end of a 3D run: the same saving and end card as a 2D run (see endRun). */
@@ -3832,8 +3865,8 @@ function testing3d(): boolean {
     return false;
   }
 }
-/** Whether a level can be played in 3D on this device for this pet (Park Trail only, for now). */
-function has3d(level: number, c: PetChoice): boolean {
+/** Whether a level can be played in 3D on this device for this pet (World 1, for now), or a boss chased. */
+function has3d(level: number | string, c: PetChoice): boolean {
   if (!testing3d()) return false;
   if (webgl2 === undefined) {
     try {
@@ -3842,5 +3875,5 @@ function has3d(level: number, c: PetChoice): boolean {
       webgl2 = false;
     }
   }
-  return webgl2 && levelById(level).art === 1 && !!pet3d(c);
+  return webgl2 && !!pet3d(c) && (typeof level === 'string' ? BOSS_LEVEL3D[level] !== undefined : !!level3d(levelById(level).art));
 }

@@ -1,0 +1,36 @@
+# 3D World 1: Hometown in 3D (December 2026)
+
+All five Hometown levels and the Bandit chase have a 3D version, played from the trail map's
+"3D ▶" button (test builds and `?3d=1` only; dogs only, as the chihuahua, for now). 2D stays the
+default. Test page: `3d.html` (all five levels and the chase, either camera).
+
+| Level | Camera | What's 3D about it |
+| --- | --- | --- |
+| 1 Park Trail | side | as before |
+| 2 Dog Show Agility | behind | mown show ring with chalk lines, white show fence and grandstands along the course; bar jumps, tyres (jump through), weave poles down a lane (change lanes), tunnels (slide through), cones |
+| 3 Open Meadow | behind | the trail bends left and right ahead, gentle real hills, springboards (run up one for a big jump) |
+| 4 Hilltop Trail | side | real hills up to 4 m: slower uphill, faster down, the pet tips with the slope |
+| 5 Main Street | behind | dusk: shop fronts both sides, street lamps, people on the sidewalk; trash cans, hydrants, signs, mailboxes, cones, awnings (slide under) |
+| Bandit chase | side | Bandit rides his cart ahead throwing lids (jump the rolling ones, slide under the flying ones) and peels; when he's dizzy he drifts back: jump into him. 3 tags and he drops the ball |
+
+## Code
+
+- `src/three3d/levels3d.ts`: one entry per level (by art number): camera, sky, ground, faraway
+  hills, haze, light, obstacle mix, scenery, painted rows along the trail, critter, hills, bends,
+  springboards. A new world is mostly a new entry here.
+- `src/three3d/runner.ts`: draws and plays them. `KINDS` says how each obstacle is drawn and cleared
+  (jump, slide, either, flat, change lanes). Anything without a Meshy model is Elon's 2D painting
+  stood up on a card facing the camera (`paintedCard`), so a level plays before its models exist; a
+  model takes over once it is on the models site.
+- Boss chase: "a boss chase" section of runner.ts; `src/three3d/boss3d.ts` passes a boss from
+  `bosses.ts` (`BOSS_LEVEL3D` says which 3D level it runs on). GameScene `run3d` / `finishBoss3d`
+  save it like the 2D chase (`endBoss`).
+- Screenshots: `npm run dev`, then `node tools/shots3d/shots.mjs /tmp/shots` (needs Playwright).
+  `DIST=150` starts each run 150 m in (to see the hills). The page has a test bot (`window.__fd3dBot`)
+  and `window.__fd3dTest.spawn(kind, z)` to put one obstacle in front of the pet.
+
+## Models still to make (Meshy, from the paintings)
+
+Obstacles: agility bar, tyre, cone, log, stump, trash can, hydrant, sign, mailbox. Scenery: street
+lamp. Critters (rigged, running): rabbit, street cat. Boss: Bandit in his cart, the lid, the peel.
+The weave poles, tunnel, awning and springboard are made in code and can stay that way.

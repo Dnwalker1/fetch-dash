@@ -129,10 +129,12 @@ export interface CardHost {
   playTower?(): void;
   /** Races a friend's ghost (race.ts). */
   playRace?(code: string): void;
-  /** Whether a level has a 3D version for this pet (the 3D test, Park Trail first). */
-  has3d?(level: number): boolean;
+  /** Whether a level (or a boss chase, by the boss's id) has a 3D version for this pet (the 3D test: World 1 and Bandit). */
+  has3d?(level: number | string): boolean;
   /** Starts the 3D version of a level. */
   play3d?(level: number): void;
+  /** Starts a boss chase in 3D. */
+  play3dBoss?(id: string): void;
 }
 
 export interface BonusResult {
@@ -2654,9 +2656,10 @@ export function openMap(host: CardHost, worldIx?: number): void {
     host.play(levelPick);
   };
   // The 3D version of the picked level (the 3D test: Park Trail, pets with a model), next to Play
-  const show3d = (id?: number) => {
+  const show3d = (id?: number | string) => {
     const b = r.querySelector<HTMLButtonElement>('.play3d');
-    if (b) b.hidden = !(id !== undefined && host.play3d && id <= host.progress().unlocked && host.has3d?.(id));
+    const open = typeof id === 'string' ? !!host.play3dBoss : id !== undefined && !!host.play3d && id <= host.progress().unlocked;
+    if (b) b.hidden = !(id !== undefined && open && host.has3d?.(id));
   };
   const standPet = (at: { x: number; y: number }) => {
     const pet = r.querySelector<HTMLElement>('.mappet');
@@ -2677,7 +2680,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
     if (!b) return;
     bossPick = id;
     bonusPick = undefined;
-    show3d();
+    show3d(id);
     highlight(undefined, undefined, id);
     standPet(bossAt.get(id)!);
     const beaten = bossBeaten(host.progress(), b);
@@ -2687,6 +2690,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
       // lost the last chase: back to the level before, where the boss steals the ball again
       const before = levelById(b.after);
       bossPick = undefined;
+      show3d(b.after);
       host.progress().current = b.after;
       levelPick = b.after;
       if (info) {
@@ -2768,6 +2772,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
   );
   r.querySelector('.play')?.addEventListener('click', go);
   r.querySelector('.play3d')?.addEventListener('click', () => {
+    if (bossPick) return host.play3dBoss?.(bossPick);
     host.progress().current = levelPick;
     host.play3d?.(levelPick);
   });
