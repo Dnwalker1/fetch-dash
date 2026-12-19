@@ -230,8 +230,12 @@ function tree(): THREE.Object3D {
   for (const [n, lo, hi, w] of kinds) {
     if (r < 0 || (r -= w) >= 0) continue;
     const o = prop(n, lo + Math.random() * (hi - lo))!;
+    const size = PROPS[n].userData.size as THREE.Vector3;
     o.scale.x *= 0.9 + Math.random() * 0.2;
-    o.scale.z = o.scale.x;
+    // (made from one painting, these trees are thinner front to back: fill them out a little and
+    // keep their broad side to the camera)
+    o.scale.z = o.scale.x * Math.min(1.8, size.x / size.z);
+    o.userData.flat = true;
     return o;
   }
   const src = tintedTree(Math.floor(Math.random() * TREE_TINTS.length));
@@ -326,7 +330,9 @@ function placeDeco(d: Deco, z: number) {
   // (low bushes in front of the trail in the side view stay small, so they never fill the screen)
   const base = (d.obj.userData.scale0 ??= d.obj.scale.clone()) as THREE.Vector3;
   d.obj.scale.copy(base).multiplyScalar(side > 0 && view === 'side' ? 0.55 : 1);
-  d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.random() * 6.28;
+  d.obj.rotation.y = near ? (side > 0 ? -Math.PI / 2 : Math.PI / 2)
+    : d.obj.userData.flat ? (view === 'side' ? Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.7 + (Math.random() < 0.5 ? Math.PI : 0)
+    : Math.random() * 6.28;
 }
 function buildDecos() {
   const makers: [() => THREE.Object3D | null, number, boolean][] = [[tree, 34, false], [bush, 14, false], [lamp, 5, true], [bench, 4, true], [butterfly, 4, true], [gopherHole, 1, true]];
