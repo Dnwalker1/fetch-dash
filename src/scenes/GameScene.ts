@@ -33,7 +33,7 @@ import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
 import { openAgeGate } from '../ui/ageGate';
 import { checkBackup } from '../cloudSave';
 import { openWelcomeBack } from '../ui/cloudUi';
-import { SLOTH, SLOTH_RIDE, backSeat, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
+import { SLOTH, SLOTH_RIDE, backSeat, headTop, isChewy, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperShadeKey, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { tutorialDone } from '../tutorial';
@@ -3845,9 +3845,24 @@ export class GameScene extends Phaser.Scene {
 
 Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras, endless, season);
 
-/** The 3D model for a pet (the 3D test: every dog plays the chihuahua for now). */
+/**
+ * The stock 3D model for a pet (models site, <name>.glb): Chewy, ten popular breeds and the ginger cat.
+ * Pet maker bodies without their own model take the nearest look; any other look goes by size.
+ */
+const BREED_3D: Record<string, string> = {
+  lab: 'lab', golden: 'golden', setter: 'golden', spaniel: 'golden', athletic: 'lab',
+  gsd: 'gsd', collie: 'gsd', spitz: 'gsd', tibetan: 'doodle', lhasa: 'doodle',
+  frenchie: 'frenchie', pug: 'frenchie', bulldog: 'bulldog', bully: 'bulldog', mastiff: 'bulldog', dane: 'lab',
+  doodle: 'doodle', fluffy: 'doodle', doxie: 'doxie', beagle: 'beagle', walker: 'beagle', jrt: 'beagle',
+  terrier: 'beagle', bullterrier: 'bulldog', sighthound: 'gsd', afghan: 'golden',
+  corgi: 'corgi', smallsmooth: 'chihuahua', papillon: 'chihuahua',
+};
 function pet3d(c: PetChoice): string | undefined {
-  return c.species === 'dog' ? 'chihuahua' : undefined;
+  if (c.species === 'cat') return 'cat_ginger';
+  if (c.species !== 'dog') return undefined;
+  if (isChewy(c)) return 'chewy';
+  const b = c.dog?.breed ? BREED_3D[c.dog.breed] : undefined;
+  return b ?? (c.size === 'small' ? 'chihuahua' : c.size === 'large' ? 'lab' : 'beagle');
 }
 let webgl2: boolean | undefined;
 /**
