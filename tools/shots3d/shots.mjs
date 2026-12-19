@@ -19,12 +19,24 @@ page.on('pageerror', (e) => console.log('pageerror:', e.message));
 await page.goto(`${base}/3d.html`);
 await page.waitForSelector('button[data-v]', { timeout: 60000 });
 for (const [art, view] of runs) {
-  await page.click(`button[data-a="${art}"][data-v="${view}"]`);
+  await page.click(art === 'bandit' ? `button[data-boss="bandit"][data-v="${view}"]` : `button[data-a="${art}"][data-v="${view}"]`);
+  // (a boss chase opens on its intro card first)
+  if (art === 'bandit') { await page.waitForSelector('button.go', { timeout: 60000 }); await page.click('button.go'); }
   await page.waitForFunction(() => window.__fd3d?.playing, null, { timeout: 60000 });
   await page.evaluate(() => { const k = setInterval(() => { if (!window.__fd3d.playing) clearInterval(k); window.__fd3d.paws = 3; }, 100); });
   // DIST=<m>: start the run that far down the trail (to see the hills)
   if (process.env.DIST) await page.evaluate((d) => { window.__fd3d.dist = d; window.__fd3d.run = d; }, Number(process.env.DIST));
-  for (const t of [3, 7]) {
+  // SPAWN=cone,hydrant: instead, each of those obstacles just ahead, one at a time (to see them up close)
+  if (process.env.SPAWN) {
+    await page.waitForTimeout(2000);
+    for (const k of process.env.SPAWN.split(',')) {
+      await page.evaluate((n) => window.__fd3dTest.spawn(n, -9), k);
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: `${out}/l${art}-${view}-${k}.png` });
+      await page.waitForTimeout(1500);
+    }
+  }
+  for (const t of process.env.SPAWN ? [] : [3, 7]) {
     await page.waitForTimeout(t === 3 ? 3000 : 4000);
     await page.screenshot({ path: `${out}/l${art}-${view}-${t}s.png` });
   }

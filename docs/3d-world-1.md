@@ -29,8 +29,14 @@ default. Test page: `3d.html` (all five levels and the chase, either camera).
   `DIST=150` starts each run 150 m in (to see the hills). The page has a test bot (`window.__fd3dBot`)
   and `window.__fd3dTest.spawn(kind, z)` to put one obstacle in front of the pet.
 
-## Models still to make (Meshy, from the paintings)
+## Models
 
-Obstacles: agility bar, tyre, cone, log, stump, trash can, hydrant, sign, mailbox. Scenery: street
-lamp. Critters (rigged, running): rabbit, street cat. Boss: Bandit in his cart, the lid, the peel.
+All of World 1 has its Meshy models (Dec 19): the nine obstacles (`fdp_agility`, `tyre`, `cone`, `log`,
+`stump`, `trashcan`, `hydrant`, `sign`, `mailbox`), the street lamp (`fdp_streetlamp`), the rigged rabbit
+and cat (`rabbit.glb`, `cat.glb`, run clips) and Bandit's cart, lid and peel. Bandit himself stays a
+painting: the top of each pose sits in the 3D cart (`CART` in runner.ts), so his poses still show.
+Things with a front (agility jump, tyre, log, sign, mailbox, hydrant) keep it to the camera
+(`models(..., turn)`); `PROP_YAW` turns a model whose front faces another way.
 The weave poles, tunnel, awning and springboard are made in code and can stay that way.
+`SPAWN=cone,tyre node tools/shots3d/shots.mjs /tmp/shots 24,behind` photographs each one up close,
+and `bandit,side` the chase.

@@ -293,7 +293,11 @@ function faceCamera(o: THREE.Object3D) {
 // ---------- Meshy props (public/art/3d/props/fdp_<name>.glb, made from the painted 2D props) ----------
 // Each is wrapped so its feet are at y = 0 and it is centred; size is set where it is used.
 const PROPS: Record<string, THREE.Object3D> = {};
-const PROP_NAMES = ['fence', 'branch', 'tree', 'parktree', 'bush', 'lamp', 'rock', 'bench', 'bone', 'bird', 'gopher', 'den', 'pine', 'birch', 'oak', 'willow'];
+const PROP_NAMES = ['fence', 'branch', 'tree', 'parktree', 'bush', 'lamp', 'rock', 'bench', 'bone', 'bird', 'gopher', 'den', 'pine', 'birch', 'oak', 'willow',
+  // World 1 (Dec 19): obstacles, the street lamp, Bandit's cart and what he throws
+  'agility', 'tyre', 'cone', 'log', 'stump', 'trashcan', 'hydrant', 'sign', 'mailbox', 'streetlamp', 'cart', 'lid', 'peel'];
+/** Turn (radians) that brings a model's front round to face the camera in the behind view. */
+const PROP_YAW: Record<string, number> = {};
 /**
  * Where the models come from. Run locally: public/art/3d/ (copied in from the private notes).
  * Built game and app: downloaded from the 3D models site (Firebase Hosting, deployed from the
@@ -422,6 +426,10 @@ function lamp(): THREE.Object3D {
   shadowAll(g);
   return g;
 }
+/** Main Street's iron lamp post (Meshy), or Elon's painting on a card. */
+function streetLamp(): THREE.Object3D {
+  return prop('streetlamp', 3.2) ?? paintedCard('art/props/hz-lamp.webp', 3.2, 3.2 * 80 / 300);
+}
 function bench(): THREE.Object3D {
   const m = prop('bench', 0.95);
   if (m) return m;
@@ -485,7 +493,7 @@ function placeDeco(d: Deco, z: number) {
     : Math.random() * 6.28;
   faceCamera(d.obj);
 }
-const MAKERS: Record<string, () => THREE.Object3D | null> = { tree, bush, rock: boulder, lamp, bench, butterfly, gopher: gopherHole, roundtree: roundTree };
+const MAKERS: Record<string, () => THREE.Object3D | null> = { tree, bush, rock: boulder, lamp, streetlamp: streetLamp, bench, butterfly, gopher: gopherHole, roundtree: roundTree };
 /** The level's scenery (the last level's is taken away). */
 function buildDecos() {
   for (const d of decos) scene.remove(d.obj);
@@ -770,14 +778,17 @@ function cards(src: string, h: number, aspect: number, lanes: number): THREE.Obj
   }
   return g;
 }
-/** A Meshy prop in each lane it covers, or the painting on cards. */
-function models(name: string, h: number, lanes: number, card: () => THREE.Object3D): THREE.Object3D {
+/**
+ * A Meshy prop in each lane it covers, or the painting on cards. turn: true keeps its front to the camera
+ * (things with a face, like the agility jump), otherwise it stands at any angle. w: its width (m), stretched.
+ */
+function models(name: string, h: number, lanes: number, card: () => THREE.Object3D, turn = false, w?: number): THREE.Object3D {
   if (!PROPS[name]) return card();
   const g = new THREE.Group();
   for (let i = 0; i < lanes; i++) {
-    const o = prop(name, h)!;
+    const o = prop(name, h, w)!;
     o.position.x = (i - (lanes - 1) / 2) * T.laneW;
-    o.rotation.y = Math.random() * 6.28;
+    o.rotation.y = turn ? (PROP_YAW[name] ?? 0) + (side() ? Math.PI / 2 : 0) + (Math.random() - 0.5) * 0.3 : Math.random() * 6.28;
     g.add(o);
   }
   return g;
@@ -795,10 +806,10 @@ const KINDS: Record<Kind3d, KindDef> = {
   puddle: { clear: 'flat', two: 0.5, make: (n) => puddle(n) },
   branch: { clear: 'either', span: 'path', make: () => branch() },
   rock: { clear: 'jump', h: 0.45, make: (n) => models('rock', 0.55, n, () => cards('art/props/rock.webp', 0.55, 1.4, n)) },
-  log: { clear: 'jump', h: 0.4, two: 0.4, make: (n) => cards('art/props/log.webp', 0.5, 128 / 68, n) },
-  stump: { clear: 'jump', h: 0.4, make: (n) => cards('art/props/stump.webp', 0.55, 84 / 72, n) },
-  'agility-bar': { clear: 'jump', h: 0.5, wide: 0.35, make: (n) => cards('art/props/agility-bar.webp', 0.75, 148 / 92, n) },
-  tyre: { clear: 'jump', h: 0.3, make: (n) => cards('art/props/tyre.webp', 1.3, 132 / 152, n) },
+  log: { clear: 'jump', h: 0.4, two: 0.4, make: (n) => models('log', 0.45, n, () => cards('art/props/log.webp', 0.5, 128 / 68, n), true, 1.0) },
+  stump: { clear: 'jump', h: 0.4, make: (n) => models('stump', 0.5, n, () => cards('art/props/stump.webp', 0.55, 84 / 72, n)) },
+  'agility-bar': { clear: 'jump', h: 0.5, wide: 0.35, make: (n) => models('agility', 0.75, n, () => cards('art/props/agility-bar.webp', 0.75, 148 / 92, n), true, 1.2) },
+  tyre: { clear: 'jump', h: 0.3, make: (n) => models('tyre', 1.3, n, () => cards('art/props/tyre.webp', 1.3, 132 / 152, n), true) },
   weave: { clear: 'lane', two: 0.45, len: 4.2, make: (n) => {
     if (side()) return cards('art/props/weave.webp', 0.8, 192 / 84, 1);
     const g = new THREE.Group();
@@ -806,11 +817,11 @@ const KINDS: Record<Kind3d, KindDef> = {
     return g;
   } },
   'agility-tunnel': { clear: 'slide', span: 'path', len: 2.4, make: () => tunnel(2.4) },
-  cone: { clear: 'jump', h: 0.45, two: 0.3, make: (n) => cards('art/props/cone.webp', 0.62, 68 / 88, n) },
-  trashcan: { clear: 'jump', h: 0.55, make: (n) => cards('art/props/trashcan.webp', 0.8, 68 / 92, n) },
-  hydrant: { clear: 'jump', h: 0.45, make: (n) => cards('art/props/hydrant.webp', 0.66, 56 / 76, n) },
-  sign: { clear: 'jump', h: 0.55, make: (n) => cards('art/props/sign.webp', 0.95, 72 / 88, n) },
-  mailbox: { clear: 'jump', h: 0.6, make: (n) => cards('art/props/mailbox.webp', 0.95, 76 / 104, n) },
+  cone: { clear: 'jump', h: 0.45, two: 0.3, make: (n) => models('cone', 0.6, n, () => cards('art/props/cone.webp', 0.62, 68 / 88, n)) },
+  trashcan: { clear: 'jump', h: 0.55, make: (n) => models('trashcan', 0.75, n, () => cards('art/props/trashcan.webp', 0.8, 68 / 92, n)) },
+  hydrant: { clear: 'jump', h: 0.45, make: (n) => models('hydrant', 0.62, n, () => cards('art/props/hydrant.webp', 0.66, 56 / 76, n), true) },
+  sign: { clear: 'jump', h: 0.55, make: (n) => models('sign', 0.9, n, () => cards('art/props/sign.webp', 0.95, 72 / 88, n), true) },
+  mailbox: { clear: 'jump', h: 0.6, make: (n) => models('mailbox', 0.9, n, () => cards('art/props/mailbox.webp', 0.95, 76 / 104, n), true) },
   awning: { clear: 'slide', span: 'path', make: () => awning() },
 };
 
@@ -944,11 +955,12 @@ squirrelCard.position.y = 0.0;
 squirrel.add(squirrelCard);
 squirrel.visible = false;
 scene.add(squirrel);
-let squirrelMixer: THREE.AnimationMixer | null = null;
-let squirrelModel: THREE.Object3D | null = null;
-/** Puts the level's critter in the group: the squirrel model, or a painted card. */
+type Critter = keyof typeof CRITTER_ART;
+const critterModel: Partial<Record<Critter, THREE.Object3D>> = {};
+const critterMixer: Partial<Record<Critter, THREE.AnimationMixer>> = {};
+/** Puts the level's critter in the group: its Meshy model, or its painting on a card. */
 function setCritter() {
-  const model = L.critter === 'squirrel' ? squirrelModel : null;
+  const model = critterModel[L.critter];
   squirrel.clear();
   if (model) { squirrel.add(model); return; }
   squirrelCard.material.map = load(CRITTER_ART[L.critter]);
@@ -956,19 +968,28 @@ function setCritter() {
   squirrelCard.scale.set(L.critter === 'rabbit' ? 0.75 : 0.9, L.critter === 'rabbit' ? 0.68 : 0.65, 1);
   squirrel.add(squirrelCard);
 }
-loadGlb(`${MODELS_BASE}squirrel.glb`, 'fd_squirrel').then((g) => {
-  const m = g.scene;
-  const box = new THREE.Box3().setFromObject(m);
-  const k = 0.8 / (box.max.y - box.min.y); // (game size: easy to spot, like the painted one)
-  m.scale.setScalar(k);
-  m.position.y = -box.min.y * k - 0.35; // (the group rides 0.35 up for the card's hop)
-  m.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
-  squirrelModel = m;
-  setCritter();
-  squirrelMixer = new THREE.AnimationMixer(m);
-  const run = g.animations.find((a) => /run/i.test(a.name)) ?? g.animations[0];
-  if (run) squirrelMixer.clipAction(run).setEffectiveTimeScale(1.6).play();
-}).catch(() => { /* the painted card stays */ });
+// The rigged Meshy critters, each with a run clip. (Game sizes: easy to spot, like the painted ones.)
+const CRITTER_GLB: Record<Critter, { file: string; key: string; h: number; speed: number }> = {
+  squirrel: { file: 'squirrel.glb', key: 'fd_squirrel', h: 0.8, speed: 1.6 },
+  rabbit: { file: 'rabbit.glb', key: 'fd_rabbit', h: 0.7, speed: 1.5 },
+  cat: { file: 'cat.glb', key: 'fd_cat', h: 0.75, speed: 1.4 },
+};
+for (const [name, c] of Object.entries(CRITTER_GLB) as [Critter, typeof CRITTER_GLB[Critter]][]) {
+  loadGlb(`${MODELS_BASE}${c.file}`, c.key).then((g) => {
+    const m = g.scene;
+    const box = new THREE.Box3().setFromObject(m);
+    const k = c.h / (box.max.y - box.min.y);
+    m.scale.setScalar(k);
+    m.position.y = -box.min.y * k - 0.35; // (the group rides 0.35 up for the card's hop)
+    m.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    critterModel[name] = m;
+    if (L?.critter === name) setCritter();
+    const mixer = new THREE.AnimationMixer(m);
+    critterMixer[name] = mixer;
+    const run = g.animations.find((a) => /run/i.test(a.name)) ?? g.animations[0];
+    if (run) mixer.clipAction(run).setEffectiveTimeScale(c.speed).play();
+  }).catch(() => { /* the painted card stays */ });
+}
 
 // ---------- life in the park: butterflies, a gopher at its hole, a bird gliding over ----------
 const butterflyTex = load('art/critters/butterfly-top.webp');
@@ -1241,16 +1262,51 @@ const B = {
   tags: 0, plan: [] as BossThing[], t: 0, nextAt: 0, lastArrive: 0, until: 0, threwAt: -9, hitAt: -9, z: -6, x: 0, from: -6, to: -6, moveT: 1,
 };
 const bossHome = () => (side() ? -6.2 : -9);
+// With the Meshy cart, the painting shows only the boss down to the basket floor (the top CROP of it),
+// sitting in the 3D cart; without it, the whole painting, cart and all.
+// (cropX: the left part of the painting, the boss and tail, leaving out the painted cart's front end)
+const CART = { h: 1.05, crop: 0.62, cropX: 0.8, seat: 0.48, z: 0.1 };
+const cropped: Record<string, THREE.Texture> = {};
+let bossCart: THREE.Object3D | null = null;
 function bossArt(key: string) {
   const m = bossCard.material as THREE.MeshStandardMaterial;
-  const t = load(`art/boss/${key}.webp`);
+  let t = load(`art/boss/${key}.webp`);
+  if (bossCart?.visible) {
+    if (!cropped[key]) {
+      const c = cropped[key] = t.clone();
+      c.repeat.set(CART.cropX, CART.crop);
+      c.offset.set(0, 1 - CART.crop);
+      c.needsUpdate = true;
+    }
+    t = cropped[key];
+  }
   if (m.map !== t) { m.map = t; m.needsUpdate = true; }
+}
+/** Puts the cart model under the boss when it is a cart rider (Bandit) and the model has loaded. */
+function setBossCart(def: Boss3d) {
+  if (!bossCart && PROPS.cart) {
+    bossCart = prop('cart', CART.h);
+    if (bossCart) bossObj.add(bossCart);
+  }
+  const on = !!bossCart && def.art.ride.startsWith('bandit');
+  if (bossCart) {
+    bossCart.visible = on;
+    bossCart.rotation.y = side() ? -Math.PI / 2 : 0;
+  }
+  const H = 1.6;
+  if (on) {
+    const W = H * (347 / 374);
+    bossCard.scale.set(W * CART.cropX, H * CART.crop, 1);
+    bossCard.position.set(-W * (1 - CART.cropX) / 2, CART.seat + (H * CART.crop) / 2, CART.z);
+  } else {
+    bossCard.scale.set(H * (347 / 374), H, 1);
+    bossCard.position.set(0, H / 2, 0);
+  }
 }
 function startBoss(def: Boss3d) {
   Object.assign(B, { on: true, def, mode: 'wait', tags: 0, plan: [], t: 0, threwAt: -9, hitAt: -9, z: bossHome(), x: 0, from: bossHome(), to: bossHome(), moveT: 1 });
   // a painting 347 x 374: the cart and Bandit, about 1.6 m tall
-  bossCard.scale.set(1.6 * (347 / 374), 1.6, 1);
-  bossCard.position.y = 0.8;
+  setBossCart(def);
   bossArt(def.art.ride);
   faceCamera(bossObj);
   bossObj.position.set(0, 0, B.z);
@@ -1281,14 +1337,16 @@ function bossThrow(kind: BossThing) {
   const lane = side() ? 1 : S.lane;
   const h = kind === 'fly' ? 0.34 : kind === 'roll' ? 0.5 : 0.3;
   const aspect = kind === 'fly' ? 96 / 61 : kind === 'roll' ? 81 / 96 : 104 / 68;
-  const c = paintedCard(`art/boss/${d.things[kind]}.webp`, h, h * aspect);
-  const inner = c.children[0];
-  // (it spins about its middle as it rolls or flies)
-  const spin = new THREE.Group();
-  spin.position.y = (kind === 'fly' ? 0.85 : 0) + h / 2;
-  inner.position.y = 0;
-  spin.add(inner);
-  c.add(spin);
+  const c = thingModel(d.things[kind], kind) ?? paintedCard(`art/boss/${d.things[kind]}.webp`, h, h * aspect);
+  if (!c.userData.model) {
+    const inner = c.children[0];
+    // (it spins about its middle as it rolls or flies)
+    const spin = new THREE.Group();
+    spin.position.y = (kind === 'fly' ? 0.85 : 0) + h / 2;
+    inner.position.y = 0;
+    spin.add(inner);
+    c.add(spin);
+  }
   faceCamera(c);
   const z = B.z + 0.4;
   c.position.set(laneX(lane), 0, z);
@@ -1301,6 +1359,39 @@ function bossThrow(kind: BossThing) {
   B.lastArrive = B.t + -z / (S.speed + v);
   const [a, b] = d.phases[Math.min(B.tags, d.phases.length - 1)].gapMs;
   B.nextAt = B.t + (a + Math.random() * (b - a)) / 1000;
+}
+/** Bandit's Meshy lid and banana peel (other bosses' things stay painted until they have models). */
+const THING_MODEL: Record<string, string> = { 'boss-lid': 'lid', 'boss-lid-fly': 'lid', 'boss-peel': 'peel' };
+function thingModel(art: string, kind: BossThing): THREE.Object3D | null {
+  const name = THING_MODEL[art];
+  if (!name || !PROPS[name]) return null;
+  const size = PROPS[name].userData.size as THREE.Vector3;
+  const m = PROPS[name].clone();
+  const across = kind === 'drop' ? 0.62 : 0.55; // (m across)
+  m.scale.setScalar(across / Math.max(size.x, size.z));
+  const c = new THREE.Group();
+  c.userData.model = true;
+  const spin = new THREE.Group();
+  if (kind === 'roll') {
+    // stood on its edge, rolling: its middle at its radius
+    const tip = new THREE.Group();
+    m.position.y = -size.y * (m.scale.y) / 2;
+    tip.add(m);
+    tip.rotation.z = Math.PI / 2;
+    spin.add(tip);
+    spin.position.y = across / 2;
+    spin.userData.axis = 'x';
+  } else if (kind === 'fly') {
+    spin.add(m);
+    spin.position.y = 0.95;
+    spin.rotation.x = 0.25;
+    spin.userData.axis = 'y';
+  } else {
+    m.rotation.y = Math.random() * 6.28;
+    spin.add(m);
+  }
+  c.add(spin);
+  return c;
 }
 function bossDizzy() {
   const d = B.def!;
@@ -1437,7 +1528,7 @@ let caught = false;
 
 function update(dt: number) {
   if (mixer) mixer.update(dt);
-  squirrelMixer?.update(dt);
+  critterMixer[L.critter]?.update(dt);
   if (popTimer > 0 && (popTimer -= dt) <= 0) $('pop').style.opacity = '0';
   if (caught && ball.visible) holdBall();
   if (!S.playing) return;
@@ -1478,7 +1569,12 @@ function update(dt: number) {
   // move the world toward the pet, over the hills and round the bends
   for (const o of obstacles) {
     o.z += step + (o.v ?? 0) * dt;
-    if (o.v) o.obj.children[0].rotation.z -= dt * (o.kind === 'fly' ? 14 : 8);
+    if (o.v) {
+      const sp = o.obj.children[0];
+      if (sp.userData.axis === 'x') sp.rotation.x -= dt * 8; // (a lid rolling on its edge towards the pet)
+      else if (sp.userData.axis === 'y') sp.rotation.y += dt * 14; // (a lid sailing flat)
+      else sp.rotation.z -= dt * (o.kind === 'fly' ? 14 : 8);
+    }
     shapeAt(o.z);
     o.obj.position.set((o.obj.userData.x as number) + SH.x, SH.y, o.z);
   }

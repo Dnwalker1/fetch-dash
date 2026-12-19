@@ -17,7 +17,7 @@ export type Kind3d =
 
 /** Scenery by the trail: a made thing (runner.ts), or a painting on a card `h` m tall. */
 export type Deco3d =
-  | { make: 'tree' | 'bush' | 'rock' | 'lamp' | 'bench' | 'butterfly' | 'gopher' | 'roundtree'; n: number; near?: boolean }
+  | { make: 'tree' | 'bush' | 'rock' | 'lamp' | 'streetlamp' | 'bench' | 'butterfly' | 'gopher' | 'roundtree'; n: number; near?: boolean }
   | { card: string; h: number; aspect: number; n: number; near?: boolean; float?: number };
 
 /** A painted strip stood up along the trail, tile after tile (grandstands, shop fronts), `x` m from its middle. */
@@ -163,7 +163,7 @@ export const LEVELS3D: Level3d[] = [
     light: { sky: 0xffc8b0, ground: 0x6a5a70, hemi: 1.25, sun: 0xffa66a, sunI: 2.1, exposure: 1.0, sunPos: [-10, 6, -4] },
     obstacles: { trashcan: 22, hydrant: 22, sign: 14, awning: 22, cone: 10, mailbox: 10 },
     decos: [
-      { card: 'art/props/hz-lamp.webp', h: 3.2, aspect: 80 / 300, n: 8, near: true },
+      { make: 'streetlamp', n: 8, near: true },
       { make: 'bench', n: 4, near: true },
       { make: 'roundtree', n: 5, near: true },
       { card: 'art/critters/person-0.webp', h: 1.6, aspect: 0.547, n: 3, near: true },
