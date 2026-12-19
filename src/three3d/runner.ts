@@ -201,9 +201,36 @@ function prop(name: string, h: number, w?: number): THREE.Object3D | null {
   return o;
 }
 
+// Background trees: the round tree in several shades, sizes and shapes. (The park tree with the long
+// low branch is kept for the branch obstacle, so it never stands in the background.)
+const TREE_TINTS = [0xffffff, 0xd8f0c8, 0xfff0c8, 0xc8e0b8, 0xe8ffd8];
+const treeTinted: THREE.Object3D[] = [];
+function tintedTree(i: number): THREE.Object3D | null {
+  if (!PROPS.tree) return null;
+  if (!treeTinted[i]) {
+    const t = PROPS.tree.clone();
+    t.userData.size = PROPS.tree.userData.size;
+    if (i > 0) t.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      mat.color.multiply(new THREE.Color(TREE_TINTS[i]));
+      mesh.material = mat;
+    });
+    treeTinted[i] = t;
+  }
+  return treeTinted[i];
+}
 function tree(): THREE.Object3D {
-  const m = Math.random() < 0.7 ? prop('tree', 3.6 + Math.random() * 1.8) : prop('parktree', 4 + Math.random() * 1.5);
-  if (m) return m;
+  const src = tintedTree(Math.floor(Math.random() * TREE_TINTS.length));
+  if (src) {
+    const size = src.userData.size as THREE.Vector3;
+    const o = src.clone();
+    const k = (3.2 + Math.random() * 2.8) / size.y; // 3.2 to 6 m tall
+    const wide = 0.8 + Math.random() * 0.45; // narrow and upright to broad and spreading
+    o.scale.set(k * wide, k, k * wide);
+    return o;
+  }
   const g = new THREE.Group();
   const h = 2.2 + Math.random() * 1.6;
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, h, 8), M.bark);
@@ -408,8 +435,9 @@ function branch(): THREE.Object3D {
   if (PROPS.branch && PROPS.parktree) {
     // the painted branch across the trail, held up by a park tree on each side
     const near = side ? PATH_W / 2 + 0.3 : w / 2;
-    const b = prop('branch', 0.75, near + w / 2)!;
-    b.position.set((near - w / 2) / 2, 0.62, 0);
+    // (low and slim: the pet slides under it or jumps over it)
+    const b = prop('branch', 0.55, near + w / 2)!;
+    b.position.set((near - w / 2) / 2, 0.5, 0);
     g.add(b);
     for (const s of side ? [-1] : [-1, 1]) {
       const t = prop('tree', 4.2)!;
@@ -420,7 +448,7 @@ function branch(): THREE.Object3D {
   }
   const log = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, w, 10), M.bark);
   log.rotation.z = Math.PI / 2;
-  log.position.y = 0.82;
+  log.position.y = 0.7;
   g.add(log);
   for (let i = 0; i < 7; i++) {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 + Math.random() * 0.2, 1), [M.leaf, M.leaf2][i % 2]);
@@ -808,7 +836,7 @@ function hitTest(o: Obstacle): boolean {
   const half = (lanes * T.laneW) / 2 - 0.25;
   if (Math.abs(S.x - laneX(o.lane)) > half + 0.2) return false;
   if (o.kind === 'puddle') return S.y < 0.12;
-  if (o.kind === 'branch') return S.slideLeft <= 0 && S.y < 1.0;
+  if (o.kind === 'branch') return S.slideLeft <= 0 && S.y < 0.75; // (slide under it, or jump over it)
   return S.y < 0.5; // fences
 }
 
@@ -1078,4 +1106,5 @@ $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing)
 (window as unknown as { __fd3d: typeof S }).__fd3d = S;
 // (for the screenshot checks: put treats or the bird in view)
 (window as unknown as { __fd3dTest: object }).__fd3dTest = { treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; },
+  branch: (z: number) => { const r = Math.random; Math.random = () => 0.9; spawn(z); Math.random = r; return obstacles[obstacles.length - 1]; },
   gopher: (z: number) => { const d = decos.find((e) => e.obj.userData.rare); if (d) { d.z = z; d.obj.position.z = z; d.obj.visible = true; } } };
