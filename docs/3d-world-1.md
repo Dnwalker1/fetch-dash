@@ -40,3 +40,11 @@ Things with a front (agility jump, tyre, log, sign, mailbox, hydrant) keep it to
 The weave poles, tunnel, awning and springboard are made in code and can stay that way.
 `SPAWN=cone,tyre node tools/shots3d/shots.mjs /tmp/shots 24,behind` photographs each one up close,
 and `bandit,side` the chase.
+
+## Stock 3D pets
+
+Chewy and ten popular breeds (Lab, Golden, Shepherd, Frenchie, Doodle, Dachshund, Beagle, Bulldog,
+Corgi, ginger cat) plus the first chihuahua, all rigged Meshy quadrupeds with run clips, on the models
+site as `<name>.glb`. `pet3d` in GameScene.ts picks one: Chewy for Chewy, each pet maker body its nearest
+breed (`BREED_3D`), any other dog by size, every cat the ginger cat. Coats aren't matched yet. The test
+page (3d.html) has a pet picker. A long, low pet is sized by its length (`PET_LONG` in runner.ts).

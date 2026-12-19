@@ -5,20 +5,34 @@ import { LEVELS3D } from './levels3d';
 import type { Boss3d } from './runner';
 
 const q = new URLSearchParams(location.search);
-const pet = (q.get('pet') || 'chihuahua').replace(/[^a-z0-9_-]/gi, '');
+let pet = (q.get('pet') || 'chihuahua').replace(/[^a-z0-9_-]/gi, '');
+/** The stock 3D pets (models site <name>.glb), as the pet maker's bodies map to them. */
+const PETS: [string, string][] = [['chihuahua', 'Chihuahua'], ['chewy', 'Chewy'], ['lab', 'Lab'], ['golden', 'Golden'], ['gsd', 'Shepherd'],
+  ['frenchie', 'Frenchie'], ['doodle', 'Doodle'], ['doxie', 'Dachshund'], ['beagle', 'Beagle'], ['bulldog', 'Bulldog'], ['corgi', 'Corgi'], ['cat_ginger', 'Cat']];
 const NAMES: Record<number, string> = { 1: 'Park Trail', 24: 'Dog Show Agility', 13: 'Open Meadow', 2: 'Hilltop Trail', 4: 'Main Street' };
 const GOALS: Record<number, number> = { 1: 600, 24: 750, 13: 900, 2: 950, 4: 975 };
+
+document.head.insertAdjacentHTML('beforeend', '<style>.pets button.on { outline: 3px solid #ffd54a; }</style>');
 
 function choose(): void {
   card(
     `<h1>World 1 in 3D</h1>
     <p>Tap to jump · swipe down to slide · swipe up to call your pet back · swipe left/right for lanes (behind view).</p>
     <p>Keyboard: Space, ↓, ↑, ← →</p>
+    <p class="pets"><b>Pet:</b> ${PETS.map(([id, label]) => `<button data-pet="${id}"${id === pet ? ' class="on"' : ''}>${label}</button>`).join(' ')}</p>
     ${LEVELS3D.map((l, i) => `<p><b>${i + 1}. ${NAMES[l.art]}</b> <button data-a="${l.art}" data-v="${l.view}">Play (${l.view})</button>
       <button data-a="${l.art}" data-v="${l.view === 'side' ? 'behind' : 'side'}">${l.view === 'side' ? 'behind' : 'side'}</button></p>`).join('')}
     <p><b>Boss: Bandit</b> <button data-boss="bandit" data-v="side">Chase (side)</button> <button data-boss="bandit" data-v="behind">behind</button></p>`,
     '',
     () => undefined,
+  );
+  document.querySelectorAll<HTMLElement>('button[data-pet]').forEach((b) =>
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pet = b.dataset.pet!;
+      document.querySelectorAll('button[data-pet]').forEach((x) => x.classList.toggle('on', x === b));
+      preview3d({ level: 1, pet });
+    }),
   );
   document.querySelectorAll<HTMLElement>('button[data-v]').forEach((b) =>
     b.addEventListener('click', (e) => {

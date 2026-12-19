@@ -1088,13 +1088,16 @@ scene.add(blob);
 
 // A page that can't serve .glb files (the shared test link) sets window.__fdPetGlb
 // to the model as base64 in a script instead.
+// (only the chihuahua: the stock breeds come from the models site, or __fdGlb on the test link)
 function loadPet(name: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
-  const b64 = (window as unknown as { __fdPetGlb?: string }).__fdPetGlb;
+  const b64 = name === 'chihuahua' ? (window as unknown as { __fdPetGlb?: string }).__fdPetGlb : undefined;
   if (!b64) return loadGlb(`${MODELS_BASE}${name}.glb`, `fd_${name}`);
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   return new GLTFLoader().parseAsync(bin.buffer, '');
 }
 let petLoaded = '';
+/** A pet longer than 1 / PET_LONG times its height is sized by its length instead. */
+const PET_LONG = 0.6;
 const setPet = (name: string) => loadPet(name).then((g) => {
   if (model) pet.remove(model);
   pet.clear();
@@ -1103,7 +1106,8 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   petLoaded = name;
   model = g.scene;
   const box = new THREE.Box3().setFromObject(model);
-  baseScale = T.petH / (box.max.y - box.min.y);
+  // Sized by height, but a long, low pet (a dachshund) by its length, so it isn't huge from nose to tail
+  baseScale = T.petH / Math.max(box.max.y - box.min.y, (box.max.z - box.min.z) * PET_LONG);
   model.scale.setScalar(baseScale);
   model.rotation.y = Math.PI; // Meshy faces +Z; the trail runs to -Z
   model.position.y = modelY = -box.min.y * baseScale;
