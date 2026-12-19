@@ -5,5 +5,8 @@ dist-app
 .env.*.local
 play-games-pack/
 
+# 3D pet models made from players' or test photos stay out of this public repo
+public/art/3d/**/*.glb
+
 # Private notes repo, if cloned inside this folder by mistake
 fetch-dash-notes/

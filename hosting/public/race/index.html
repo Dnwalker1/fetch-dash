@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>A Fetch Dash race</title>
+<meta name="description" content="A friend challenged you to a race in Fetch Dash, the runner where your own pet is the hero." />
+<meta name="robots" content="noindex" />
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: linear-gradient(#9fd0ef, #d9f0c9 70%, #8cc06a); color: #16202a; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+  main { background: #fffaf0; border: 3px solid #c79a3e; border-radius: 18px; padding: 24px; margin: 16px; max-width: 420px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+  img { width: 80%; max-width: 300px; }
+  h1 { font-size: 1.4em; margin: .4em 0 .2em; }
+  .time { font-size: 2.2em; font-weight: 800; color: #a8315f; margin: .1em 0; }
+  .btn { display: block; margin: 12px auto 0; padding: 14px 18px; border-radius: 999px; background: #3f8a3a; color: #fff; font-weight: 700; font-size: 1.1em; text-decoration: none; }
+  .stores { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .stores a { color: #16202a; font-weight: 600; border: 2px solid #16202a; border-radius: 10px; padding: 8px 12px; text-decoration: none; font-size: .9em; }
+  small, .note { color: #4b5866; }
+  code { display: block; word-break: break-all; background: #fff; border: 1px dashed #c79a3e; border-radius: 8px; padding: 8px; margin-top: 6px; font-size: .85em; user-select: all; }
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.webp" alt="Fetch Dash" />
+  <div id="race" hidden>
+    <h1 id="who">Your friend challenged you!</h1>
+    <p id="where"></p>
+    <div class="time" id="time"></div>
+    <a class="btn" id="open" href="#">Race in Fetch Dash</a>
+    <p class="note">Don't have it yet? Get Fetch Dash, then come back and tap Race, or paste the code below in the game's Races card.</p>
+    <div class="stores">
+      <a href="https://play.google.com/store/apps/details?id=com.goodwookie.fetchdash">Google Play</a>
+      <a href="https://apps.apple.com/app/id6840098030">App Store</a>
+    </div>
+    <code id="code"></code>
+  </div>
+  <div id="bad" hidden>
+    <h1>This race link is broken</h1>
+    <p class="note">Ask your friend to send it again. It needs everything after the # sign.</p>
+    <a class="btn" href="https://www.goodwookie.com">goodwookie.com</a>
+  </div>
+</main>
+<script>
+// The race is in the link after the # (browsers never send that part to this
+// site). Same format as src/race.ts decodeRace; this page only reads it.
+var LEVELS = {"1":"Park Trail","2":"Dog Show Agility","3":"Open Meadow","4":"Hilltop Trail","5":"Main Street","6":"Sunset Beach","7":"Lake Crossing","8":"Fireworks Pier","9":"Coral Reef","10":"Rainy Riverside","11":"Desert Canyon","12":"Jungle Falls","13":"Rainforest Zip-line","14":"Thunderstorm Trail","15":"Blossom Garden","16":"Sunflower Road","17":"Sunny Farm","18":"Autumn Orchard","19":"Pumpkin Patch Night","20":"Mountain Switchbacks","21":"Burrow Run","22":"Snowy Night","23":"Ski Slope","24":"Frozen Pond","25":"Night Woods","26":"Print Shop","27":"Mine Cart Caverns","28":"City Rooftops","29":"Carnival Midway","30":"Canyon Highway","31":"Mars Dash","32":"Moon Run","33":"Ring Planet","34":"Comet Run","35":"Asteroid Belt"};
+var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function bytes(s) {
+  var out = [];
+  for (var i = 0; i < s.length; i += 4) {
+    var c = s.slice(i, i + 4), n = 0;
+    for (var k = 0; k < 4; k++) { var v = k < c.length ? B64.indexOf(c[k]) : 0; if (v < 0) return null; n = (n << 6) | v; }
+    var got = Math.floor(c.length * 6 / 8);
+    for (k = 0; k < got; k++) out.push((n >> (16 - 8 * k)) & 255);
+  }
+  return out;
+}
+function decode(code) {
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(code)) return null;
+  var b = bytes(code);
+  if (!b || b.length < 16 || b[0] !== 1) return null;
+  var check = b.pop(), sum = 7;
+  for (var i = 0; i < b.length; i++) sum = (sum + b[i]) & 255;
+  if (sum !== check) return null;
+  var len = b[14];
+  if (15 + len !== b.length) return null;
+  var name = '';
+  try { name = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(b.slice(15))); } catch (e) { return null; }
+  return { level: b[1], ms: ((b[2] << 16) | (b[3] << 8) | b[4]) * 10, name: name.replace(/[<>&"]/g, '') };
+}
+var code = location.hash.slice(1);
+var r = decode(code);
+if (r && LEVELS[r.level]) {
+  document.getElementById('race').hidden = false;
+  document.getElementById('who').textContent = (r.name || 'Your friend') + ' challenged you!';
+  document.getElementById('where').textContent = 'Level ' + r.level + ': ' + LEVELS[r.level] + '. Time to beat:';
+  document.getElementById('time').textContent = (r.ms / 1000).toFixed(1) + ' s';
+  document.getElementById('open').href = 'fetchdash://race#' + code;
+  document.getElementById('code').textContent = location.href;
+} else {
+  document.getElementById('bad').hidden = false;
+}
+</script>
+</body>
+</html>

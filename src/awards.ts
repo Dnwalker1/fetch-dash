@@ -25,8 +25,8 @@ import { allLetters, LEVELS, type Progress } from './levels';
 import { champion, starsEver } from './tower';
 
 export interface RunResult {
-  /** a trail, a boss chase, the Daily Trail, or the Boss Tower (tower.ts) */
-  mode: 'level' | 'boss' | 'daily' | 'tower';
+  /** a trail, a boss chase, the Daily Trail, the Boss Tower (tower.ts), or a Zoomies Run, the endless run (endless.ts) */
+  mode: 'level' | 'boss' | 'daily' | 'tower' | 'endless';
   level: number;
   boss?: string;
   won: boolean;
@@ -60,6 +60,8 @@ interface Stats {
   comeback: number;
   /** the best Daily Trail score today */
   daily?: { date: string; score: number };
+  /** the longest Zoomies Run today (endless.ts), in meters */
+  endless?: { date: string; meters: number };
 }
 
 interface Ctx {
@@ -136,6 +138,8 @@ export const BOARDS: BoardDef[] = [
   { key: 'daily_trail', name: 'Daily Trail', desc: "Today's best Daily Trail score", value: (c) => (c.s.daily?.date === today() ? c.s.daily.score : 0) },
   { key: 'treats_caught', name: 'Treats Caught', desc: 'Every treat caught since the start', value: (c) => c.s.treats },
   // (fewer seconds is better: set this one to "Smaller is better" in Play Console and App Store Connect)
+  // (today's longest; Play Games and Game Center keep the all-time best by themselves)
+  { key: 'zoomies_run', name: 'Zoomies Run', desc: "Today's longest Zoomies Run, in meters", value: (c) => (c.s.endless?.date === today() ? c.s.endless.meters : 0) },
   { key: 'tower_time', name: 'Tower Time', desc: 'Your fastest Boss Tower climb from the bottom in one go, in seconds', value: (c) => Math.ceil((c.p.tower?.bestMs ?? 0) / 1000) },
 ];
 
@@ -168,6 +172,7 @@ function load(p: Progress): Stats {
         bossLost: strs(raw.bossLost),
         comeback: num(raw.comeback),
         daily: raw.daily && typeof raw.daily.date === 'string' ? { date: raw.daily.date, score: num(raw.daily.score) } : undefined,
+        endless: raw.endless && typeof raw.endless.date === 'string' ? { date: raw.endless.date, meters: num(raw.endless.meters) } : undefined,
       };
     }
   } catch {
@@ -210,6 +215,10 @@ export function recordRun(p: Progress, r: RunResult): void {
   if (r.mode === 'daily' && r.won) {
     const date = today();
     if (s.daily?.date !== date || r.score > s.daily.score) s.daily = { date, score: num(r.score) };
+  }
+  if (r.mode === 'endless') {
+    const date = today();
+    if (s.endless?.date !== date || r.meters > s.endless.meters) s.endless = { date, meters: num(r.meters) };
   }
   missionsRun(p, r);
   update(p);

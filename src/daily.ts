@@ -56,8 +56,12 @@ export function dailyOpen(p: Progress): boolean {
 export function todaysRun(p: Progress): DailyRun {
   const date = dayKey();
   const h = hash(date);
+  // a level already won, so the Daily Trail is never the level Play starts
+  // next (Don, 14 Dec: that looked like Play starting the Daily Trail again)
   const open = LEVELS.filter((l) => l.id <= p.unlocked);
-  const level = open[h % open.length]?.id ?? 1;
+  const won = open.filter((l) => p.done?.includes(l.id));
+  const pool = won.length ? won : open;
+  const level = pool[h % pool.length]?.id ?? 1;
   return { date, level, power: POWERS_BY_DAY[(h >>> 8) % POWERS_BY_DAY.length], goalMeters: 450 + ((h >>> 16) % 4) * 50 };
 }
 

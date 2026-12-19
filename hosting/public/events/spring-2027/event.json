@@ -1,0 +1,23 @@
+{
+  "id": "spring-2027",
+  "version": 1,
+  "name": "Spring Fling",
+  "tagline": "Blossoms are blooming on every trail. Catch them for spring rewards!",
+  "start": "2027-03-19",
+  "end": "2027-04-11",
+  "item": { "one": "blossom", "many": "blossoms", "art": "blossom.webp", "emoji": "🌸" },
+  "icon": "icon.webp",
+  "perRun": 15,
+  "starBonus": 20,
+  "double": ["daily", "endless"],
+  "track": [
+    { "at": 100, "kind": "treats", "treats": 300, "label": "300 treats" },
+    { "at": 250, "kind": "item", "item": "color-blossom", "label": "Blossom color for bandanas, collars, capes and hats" },
+    { "at": 500, "kind": "treats", "treats": 1000, "label": "1,000 treats" },
+    { "at": 800, "kind": "treats", "treats": 1500, "label": "Blossom chest: 1,500 treats" },
+    { "at": 1200, "kind": "trophy", "label": "Spring Fling 2027 trophy" }
+  ],
+  "dress": { "worlds": ["hometown"], "weather": "petals" },
+  "mission": { "text": "Catch # blossoms today", "goal": 30, "reward": 25 },
+  "payout": 1
+}

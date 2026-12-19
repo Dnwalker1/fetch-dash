@@ -23,11 +23,12 @@ class FetchGamesModule : Module() {
   private val context: Context?
     get() = appContext.reactContext
 
-  /** The ID string from games-ids.xml, or null when this build doesn't have it. */
+  /** The ID string from games-ids.xml, or null when this build doesn't have it
+   *  (or has it left empty, as a leaderboard waiting for its Play Console ID). */
   private fun idFor(name: String): String? {
     val ctx = context ?: return null
     val res = ctx.resources.getIdentifier(name, "string", ctx.packageName)
-    return if (res == 0) null else ctx.getString(res)
+    return if (res == 0) null else ctx.getString(res).trim().ifEmpty { null }
   }
 
   private fun configured(): Boolean = idFor("app_id")?.isNotBlank() == true
