@@ -163,7 +163,7 @@ const shadowAll = (o: THREE.Object3D) => o.traverse((c) => { if ((c as THREE.Mes
 // ---------- Meshy props (public/art/3d/props/fdp_<name>.glb, made from the painted 2D props) ----------
 // Each is wrapped so its feet are at y = 0 and it is centred; size is set where it is used.
 const PROPS: Record<string, THREE.Object3D> = {};
-const PROP_NAMES = ['fence', 'branch', 'tree', 'parktree', 'bush', 'lamp', 'rock', 'bench', 'bone', 'bird', 'gopher', 'den'];
+const PROP_NAMES = ['fence', 'branch', 'tree', 'parktree', 'bush', 'lamp', 'rock', 'bench', 'bone', 'bird', 'gopher', 'den', 'pine', 'birch', 'oak', 'willow'];
 /**
  * Where the models come from. Run locally: public/art/3d/ (copied in from the private notes).
  * Built game and app: downloaded from the 3D models site (Firebase Hosting, deployed from the
@@ -221,7 +221,19 @@ function tintedTree(i: number): THREE.Object3D | null {
   }
   return treeTinted[i];
 }
+// The other park trees, with how tall each stands (m) and how often it turns up.
+const TREE_KINDS: [string, number, number, number][] = [['pine', 5, 7.5, 3], ['birch', 4.5, 6.5, 3], ['oak', 4.5, 6, 3], ['willow', 4, 5.5, 2]];
 function tree(): THREE.Object3D {
+  const kinds = TREE_KINDS.filter(([n]) => PROPS[n]);
+  const total = 5 + kinds.reduce((a, k) => a + k[3], 0);
+  let r = Math.random() * total - 5; // (the round tree keeps 5 shares)
+  for (const [n, lo, hi, w] of kinds) {
+    if (r < 0 || (r -= w) >= 0) continue;
+    const o = prop(n, lo + Math.random() * (hi - lo))!;
+    o.scale.x *= 0.9 + Math.random() * 0.2;
+    o.scale.z = o.scale.x;
+    return o;
+  }
   const src = tintedTree(Math.floor(Math.random() * TREE_TINTS.length));
   if (src) {
     const size = src.userData.size as THREE.Vector3;
