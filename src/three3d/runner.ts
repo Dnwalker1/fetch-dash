@@ -1072,7 +1072,16 @@ let jumpAct: THREE.AnimationAction | null = null;
 let jumpLoopAct: THREE.AnimationAction | null = null;
 let jumpEndAct: THREE.AnimationAction | null = null;
 let landT = 0; // seconds of the landing clip left before the run takes over again
-let jumpPhase = 0; // 0 running, 1 takeoff, 2 in the air (loop), 3 landing
+let jumpPhase = 0;
+// Two tails on one run (Don, Dec 20): a pet with a second run clip for speed (Meshy's wolf run) keeps the
+// dog run's tail, held up, at a steady pace, and takes the wolf's trailing tail as it gets fast.
+let tailUpAct: THREE.AnimationAction | null = null;
+let tailFastAct: THREE.AnimationAction | null = null;
+/** Trail speeds (m/s) where the tail starts to drop and where it's fully the fast run's. */
+const TAIL_SPEEDS = [10, 13.5];
+const onlyTracks = (clip: THREE.AnimationClip, keep: (name: string) => boolean, name: string) =>
+  new THREE.AnimationClip(name, clip.duration, clip.tracks.filter((t) => keep(t.name)));
+const isTail = (track: string) => /^tail/.test(track); // 0 running, 1 takeoff, 2 in the air (loop), 3 landing
 /** Root motion forwards or sideways would drag the pet off its spot: keep only the bounce. */
 function inPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
   for (const t of clip.tracks) {
@@ -1154,7 +1163,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   if (model) pet.remove(model);
   pet.clear();
   slideBones.length = 0;
-  runAct = jumpAct = jumpLoopAct = jumpEndAct = null;
+  runAct = jumpAct = jumpLoopAct = jumpEndAct = tailUpAct = tailFastAct = null;
   landT = 0;
   jumpPhase = 0;
   petLoaded = name;
@@ -1169,7 +1178,10 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   pet.add(model);
   mixer = new THREE.AnimationMixer(model);
   const clips = g.animations.map(inPlace);
-  let run = clips.find((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name)) ?? clips[0];
+  // a fast run (the wolf's) wins over the dog run, whose tail is kept for steady speeds
+  const runs = clips.filter((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name));
+  let run = runs.find((a) => /wolf/i.test(a.name)) ?? runs[0] ?? clips[0];
+  let tailUp = run && !/^dog_run/i.test(run.name) ? runs.find((a) => /^dog_run/i.test(a.name)) : undefined;
   let jump = clips.find((a) => /jump_start/i.test(a.name)) ?? clips.find((a) => /02|jump/i.test(a.name));
   let jumpLoop = /jump_start/i.test(jump?.name ?? '') ? clips.find((a) => /jump_loop/i.test(a.name)) : undefined;
   let jumpEnd = jumpLoop ? clips.find((a) => /jump_end/i.test(a.name)) : undefined;
@@ -1179,6 +1191,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
     run = smoothClip(run, true);
     if (jump) jump = smoothClip(jump, false);
     if (jumpLoop) jumpLoop = smoothClip(jumpLoop, true);
+    if (tailUp) tailUp = smoothClip(tailUp, true);
     if (jumpEnd) jumpEnd = smoothClip(jumpEnd, false);
     model.updateMatrixWorld(true);
     stride = strideScale(model, run);
@@ -1193,7 +1206,12 @@ const setPet = (name: string) => loadPet(name).then((g) => {
     const e = SLIDE_POSE[o.name] ?? [0, 0, 0];
     slideBones.push({ bone: o, target: o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e))) });
   });
-  if (run) { runAct = mixer.clipAction(run); runAct.play(); }
+  if (run && tailUp) {
+    // the run without its tail; the two tails as their own actions, weighed by speed in place()
+    runAct = mixer.clipAction(onlyTracks(run, (t) => !isTail(t), `${run.name}_body`)).play();
+    tailFastAct = mixer.clipAction(onlyTracks(run, isTail, `${run.name}_tail`)).play();
+    tailUpAct = mixer.clipAction(onlyTracks(tailUp, isTail, `${tailUp.name}_tail`)).play();
+  } else if (run) { runAct = mixer.clipAction(run); runAct.play(); }
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
   if (jumpLoop) jumpLoopAct = mixer.clipAction(jumpLoop);
   if (jumpEnd) { jumpEndAct = mixer.clipAction(jumpEnd); jumpEndAct.setLoop(THREE.LoopOnce, 1); jumpEndAct.clampWhenFinished = true; }
@@ -1786,6 +1804,15 @@ function place(dt: number) {
   // paws planted: the clip runs as fast as the ground goes by (within limits, for odd rigs)
   const runRate = stride > 0 ? THREE.MathUtils.clamp(stride * S.speed, 0.6, 2.4) : 0.55 + S.speed / 16;
   if (runAct) runAct.setEffectiveTimeScale(runRate * (1 - 0.85 * slideW));
+  if (runAct && tailUpAct && tailFastAct) {
+    // the tails follow the run's own weight (0 in a jump), shared out by speed
+    const w = runAct.getEffectiveWeight();
+    const f = THREE.MathUtils.smoothstep(S.speed, TAIL_SPEEDS[0], TAIL_SPEEDS[1]);
+    tailFastAct.setEffectiveWeight(w * f).setEffectiveTimeScale(runAct.getEffectiveTimeScale());
+    tailUpAct.setEffectiveWeight(w * (1 - f)).setEffectiveTimeScale(runAct.getEffectiveTimeScale());
+    // (kept in step with the run, so the tail swings with the stride)
+    tailFastAct.time = runAct.time;
+  }
   if (motion && model) { model.updateMatrixWorld(true); motion.apply(dt, 1 - slideW); }
   // camera: behind and above, easing after the lane
   const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
