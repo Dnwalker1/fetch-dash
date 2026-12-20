@@ -48,3 +48,11 @@ Corgi, ginger cat) plus the first chihuahua, all rigged Meshy quadrupeds with ru
 site as `<name>.glb`. `pet3d` in GameScene.ts picks one: Chewy for Chewy, each pet maker body its nearest
 breed (`BREED_3D`), any other dog by size, every cat the ginger cat. Coats aren't matched yet. The test
 page (3d.html) has a pet picker. A long, low pet is sized by its length (`PET_LONG` in runner.ts).
+
+## Natural pet motion (Dec 20)
+`src/three3d/petMotion.ts` layers natural movement on Meshy's clips for every 3D pet:
+- `smoothClip` resamples the run and jump clips on curves (Meshy's run has about 10 keys, so legs snapped from key to key);
+- `strideScale` measures how fast a planted paw sweeps back in the clip, and the runner plays the run at the speed
+  that keeps paws planted on the ground (clamped 0.6 to 2.4; short-legged pets such as the corgi skated the most before);
+- `PetMotion` steadies the head (about half the gallop's nod) and lets the ears and tail trail behind the body.
+The test page has a Natural motion On/Off switch (or `?motion=off`) to compare with the clips as they come.
