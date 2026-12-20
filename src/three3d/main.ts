@@ -7,7 +7,7 @@ import type { Boss3d } from './runner';
 const q = new URLSearchParams(location.search);
 let pet = (q.get('pet') || 'chihuahua').replace(/[^a-z0-9_-]/gi, '');
 /** The stock 3D pets (models site <name>.glb), as the pet maker's bodies map to them. */
-const PETS: [string, string][] = [['chihuahua', 'Chihuahua'], ['chewy', 'Chewy'], ['lab', 'Lab'], ['golden', 'Golden'], ['gsd', 'Shepherd'],
+const PETS: [string, string][] = [['chihuahua', 'Chihuahua'], ['chewy', 'Chewy'], ['chewy_wolf', 'Chewy (Wolf run + jump)'], ['lab', 'Lab'], ['golden', 'Golden'], ['gsd', 'Shepherd'],
   ['frenchie', 'Frenchie'], ['doodle', 'Doodle'], ['doxie', 'Dachshund'], ['beagle', 'Beagle'], ['bulldog', 'Bulldog'], ['corgi', 'Corgi'], ['cat_ginger', 'Cat']];
 const NAMES: Record<number, string> = { 1: 'Park Trail', 24: 'Dog Show Agility', 13: 'Open Meadow', 2: 'Hilltop Trail', 4: 'Main Street' };
 const GOALS: Record<number, number> = { 1: 600, 24: 750, 13: 900, 2: 950, 4: 975 };

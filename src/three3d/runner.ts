@@ -1068,6 +1068,47 @@ scene.add(pet);
 let mixer: THREE.AnimationMixer | null = null;
 let runAct: THREE.AnimationAction | null = null;
 let jumpAct: THREE.AnimationAction | null = null;
+// A jump in three parts (Meshy's wolf jump: start, loop, end): takeoff, held in the air, landing.
+let jumpLoopAct: THREE.AnimationAction | null = null;
+let jumpEndAct: THREE.AnimationAction | null = null;
+let landT = 0; // seconds of the landing clip left before the run takes over again
+let jumpPhase = 0; // 0 running, 1 takeoff, 2 in the air (loop), 3 landing
+/** Root motion forwards or sideways would drag the pet off its spot: keep only the bounce. */
+function inPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
+  for (const t of clip.tracks) {
+    if (!/^root\.position$/.test(t.name)) continue;
+    const v = t.values;
+    for (let i = 0; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; }
+  }
+  return clip;
+}
+function startJump(scale: number) {
+  if (!jumpAct || !runAct) return;
+  landT = 0;
+  jumpPhase = 1;
+  jumpLoopAct?.stop(); jumpEndAct?.stop();
+  jumpAct.reset().setEffectiveTimeScale(scale).fadeIn(0.08).play();
+  runAct.fadeOut(0.08);
+}
+function land() {
+  if (!jumpAct || !runAct) return;
+  if (jumpEndAct) {
+    // the landing plays briefly (its first part: paws down, body absorbs), then the run picks up
+    jumpEndAct.reset().setEffectiveTimeScale(1.4).fadeIn(0.06).play();
+    (jumpPhase === 2 ? jumpLoopAct! : jumpAct).fadeOut(0.06);
+    landT = 0.2;
+    jumpPhase = 3;
+  } else { runAct.reset().fadeIn(0.1).play(); jumpAct.fadeOut(0.1); jumpPhase = 0; }
+}
+/** The parts of a three-part jump take over from each other. */
+function jumpParts(dt: number) {
+  if (!runAct) return;
+  if (jumpPhase === 1 && jumpLoopAct && jumpAct && jumpAct.time >= jumpAct.getClip().duration - 0.02) {
+    jumpLoopAct.reset().fadeIn(0.08).play(); jumpAct.fadeOut(0.08);
+    jumpPhase = 2;
+  }
+  if (jumpPhase === 3 && (landT -= dt) <= 0) { runAct.reset().fadeIn(0.15).play(); jumpEndAct?.fadeOut(0.15); jumpPhase = 0; }
+}
 // Natural motion (petMotion.ts): smoothed clips, paws that plant, steady head, trailing ears and tail.
 // The test page can turn it off (?motion=off) to compare with Meshy's clips as they come.
 const petMotionOn = { on: new URLSearchParams(location.search).get('motion') !== 'off' };
@@ -1113,7 +1154,9 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   if (model) pet.remove(model);
   pet.clear();
   slideBones.length = 0;
-  runAct = jumpAct = null;
+  runAct = jumpAct = jumpLoopAct = jumpEndAct = null;
+  landT = 0;
+  jumpPhase = 0;
   petLoaded = name;
   model = g.scene;
   const box = new THREE.Box3().setFromObject(model);
@@ -1125,13 +1168,18 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   model.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
   pet.add(model);
   mixer = new THREE.AnimationMixer(model);
-  let run = g.animations.find((a) => /run/i.test(a.name) && !/02/.test(a.name)) ?? g.animations[0];
-  let jump = g.animations.find((a) => /02|jump/i.test(a.name));
+  const clips = g.animations.map(inPlace);
+  let run = clips.find((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name)) ?? clips[0];
+  let jump = clips.find((a) => /jump_start/i.test(a.name)) ?? clips.find((a) => /02|jump/i.test(a.name));
+  let jumpLoop = /jump_start/i.test(jump?.name ?? '') ? clips.find((a) => /jump_loop/i.test(a.name)) : undefined;
+  let jumpEnd = jumpLoop ? clips.find((a) => /jump_end/i.test(a.name)) : undefined;
   motion = null;
   stride = 0;
   if (petMotionOn.on && run) {
     run = smoothClip(run, true);
     if (jump) jump = smoothClip(jump, false);
+    if (jumpLoop) jumpLoop = smoothClip(jumpLoop, true);
+    if (jumpEnd) jumpEnd = smoothClip(jumpEnd, false);
     model.updateMatrixWorld(true);
     stride = strideScale(model, run);
     motion = new PetMotion(model);
@@ -1147,6 +1195,8 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   });
   if (run) { runAct = mixer.clipAction(run); runAct.play(); }
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
+  if (jumpLoop) jumpLoopAct = mixer.clipAction(jumpLoop);
+  if (jumpEnd) { jumpEndAct = mixer.clipAction(jumpEnd); jumpEndAct.setLoop(THREE.LoopOnce, 1); jumpEndAct.clampWhenFinished = true; }
 }).catch((e) => {
   // no model: a stand-in box so the test page still plays (the game itself gives up instead: play3d)
   console.error(e);
@@ -1217,7 +1267,7 @@ function jump() {
   if (!S.playing) return;
   if (!S.air) {
     S.vy = T.jumpV; S.air = true; S.slideLeft = 0;
-    if (jumpAct && runAct) { jumpAct.reset().setEffectiveTimeScale(1.1).fadeIn(0.08).play(); runAct.fadeOut(0.08); }
+    startJump(1.1);
   }
 }
 function slide() {
@@ -1551,7 +1601,7 @@ function holdBall() {
 let caught = false;
 
 function update(dt: number) {
-  if (mixer) mixer.update(dt);
+  if (mixer) { mixer.update(dt); jumpParts(dt); }
   critterMixer[L.critter]?.update(dt);
   if (popTimer > 0 && (popTimer -= dt) <= 0) $('pop').style.opacity = '0';
   if (caught && ball.visible) holdBall();
@@ -1581,7 +1631,7 @@ function update(dt: number) {
     S.y += S.vy * dt;
     if (S.y <= 0) {
       S.y = 0; S.vy = 0; S.air = false;
-      if (jumpAct && runAct) { runAct.reset().fadeIn(0.1).play(); jumpAct.fadeOut(0.1); }
+      land();
     }
   } else if (S.slideLeft > 0) S.slideLeft -= step;
 
@@ -1654,7 +1704,7 @@ function update(dt: number) {
       // up the springboard: a big jump
       if (!S.air && Math.abs(S.x - laneX(o.lane)) < 0.6) {
         o.hit = true; S.vy = T.springV; S.air = true; S.slideLeft = 0; pop('Boing!');
-        if (jumpAct && runAct) { jumpAct.reset().setEffectiveTimeScale(0.8).fadeIn(0.08).play(); runAct.fadeOut(0.08); }
+        startJump(0.8);
       }
       continue;
     }
