@@ -1,7 +1,7 @@
 // Screenshots of the 3D levels (src/three3d/), for checking how they look.
 // Start the dev server first (npm run dev), then: node tools/shots3d/shots.mjs [outDir] [art,view ...]
 // e.g. node tools/shots3d/shots.mjs /tmp/shots 24,behind 4,behind 2,side
-// Each run is given endless paws (bumps still stumble) and photographed after 3 s and 7 s.
+// VW=915 VH=412 for a phone-shaped window. Each run is given endless paws (bumps still stumble) and photographed after 3 s and 7 s.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 
@@ -13,7 +13,7 @@ const runs = (process.argv.slice(3).length ? process.argv.slice(3) : ['1,side', 
 const base = process.env.URL || 'http://localhost:5173';
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: Number(process.env.VW) || 1280, height: Number(process.env.VH) || 720 } });
 page.on('console', (m) => { if (m.type() === 'error') console.log('console:', m.text()); });
 page.on('pageerror', (e) => console.log('pageerror:', e.message));
 await page.goto(`${base}/3d.html`);

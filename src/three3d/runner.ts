@@ -28,6 +28,24 @@ const T = {
   squirrelWarnS: 1.4,
   spawnAhead: 90,
   springV: 12.5, // a springboard's launch (a normal jump is jumpV)
+  jumpBufferS: 0.15, // a jump pressed this soon before landing still happens, on landing
+};
+/**
+ * The side view (2.5D) plays closer to the 2D levels (Dec 20, from Don's test clip: obstacles came too
+ * fast to dodge). In the 2D game the pet sees about 13 pet lengths (2.5 s) of trail ahead, starts at about
+ * 5 pet lengths a second and a jump lasts 0.85 s; the first side view showed only 6 m ahead at 9 m/s with
+ * a 0.56 s jump. Now the camera stands back so the pet is about as big on screen as in 2D, near the left
+ * edge (`petAt` of the screen's width), the run starts slower, and the jump is floatier.
+ */
+const SIDE = {
+  speedStart: 7,
+  speedMax: 12,
+  speedGain: 0.07,
+  gravity: 23,
+  jumpV: 8.6, // 0.75 s in the air, 1.6 m up
+  springV: 10.9, // as high, for its gravity, as the behind view's springboard
+  camDist: 8, // m from the trail
+  petAt: 0.2,
 };
 
 type BossThing = 'roll' | 'drop' | 'fly';
@@ -36,6 +54,8 @@ interface Treat { lane: number; z: number; y: number; obj: THREE.Object3D; got: 
 
 let view: View3d = 'side';
 const side = () => view === 'side';
+/** The run's speeds, gravity and jumps for the view being played. */
+const tune = () => (side() ? SIDE : T);
 /** The level being played (levels3d.ts). */
 let L: Level3d = LEVELS3D[0];
 
@@ -157,7 +177,9 @@ grass.position.y = -0.01;
 grass.receiveShadow = true;
 scene.add(grass);
 // (the painted trail has grass tufts down both edges, fading into the meadow)
-const pathMat = new THREE.MeshStandardMaterial({ roughness: 0.95, transparent: true, alphaTest: 0.05 });
+// (drawn a little toward the camera in depth too: from the side view's camera, 8 m back, the land's long
+// rows showed through the trail in bands on a hill)
+const pathMat = new THREE.MeshStandardMaterial({ roughness: 0.95, transparent: true, alphaTest: 0.05, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 const path = new THREE.Mesh(groundGeo(PATH_W, 360, 180, -150), pathMat);
 path.position.y = 0.005;
 path.receiveShadow = true;
@@ -541,17 +563,29 @@ function buildRows() {
 
 // ---------- obstacles ----------
 function fence(lanes: number): THREE.Object3D {
+  if (side()) {
+    // side view: a short panel turned to face the camera (across the trail it showed only its edge, a thin
+    // post that was hard to spot), about as long as what a bump counts
+    const inner = fenceAcross(1, 1.1);
+    inner.rotation.y = Math.PI / 2;
+    const g = new THREE.Group();
+    g.add(inner);
+    return g;
+  }
+  return fenceAcross(lanes, T.laneW - 0.05);
+}
+function fenceAcross(lanes: number, pieceW: number): THREE.Object3D {
   const g = new THREE.Group();
   if (PROPS.fence) {
     // one painted fence piece per lane, squashed to a jumpable height
     for (let i = 0; i < lanes; i++) {
-      const f = prop('fence', 0.72, T.laneW - 0.05)!;
+      const f = prop('fence', 0.72, pieceW)!;
       f.position.x = (i - (lanes - 1) / 2) * T.laneW;
       g.add(f);
     }
     return g;
   }
-  const w = lanes * T.laneW - 0.15;
+  const w = lanes > 1 ? lanes * T.laneW - 0.15 : pieceW - 0.1;
   const posts = Math.max(2, lanes + 1);
   for (let i = 0; i < posts; i++) {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.62, 0.1), M.wood);
@@ -1142,7 +1176,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
 // ---------- game state ----------
 const S = {
   playing: false, over: false,
-  dist: 0, speed: T.speedStart, time: 0,
+  dist: 0, speed: T.speedStart, time: 0, jumpBuf: 0,
   lane: 1, x: 0, laneFrom: 0, laneT: 1,
   y: 0, vy: 0, air: false, slideLeft: 0,
   paws: 3, bumps: 0, safe: 0, stumble: 0,
@@ -1181,7 +1215,7 @@ function reset() {
   obstacles.length = 0;
   treats.length = 0;
   Object.assign(S, {
-    playing: true, over: false, dist: 0, speed: T.speedStart, time: 0, lane: 1, x: 0, laneFrom: 0, laneT: 1,
+    playing: true, over: false, dist: 0, speed: tune().speedStart, time: 0, jumpBuf: 0, lane: 1, x: 0, laneFrom: 0, laneT: 1,
     y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, calls: 0, treatsGot: 0, treatsAll: 0,
     nextSpawn: 30, ballSpawned: false, squirrelIn: T.firstSquirrelS, squirrelT: -1, called: false, distracted: 0, shake: 0,
   });
@@ -1190,15 +1224,15 @@ function reset() {
   while (S.nextSpawn < T.spawnAhead) { spawn(-S.nextSpawn); S.nextSpawn += gap(); }
   hud();
 }
+// (T.speedStart in both views: the gaps keep the same time between obstacles at the side view's slower speed)
 function gap() { return (14 + Math.random() * 14) * (S.speed / T.speedStart); }
 
 // ---------- input ----------
 function jump() {
   if (!S.playing) return;
-  if (!S.air) {
-    S.vy = T.jumpV; S.air = true; S.slideLeft = 0;
-    if (jumpAct && runAct) { jumpAct.reset().setEffectiveTimeScale(1.1).fadeIn(0.08).play(); runAct.fadeOut(0.08); }
-  }
+  if (S.air) { S.jumpBuf = T.jumpBufferS; return; } // (jumps the moment it lands)
+  S.vy = tune().jumpV; S.air = true; S.slideLeft = 0;
+  if (jumpAct && runAct) { jumpAct.reset().setEffectiveTimeScale(1.1).fadeIn(0.08).play(); runAct.fadeOut(0.08); }
 }
 function slide() {
   if (!S.playing) return;
@@ -1537,7 +1571,8 @@ function update(dt: number) {
   if (caught && ball.visible) holdBall();
   if (!S.playing) return;
   S.time += dt;
-  const target = Math.min(T.speedMax, T.speedStart + S.time * T.speedGain);
+  const tn = tune();
+  const target = Math.min(tn.speedMax, tn.speedStart + S.time * tn.speedGain);
   let v = target;
   if (S.stumble > 0) { S.stumble -= dt; v *= 0.45 + 0.55 * (1 - S.stumble / T.stumbleS); }
   if (S.distracted > 0) { S.distracted -= dt; v *= 0.6; }
@@ -1557,11 +1592,13 @@ function update(dt: number) {
 
   // jump and slide
   if (S.air) {
-    S.vy -= (S.slideLeft > 0 ? T.fastFall : T.gravity) * dt;
+    S.vy -= (S.slideLeft > 0 ? T.fastFall : tn.gravity) * dt;
     S.y += S.vy * dt;
+    if (S.jumpBuf > 0) S.jumpBuf -= dt;
     if (S.y <= 0) {
       S.y = 0; S.vy = 0; S.air = false;
       if (jumpAct && runAct) { runAct.reset().fadeIn(0.1).play(); jumpAct.fadeOut(0.1); }
+      if (S.jumpBuf > 0) { S.jumpBuf = 0; jump(); }
     }
   } else if (S.slideLeft > 0) S.slideLeft -= step;
 
@@ -1633,7 +1670,7 @@ function update(dt: number) {
     if (o.kind === 'spring') {
       // up the springboard: a big jump
       if (!S.air && Math.abs(S.x - laneX(o.lane)) < 0.6) {
-        o.hit = true; S.vy = T.springV; S.air = true; S.slideLeft = 0; pop('Boing!');
+        o.hit = true; S.vy = tune().springV; S.air = true; S.slideLeft = 0; pop('Boing!');
         if (jumpAct && runAct) { jumpAct.reset().setEffectiveTimeScale(0.8).fadeIn(0.08).play(); runAct.fadeOut(0.08); }
       }
       continue;
@@ -1717,18 +1754,30 @@ function place(dt: number) {
   // camera: behind and above, easing after the lane
   const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
   if (side()) {
-    // from the side and a little ahead, so the trail ahead fills the right of the screen
-    camPos.set(5.4, 1.35 + S.y * 0.25, -2.4 + (Math.random() - 0.5) * sh);
-    camLook.set(0, 1.05 + S.y * 0.25, -3.3);
+    // from the side, standing back, the pet near the left edge so the trail ahead fills the screen
+    // (a wide phone sees further ahead); on a hill it rises and falls with the land on screen, so what's
+    // on a slope ahead stays in view
+    const c = sideLookZ();
+    // (and never closer than 1.8 m above the land it looks at, or a crest would hide the trail)
+    const land = L.hills ? shapeAt(c).y : 0;
+    camPos.set(SIDE.camDist, 2.6 + S.y * 0.15 + Math.max(land * 0.5, land - 0.8), c + 1.2 + (Math.random() - 0.5) * sh);
+    camLook.set(0, 0.85 + S.y * 0.15 + land * 0.5, c);
   } else {
     camPos.set(S.x * 0.55 + (Math.random() - 0.5) * sh, 2.0 + S.y * 0.3, 3.9);
     camLook.set(S.x * 0.4, 0.7 + S.y * 0.2, -6);
   }
   camera.position.lerp(camPos, Math.min(1, dt * 6));
   camera.lookAt(camLook);
-  if (side()) sun.position.set(S.x + 7, 14, 4);
+  const sz = side() ? sideLookZ() : -4;
+  if (side()) sun.position.set(S.x + 7, 14, sz + 8);
   else sun.position.set(S.x - 6, 14, 6);
-  sun.target.position.set(S.x, 0, -4);
+  sun.target.position.set(S.x, 0, sz);
+}
+
+/** Side view: the spot on the trail (z) the camera looks at, which puts the pet SIDE.petAt from the left edge. */
+function sideLookZ(): number {
+  const halfW = SIDE.camDist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  return -(0.5 - SIDE.petAt) * 2 * halfW;
 }
 
 let active = false;
@@ -1748,7 +1797,11 @@ function setView(v: View3d) {
   buildDecos();
   buildRows();
   bend = bendTo = 0;
-  camera.position.copy(v === 'side' ? new THREE.Vector3(5.4, 1.35, -2.4) : new THREE.Vector3(0, 2, 3.9));
+  camera.position.copy(v === 'side' ? new THREE.Vector3(SIDE.camDist, 2.6, sideLookZ() + 1.2) : new THREE.Vector3(0, 2, 3.9));
+  // (the side camera stands 8 m back: a near plane of 1 m keeps the depth fine enough that the land never
+  // shows through the trail laid 1.5 cm above it, which it did in bands on some phones' GPUs)
+  camera.near = v === 'side' ? 1 : 0.1;
+  camera.updateProjectionMatrix();
   reset();
   shapeGround(true);
   S.playing = false;

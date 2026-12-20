@@ -29,6 +29,15 @@ default. Test page: `3d.html` (all five levels and the chase, either camera).
   `DIST=150` starts each run 150 m in (to see the hills). The page has a test bot (`window.__fd3dBot`)
   and `window.__fd3dTest.spawn(kind, z)` to put one obstacle in front of the pet.
 
+## Side view tuning
+
+The side view (2.5D) plays closer to the 2D levels than the behind view: `SIDE` in runner.ts. The camera
+stands 8 m back with the pet a fifth of the way across the screen, so about 11 m of trail shows ahead in a
+16:9 window and more on a wide phone (the first version showed about 6 m), and it rises and falls with the
+hills ahead. The run starts at 7 m/s (behind view: 9), and a jump lasts 0.75 s (0.56 s). A jump pressed
+just before landing happens on landing (`jumpBufferS`, both views). The fence turns its face to the camera.
+`VW=915 VH=412 node tools/shots3d/shots.mjs /tmp/shots 2,side` shows a phone-shaped window.
+
 ## Models
 
 All of World 1 has its Meshy models (Dec 19): the nine obstacles (`fdp_agility`, `tyre`, `cone`, `log`,
