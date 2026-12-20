@@ -4,6 +4,7 @@
 // The pet is a rigged GLB from Meshy (public/art/3d/<name>.glb, kept out of git).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { PetMotion, smoothClip, strideScale } from './petMotion';
 import { LEVELS3D, level3d, type Kind3d, type Level3d, type View3d } from './levels3d';
 
 export type { View3d } from './levels3d';
@@ -1067,6 +1068,16 @@ scene.add(pet);
 let mixer: THREE.AnimationMixer | null = null;
 let runAct: THREE.AnimationAction | null = null;
 let jumpAct: THREE.AnimationAction | null = null;
+// Natural motion (petMotion.ts): smoothed clips, paws that plant, steady head, trailing ears and tail.
+// The test page can turn it off (?motion=off) to compare with Meshy's clips as they come.
+const petMotionOn = { on: new URLSearchParams(location.search).get('motion') !== 'off' };
+/** Natural motion on or off (the test page's switch); the pet reloads on its next preview or run. */
+export function setPetMotion(on: boolean): void {
+  if (petMotionOn.on !== on) { petMotionOn.on = on; petLoaded = ''; }
+}
+export const petMotion = () => petMotionOn.on;
+let motion: PetMotion | null = null;
+let stride = 0; // run clip time scale per m/s that keeps the paws planted (0: use the old formula)
 // The slide is a pose made in code on the Meshy quadruped rig: a belly slide with the front legs
 // stretched forward, back legs out behind and the tail flat. Meshy has no dog slide clip, and its
 // leopard clips pull a small dog out of shape. Values are turns (radians) on each bone's own axes,
@@ -1114,8 +1125,17 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   model.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.frustumCulled = false; } });
   pet.add(model);
   mixer = new THREE.AnimationMixer(model);
-  const run = g.animations.find((a) => /run/i.test(a.name) && !/02/.test(a.name)) ?? g.animations[0];
-  const jump = g.animations.find((a) => /02|jump/i.test(a.name));
+  let run = g.animations.find((a) => /run/i.test(a.name) && !/02/.test(a.name)) ?? g.animations[0];
+  let jump = g.animations.find((a) => /02|jump/i.test(a.name));
+  motion = null;
+  stride = 0;
+  if (petMotionOn.on && run) {
+    run = smoothClip(run, true);
+    if (jump) jump = smoothClip(jump, false);
+    model.updateMatrixWorld(true);
+    stride = strideScale(model, run);
+    motion = new PetMotion(model);
+  }
   const sl = null;
   void sl;
   // Every leg, spine, neck and tail bone takes the slide pose (its rest pose plus SLIDE_POSE), so the
@@ -1713,7 +1733,10 @@ function place(dt: number) {
     // blink while safe after a bump
     model.visible = S.safe <= 0 || Math.floor(S.safe * 10) % 2 === 0;
   }
-  if (runAct) runAct.setEffectiveTimeScale((0.55 + S.speed / 16) * (1 - 0.85 * slideW));
+  // paws planted: the clip runs as fast as the ground goes by (within limits, for odd rigs)
+  const runRate = stride > 0 ? THREE.MathUtils.clamp(stride * S.speed, 0.6, 2.4) : 0.55 + S.speed / 16;
+  if (runAct) runAct.setEffectiveTimeScale(runRate * (1 - 0.85 * slideW));
+  if (motion && model) { model.updateMatrixWorld(true); motion.apply(dt, 1 - slideW); }
   // camera: behind and above, easing after the lane
   const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
   if (side()) {
