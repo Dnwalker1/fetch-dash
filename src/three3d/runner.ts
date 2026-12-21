@@ -4,7 +4,7 @@
 // The pet is a rigged GLB from Meshy (public/art/3d/<name>.glb, kept out of git).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { PetMotion, smoothClip, strideScale } from './petMotion';
+import { PetMotion, groundLift, lowestToe, smoothClip, strideScale } from './petMotion';
 import { LEVELS3D, level3d, type Kind3d, type Level3d, type View3d } from './levels3d';
 
 export type { View3d } from './levels3d';
@@ -1084,7 +1084,14 @@ let tailFastAct: THREE.AnimationAction | null = null;
 const TAIL_SPEEDS = [10, 13.5];
 const onlyTracks = (clip: THREE.AnimationClip, keep: (name: string) => boolean, name: string) =>
   new THREE.AnimationClip(name, clip.duration, clip.tracks.filter((t) => keep(t.name)));
-const isTail = (track: string) => /^tail/.test(track); // 0 running, 1 takeoff, 2 in the air (loop), 3 landing
+const isTail = (track: string) => /^tail/.test(track);
+/** Each clip's lift (m) that keeps its paws out of the ground (groundLift); mixed by the clips' weights. */
+const lifts = new Map<THREE.AnimationAction, number>();
+function liftNow(): number {
+  let y = 0;
+  for (const [a, l] of lifts) y += a.getEffectiveWeight() * l;
+  return y;
+} // 0 running, 1 takeoff, 2 in the air (loop), 3 landing
 /** Root motion forwards or sideways would drag the pet off its spot: keep only the bounce. */
 function inPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
   for (const t of clip.tracks) {
@@ -1184,6 +1191,8 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   pet.add(model);
   mixer = new THREE.AnimationMixer(model);
   const clips = g.animations.map(inPlace);
+  lifts.clear();
+  const restToe = lowestToe(model); // before any clip moves the bones
   // a newer run (the wolf's) wins over the dog run, whose tail is kept for steady speeds
   const runs = clips.filter((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name));
   let run = runs.find((a) => !/^dog_run/i.test(a.name)) ?? runs[0] ?? clips[0];
@@ -1221,6 +1230,11 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   if (jump) { jumpAct = mixer.clipAction(jump); jumpAct.setLoop(THREE.LoopOnce, 1); jumpAct.clampWhenFinished = true; }
   if (jumpLoop) jumpLoopAct = mixer.clipAction(jumpLoop);
   if (jumpEnd) { jumpEndAct = mixer.clipAction(jumpEnd); jumpEndAct.setLoop(THREE.LoopOnce, 1); jumpEndAct.clampWhenFinished = true; }
+  if (restToe !== null) {
+    const m = model;
+    const add = (a: THREE.AnimationAction | null, c: THREE.AnimationClip | undefined) => { if (a && c) lifts.set(a, groundLift(m, c, restToe)); };
+    add(runAct, run); add(jumpAct, jump); add(jumpLoopAct, jumpLoop); add(jumpEndAct, jumpEnd);
+  }
 }).catch((e) => {
   // no model: a stand-in box so the test page still plays (the game itself gives up instead: play3d)
   console.error(e);
@@ -1797,7 +1811,7 @@ function place(dt: number) {
     // ease into the pose fast, out a little slower; the run clip keeps playing underneath
     slideW = THREE.MathUtils.clamp(slideW + (sliding ? dt / 0.08 : -dt / 0.14), 0, 1);
     if (posed && slideW > 0) for (const b of slideBones) b.bone.quaternion.slerp(b.target, slideW);
-    model.position.y = modelY - (posed ? SLIDE_DROP * T.petH * slideW * slideW * (3 - 2 * slideW) : 0);
+    model.position.y = modelY + liftNow() * (1 - slideW) - (posed ? SLIDE_DROP * T.petH * slideW * slideW * (3 - 2 * slideW) : 0);
     // a pet without the rig is squashed instead
     const sy = sliding && !posed ? 0.6 : 1, sz = sliding && !posed ? 1.15 : 1;
     model.scale.set(baseScale, baseScale * THREE.MathUtils.lerp(model.scale.y / baseScale, sy, Math.min(1, dt * 18)), baseScale * sz);

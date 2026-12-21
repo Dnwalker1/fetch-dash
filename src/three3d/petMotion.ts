@@ -139,3 +139,30 @@ export class PetMotion {
     b.updateMatrixWorld(true);
   }
 }
+
+/** Height (world, m) of the lowest toe bone in the model's current pose; null if the rig has no toes. */
+export function lowestToe(model: THREE.Object3D): number | null {
+  const toes = TOES.map((n) => model.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o);
+  if (!toes.length) return null;
+  model.updateMatrixWorld(true);
+  const p = new THREE.Vector3();
+  return Math.min(...toes.map((t) => t.getWorldPosition(p).y));
+}
+
+/**
+ * How far (world, m) to lift the model while this clip plays so its paws don't sink into the ground:
+ * the clip's lowest paw is brought up to where the paws stand in the rest pose (restToe, from lowestToe
+ * before any clip plays). Meshy's wolf clips sit 6 to 12 cm low on our pets. 0 if the clip is fine.
+ */
+export function groundLift(model: THREE.Object3D, clip: THREE.AnimationClip, restToe: number): number {
+  const mixer = new THREE.AnimationMixer(model);
+  const act = mixer.clipAction(clip).play();
+  let lo = Infinity;
+  for (let i = 0; i <= 40; i++) {
+    mixer.setTime((clip.duration * i) / 40);
+    lo = Math.min(lo, lowestToe(model) ?? Infinity);
+  }
+  act.stop();
+  mixer.uncacheRoot(model);
+  return Number.isFinite(lo) ? Math.max(0, restToe - lo) : 0;
+}
