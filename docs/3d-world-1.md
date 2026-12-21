@@ -56,3 +56,11 @@ page (3d.html) has a pet picker. A long, low pet is sized by its length (`PET_LO
   that keeps paws planted on the ground (clamped 0.6 to 2.4; short-legged pets such as the corgi skated the most before);
 - `PetMotion` steadies the head (about half the gallop's nod) and lets the ears and tail trail behind the body.
 The test page has a Natural motion On/Off switch (or `?motion=off`) to compare with the clips as they come.
+
+## Wolf run and jump (Dec 20)
+Don picked Meshy's Wolf run (1257) and Wolf jump (1256/1255/1254: start, loop, end) for every dog. The pets keep
+Meshy's dog run too: the runner (`runner.ts`) plays the newer run for the body and shares the tail between the
+two by speed (`TAIL_SPEEDS`): the dog run's raised tail at a steady pace, the wolf's trailing tail when fast.
+A jump with `*_jump_start/_loop/_end` clips plays takeoff, air and a short landing (`startJump`, `land`,
+`jumpParts`); a long takeoff starts near its end. Root motion forwards or sideways is removed (`inPlace`).
+Changed pet models live in `v2/` on the models site (`PETS_BASE`); props and critters stay in `v1/`.

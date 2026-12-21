@@ -307,6 +307,9 @@ const PROP_YAW: Record<string, number> = {};
  */
 export const MODELS_BASE = (import.meta.env.VITE_MODELS_BASE as string | undefined)
   ?? (import.meta.env.DEV ? 'art/3d/' : 'https://fetch-dash-3d.web.app/v1/');
+/** The pets moved to v2/ on Dec 20, 2026 (Wolf run and jump): the site's files are cached for a year, so a
+ * changed model gets a new folder. Props and critters stay in v1/. */
+export const PETS_BASE = MODELS_BASE.replace(/v1\/$/, 'v2/');
 type GlbStore = { __fdGlb?: Record<string, string> };
 function loadGlb(path: string, key: string) {
   const b64 = (window as unknown as GlbStore).__fdGlb?.[key];
@@ -1097,6 +1100,9 @@ function startJump(scale: number) {
   jumpPhase = 1;
   jumpLoopAct?.stop(); jumpEndAct?.stop();
   jumpAct.reset().setEffectiveTimeScale(scale).fadeIn(0.08).play();
+  // a long takeoff (the leopard's crouches first) starts near its end: the leap comes at once
+  const d = jumpAct.getClip().duration;
+  if (jumpLoopAct && d > 0.4) jumpAct.time = d - 0.4;
   runAct.fadeOut(0.08);
 }
 function land() {
@@ -1152,7 +1158,7 @@ scene.add(blob);
 // (only the chihuahua: the stock breeds come from the models site, or __fdGlb on the test link)
 function loadPet(name: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
   const b64 = name === 'chihuahua' ? (window as unknown as { __fdPetGlb?: string }).__fdPetGlb : undefined;
-  if (!b64) return loadGlb(`${MODELS_BASE}${name}.glb`, `fd_${name}`);
+  if (!b64) return loadGlb(`${PETS_BASE}${name}.glb`, `fd_${name}`);
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   return new GLTFLoader().parseAsync(bin.buffer, '');
 }
@@ -1178,9 +1184,9 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   pet.add(model);
   mixer = new THREE.AnimationMixer(model);
   const clips = g.animations.map(inPlace);
-  // a fast run (the wolf's) wins over the dog run, whose tail is kept for steady speeds
+  // a newer run (the wolf's) wins over the dog run, whose tail is kept for steady speeds
   const runs = clips.filter((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name));
-  let run = runs.find((a) => /wolf/i.test(a.name)) ?? runs[0] ?? clips[0];
+  let run = runs.find((a) => !/^dog_run/i.test(a.name)) ?? runs[0] ?? clips[0];
   let tailUp = run && !/^dog_run/i.test(run.name) ? runs.find((a) => /^dog_run/i.test(a.name)) : undefined;
   let jump = clips.find((a) => /jump_start/i.test(a.name)) ?? clips.find((a) => /02|jump/i.test(a.name));
   let jumpLoop = /jump_start/i.test(jump?.name ?? '') ? clips.find((a) => /jump_loop/i.test(a.name)) : undefined;
