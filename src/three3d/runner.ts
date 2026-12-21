@@ -1150,7 +1150,7 @@ const SLIDE_POSE: Record<string, [number, number, number]> = {
   rearUprL: [1.4, 0, 0], rearUprR: [1.4, 0, 0], neck_01: [0.35, 0, 0], tail1: [-0.8, 0, 0],
 };
 const SLIDE_DROP = 0.38;
-const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion }[] = [];
+const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
 let slideW = 0; // 0 = running, 1 = full slide pose
 let modelY = 0;
 let model: THREE.Object3D | null = null;
@@ -1219,7 +1219,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   model.traverse((o) => {
     if (!(o as THREE.Bone).isBone || /^(head|ear|jaw)/.test(o.name)) return;
     const e = SLIDE_POSE[o.name] ?? [0, 0, 0];
-    slideBones.push({ bone: o, target: o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e))) });
+    slideBones.push({ bone: o, target: o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e))), pos: o.position.clone() });
   });
   if (run && tailUp) {
     // the run without its tail; the two tails as their own actions, weighed by speed in place()
@@ -1810,7 +1810,9 @@ function place(dt: number) {
     const posed = slideBones.length > 0;
     // ease into the pose fast, out a little slower; the run clip keeps playing underneath
     slideW = THREE.MathUtils.clamp(slideW + (sliding ? dt / 0.08 : -dt / 0.14), 0, 1);
-    if (posed && slideW > 0) for (const b of slideBones) b.bone.quaternion.slerp(b.target, slideW);
+    // (and each bone back at its rest position: a run clip that carries the body low, like the wolf's,
+    // would otherwise sink the slide into the ground)
+    if (posed && slideW > 0) for (const b of slideBones) { b.bone.quaternion.slerp(b.target, slideW); b.bone.position.lerp(b.pos, slideW); }
     model.position.y = modelY + liftNow() * (1 - slideW) - (posed ? SLIDE_DROP * T.petH * slideW * slideW * (3 - 2 * slideW) : 0);
     // a pet without the rig is squashed instead
     const sy = sliding && !posed ? 0.6 : 1, sz = sliding && !posed ? 1.15 : 1;
