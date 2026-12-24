@@ -1,6 +1,6 @@
 // The 3D test page (3d.html): the World 1 levels on their own, with a choice of level and camera.
 // ?pet=<name> plays another model from public/art/3d/; ?level=<art> starts on that level's card.
-import { card, play3d, preview3d, type View3d } from './runner';
+import { card, petMotion, play3d, preview3d, setPetMotion, type View3d } from './runner';
 import { LEVELS3D } from './levels3d';
 import type { Boss3d } from './runner';
 
@@ -12,13 +12,15 @@ const PETS: [string, string][] = [['chihuahua', 'Chihuahua'], ['chewy', 'Chewy']
 const NAMES: Record<number, string> = { 1: 'Park Trail', 24: 'Dog Show Agility', 13: 'Open Meadow', 2: 'Hilltop Trail', 4: 'Main Street' };
 const GOALS: Record<number, number> = { 1: 600, 24: 750, 13: 900, 2: 950, 4: 975 };
 
-document.head.insertAdjacentHTML('beforeend', '<style>.pets button.on { outline: 3px solid #ffd54a; }</style>');
+document.head.insertAdjacentHTML('beforeend', '<style>.pets button.on, button[data-motion].on { outline: 3px solid #ffd54a; }</style>');
 
 function choose(): void {
   card(
     `<h1>World 1 in 3D</h1>
     <p>Tap to jump · swipe down to slide · swipe up to call your pet back · swipe left/right for lanes (behind view).</p>
     <p>Keyboard: Space, ↓, ↑, ← →</p>
+    <p><b>Natural motion:</b> <button data-motion="on"${petMotion() ? ' class="on"' : ''}>On</button>
+      <button data-motion="off"${petMotion() ? '' : ' class="on"'}>Off (Meshy clips as they come)</button></p>
     <p class="pets"><b>Pet:</b> ${PETS.map(([id, label]) => `<button data-pet="${id}"${id === pet ? ' class="on"' : ''}>${label}</button>`).join(' ')}</p>
     ${LEVELS3D.map((l, i) => `<p><b>${i + 1}. ${NAMES[l.art]}</b> <button data-a="${l.art}" data-v="${l.view}">Play (${l.view})</button>
       <button data-a="${l.art}" data-v="${l.view === 'side' ? 'behind' : 'side'}">${l.view === 'side' ? 'behind' : 'side'}</button></p>`).join('')}
@@ -31,6 +33,14 @@ function choose(): void {
       e.stopPropagation();
       pet = b.dataset.pet!;
       document.querySelectorAll('button[data-pet]').forEach((x) => x.classList.toggle('on', x === b));
+      preview3d({ level: 1, pet });
+    }),
+  );
+  document.querySelectorAll<HTMLElement>('button[data-motion]').forEach((b) =>
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setPetMotion(b.dataset.motion === 'on');
+      document.querySelectorAll('button[data-motion]').forEach((x) => x.classList.toggle('on', x === b));
       preview3d({ level: 1, pet });
     }),
   );

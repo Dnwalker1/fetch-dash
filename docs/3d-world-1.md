@@ -57,3 +57,49 @@ Corgi, ginger cat) plus the first chihuahua, all rigged Meshy quadrupeds with ru
 site as `<name>.glb`. `pet3d` in GameScene.ts picks one: Chewy for Chewy, each pet maker body its nearest
 breed (`BREED_3D`), any other dog by size, every cat the ginger cat. Coats aren't matched yet. The test
 page (3d.html) has a pet picker. A long, low pet is sized by its length (`PET_LONG` in runner.ts).
+
+## Natural pet motion (Dec 20)
+`src/three3d/petMotion.ts` layers natural movement on Meshy's clips for every 3D pet:
+- `smoothClip` resamples the run and jump clips on curves (Meshy's run has about 10 keys, so legs snapped from key to key);
+- `strideScale` measures how fast a planted paw sweeps back in the clip, and the runner plays the run at the speed
+  that keeps paws planted on the ground (clamped 0.6 to 2.4; short-legged pets such as the corgi skated the most before);
+- `PetMotion` steadies the head (about half the gallop's nod) and lets the ears and tail trail behind the body.
+The test page has a Natural motion On/Off switch (or `?motion=off`) to compare with the clips as they come.
+
+## Wolf run and jump (Dec 20)
+Don picked Meshy's Wolf run (1257) and Wolf jump (1256/1255/1254: start, loop, end) for every dog. The pets keep
+Meshy's dog run too: the runner (`runner.ts`) plays the newer run for the body and shares the tail between the
+two by speed (`TAIL_SPEEDS`): the dog run's raised tail at a steady pace, the wolf's trailing tail when fast.
+A jump with `*_jump_start/_loop/_end` clips plays takeoff, air and a short landing (`startJump`, `land`,
+`jumpParts`); a long takeoff starts near its end. Root motion forwards or sideways is removed (`inPlace`).
+Changed pet models live in `v2/` on the models site (`PETS_BASE`); props and critters stay in `v1/`.
+
+## Breed review fixes (Dec 21)
+Don's videos showed three breeds sinking into the ground, the Dachshund's legs going too fast and the Bulldog's
+neck stretched. Fixed for every pet:
+- **Ground**: `groundLift` now measures the skin (`pawPoints`, `lowestPaw`: the skinned vertices of the lowest
+  quarter of the body), not the toe bones; the paw pads sit 3 to 7% of the pet's height below them. `liftNow`
+  counts only clips that are playing (a jump clip that hadn't played yet still said weight 1).
+- **Slide**: the legs are aimed (`aimLegs`, `SLIDE_LEGS`) instead of turned by fixed amounts, because Meshy's rigs
+  differ by breed (no upper front leg bone on the Lab, none on the Dachshund), and the drop stops where the
+  lowest point of the body meets the ground (`slideDrop`). The run's lift and the drop cross over late in the blend.
+- **Stride**: the legs cycle at most `MAX_STRIDE_HZ` (4) strides a second; past that a short-legged pet takes
+  longer strides instead of faster ones.
+- **Head**: short-necked breeds (`DOG_HEAD`: bulldog, frenchie) keep the dog run's head and neck under the wolf
+  run, which carries the head below the shoulders.
+
+## Livelier pets (Dec 24)
+From Don's list after the 12-pet video. `PetPose` (petMotion.ts) turns bones in code after the mixer and
+before `PetMotion`, so the follow-through smooths it:
+- **Tails** sway side to side once a stride and bob twice, a wave down every `tail*` bone, on top of the
+  raised dog-run tail; they lift at takeoff and dip on landing (`tailLiftNow`).
+- **Distracted**: the head and neck turn about 30 degrees to the squirrel and the body only about 7, easing in
+  and out, so the legs keep running straight (`lookNow`, `bodyLook`).
+- **Bump**: a 0.35 s flinch (`FLINCH_S`): head and shoulders dip, the body rocks back; the blink starts after it.
+- **Short-legged jumps** (`SHORT_LEGS`): no wolf takeoff (it reared the corgi upright); straight into the air
+  pose, with the run kept in the mix (`JUMP_RUN_MIX`) so the bulldog stays stocky. `liftNow` shares the lifts
+  out by weight, as the mixer does.
+- **Hills**: the body takes 70% of the slope (`SLOPE_TILT`); the pet rises by half the remaining gap.
+- **Cat**: keeps the leopard run's trailing tail (no dog-run tail) and its back rounds at the gather and
+  stretches half a stride later (`CAT_FLEX`, `gatherPhase`).
+- The shadow blob is darker (0.3).
