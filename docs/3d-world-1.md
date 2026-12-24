@@ -78,3 +78,19 @@ neck stretched. Fixed for every pet:
   longer strides instead of faster ones.
 - **Head**: short-necked breeds (`DOG_HEAD`: bulldog, frenchie) keep the dog run's head and neck under the wolf
   run, which carries the head below the shoulders.
+
+## Livelier pets (Dec 24)
+From Don's list after the 12-pet video. `PetPose` (petMotion.ts) turns bones in code after the mixer and
+before `PetMotion`, so the follow-through smooths it:
+- **Tails** sway side to side once a stride and bob twice, a wave down every `tail*` bone, on top of the
+  raised dog-run tail; they lift at takeoff and dip on landing (`tailLiftNow`).
+- **Distracted**: the head and neck turn about 30 degrees to the squirrel and the body only about 7, easing in
+  and out, so the legs keep running straight (`lookNow`, `bodyLook`).
+- **Bump**: a 0.35 s flinch (`FLINCH_S`): head and shoulders dip, the body rocks back; the blink starts after it.
+- **Short-legged jumps** (`SHORT_LEGS`): no wolf takeoff (it reared the corgi upright); straight into the air
+  pose, with the run kept in the mix (`JUMP_RUN_MIX`) so the bulldog stays stocky. `liftNow` shares the lifts
+  out by weight, as the mixer does.
+- **Hills**: the body takes 70% of the slope (`SLOPE_TILT`); the pet rises by half the remaining gap.
+- **Cat**: keeps the leopard run's trailing tail (no dog-run tail) and its back rounds at the gather and
+  stretches half a stride later (`CAT_FLEX`, `gatherPhase`).
+- The shadow blob is darker (0.3).
