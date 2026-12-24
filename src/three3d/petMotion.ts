@@ -139,3 +139,69 @@ export class PetMotion {
     b.updateMatrixWorld(true);
   }
 }
+
+/**
+ * The pet's paws as skinned vertices: every vertex of the skinned meshes in the lowest quarter of
+ * the model in its rest pose (every other one, plenty to find the lowest point; `part` 1 for the whole
+ * body). Measuring the skin
+ * rather than the toe bones matters: the paw pad sits 3 to 7% of the pet's height below the toe
+ * bone, and more when the clip curls the paw, so a lift worked out from the bones left the pads in
+ * the ground (Don's videos, Dec 21).
+ */
+export interface PawPoints { meshes: THREE.SkinnedMesh[]; ids: number[][] }
+
+export function pawPoints(model: THREE.Object3D, part = 0.25, every = 2): PawPoints | null {
+  const meshes: THREE.SkinnedMesh[] = [];
+  model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
+  if (!meshes.length) return null;
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const cut = box.min.y + (box.max.y - box.min.y) * part;
+  const v = new THREE.Vector3();
+  const ids = meshes.map((sm) => {
+    sm.skeleton.update();
+    const out: number[] = [];
+    const n = sm.geometry.attributes.position.count;
+    for (let i = 0; i < n; i += every) {
+      sm.getVertexPosition(i, v).applyMatrix4(sm.matrixWorld);
+      if (v.y < cut) out.push(i);
+    }
+    return out;
+  });
+  return { meshes, ids };
+}
+
+/** Height (world, m) of the lowest paw vertex in the model's current pose. */
+export function lowestPaw(model: THREE.Object3D, paws: PawPoints): number {
+  model.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let lo = Infinity;
+  paws.meshes.forEach((sm, j) => {
+    sm.skeleton.update();
+    for (const i of paws.ids[j]) {
+      sm.getVertexPosition(i, v).applyMatrix4(sm.matrixWorld);
+      if (v.y < lo) lo = v.y;
+    }
+  });
+  return lo;
+}
+
+/**
+ * How far (world, m) to lift the model while this clip plays so its paws don't sink into the ground:
+ * the clip's lowest paw pad is brought up to where the pads stand in the rest pose (restLow, from
+ * lowestPaw before any clip plays). Meshy's wolf clips sit 10 to 20% of the pet's height low on our
+ * pets. 0 if the clip is fine.
+ */
+export function groundLift(model: THREE.Object3D, clip: THREE.AnimationClip, paws: PawPoints, restLow: number): number {
+  const mixer = new THREE.AnimationMixer(model);
+  const act = mixer.clipAction(clip).play();
+  let lo = Infinity;
+  for (let i = 0; i <= 30; i++) {
+    mixer.setTime((clip.duration * i) / 30);
+    lo = Math.min(lo, lowestPaw(model, paws));
+  }
+  act.stop();
+  mixer.uncacheRoot(model);
+  model.updateMatrixWorld(true);
+  return Number.isFinite(lo) ? Math.max(0, restLow - lo) : 0;
+}
