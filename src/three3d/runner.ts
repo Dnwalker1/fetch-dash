@@ -338,6 +338,7 @@ function loadGlb(path: string, key: string) {
   if (!b64) return new GLTFLoader().loadAsync(path);
   return new GLTFLoader().parseAsync(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer, '');
 }
+let propsDone = 0;
 const propsLoaded = Promise.all(PROP_NAMES.map((n) =>
   loadGlb(`${MODELS_BASE}props/fdp_${n}.glb`, `fdp_${n}`).then((g) => {
     const box = new THREE.Box3().setFromObject(g.scene);
@@ -348,7 +349,11 @@ const propsLoaded = Promise.all(PROP_NAMES.map((n) =>
     w.userData.size = box.getSize(new THREE.Vector3());
     shadowAll(w);
     PROPS[n] = w;
-  }).catch(() => { /* missing: the drawn stand-in is used */ }),
+  }).catch(() => { /* missing: the drawn stand-in is used */ }).then(() => {
+    propsDone++;
+    const bar = root.querySelector<HTMLElement>('.getting');
+    if (bar) bar.textContent = gettingText();
+  }),
 ));
 /** A copy of a prop, scaled so its height is h (and its width w, if given, stretching it). */
 function prop(name: string, h: number, w?: number): THREE.Object3D | null {
@@ -1252,6 +1257,8 @@ const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.V
 let slideW = 0; // 0 = running, 1 = full slide pose
 let modelY = 0;
 let model: THREE.Object3D | null = null;
+/** What the Loading card says while the models download (about 25 MB the first time, then kept on the phone). */
+const gettingText = () => `Getting the 3D trail ready: ${Math.round((propsDone / PROP_NAMES.length) * 100)}%`;
 let baseScale = 1;
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2;
@@ -2089,7 +2096,7 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   root.style.display = 'block';
   active = true;
   resize();
-  $('msg').innerHTML = '<div class="card3"><h1>Loading…</h1></div>';
+  $('msg').innerHTML = `<div class="card3"><h1>Loading…</h1>${propsDone < PROP_NAMES.length ? `<p class="getting">${gettingText()}</p><p>The first time takes a little longer.</p>` : ''}</div>`;
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
   await prepare3d(o.pet);

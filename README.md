@@ -104,11 +104,12 @@ change lanes, swipe up or ↑ to call your pet back from a squirrel.
 Props are Meshy models made from the painted 2D props, at `public/art/3d/props/fdp_<name>.glb` (drawn stand-ins are used if missing). The pet is a rigged Meshy model at `public/art/3d/<name>.glb` (`?pet=<name>`, default `chihuahua`). Pet models are
 kept out of this public repo for now, like the props (see `.gitignore`); copy them in from the private notes before running it.
 
-The runner (`src/three3d/runner.ts`) is also played from the game itself: on the trail map, Level 1 gets a **3D ▶**
-button next to Play for a dog (the chihuahua model, side view). The run saves stars, treats and best score like a 2D
-run and ends on the usual end card (`GameScene.run3d` / `finish3d`). three.js loads only when a 3D run starts (its own
-chunk on the web). The button is hidden unless the device has been opened once with `?3d=1` (`?3d=0` hides it again),
-because the models aren't in the builds yet. Built versions download the models from
+The runner (`src/three3d/runner.ts`) is also played from the game itself: on the trail map, the World 1 levels and Bandit get a **3D ▶**
+button next to Play for dogs and cats. The run saves stars, treats and best score like a 2D
+run and ends on the usual end card (`GameScene.run3d` / `finish3d`). three.js and the models load only when a 3D run starts (its own
+chunk on the web, `assets/three3d.js` in the phone build: `src/three3d/load.ts`). Phone builds have the button (Remote Config
+`three_d_on` = false hides it); on the web it is hidden until the game is opened once with `?3d=1` (`?3d=0` hides it again).
+Built versions download the models from
 `https://fetch-dash-3d.web.app/v1/` (`MODELS_BASE` in `runner.ts`, `VITE_MODELS_BASE` overrides it); that site is published
 from the private notes repo, so the models never enter this repo. If they can't be downloaded, the player is told and
 goes back to the 2D level.

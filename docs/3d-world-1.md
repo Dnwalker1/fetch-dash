@@ -1,7 +1,8 @@
 # 3D World 1: Hometown in 3D (December 2026)
 
 All five Hometown levels and the Bandit chase have a 3D version, played from the trail map's
-"3D ▶" button (test builds and `?3d=1` only; dogs only, as the chihuahua, for now). 2D stays the
+"3D ▶" button (every phone build from 1.3.0 on, dogs and cats; on the web, after opening the game once with `?3d=1`;
+Remote Config `three_d_on` = false hides it). 2D stays the
 default. Test page: `3d.html` (all five levels and the chase, either camera).
 
 | Level | Camera | What's 3D about it |

@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { build, defineConfig, type Plugin } from 'vite';
 
 // The phone app (mobile/) opens the game from files on the device (file://).
 // Browsers won't run module scripts from file://, so `vite build --mode app`
@@ -9,6 +9,27 @@ const classicScript = (): Plugin => ({
   transformIndexHtml: {
     order: 'post',
     handler: (html) => html.replace(/<script type="module" crossorigin/g, '<script defer'),
+  },
+});
+
+// The 3D runner as a second classic script for the phone app, loaded only when a 3D run starts
+// (src/three3d/load.ts). Inside the main script it would run, and download the 3D models, at every launch.
+const runner3d = (): Plugin => ({
+  name: 'fetch-dash-3d-script',
+  apply: 'build',
+  closeBundle: async () => {
+    await build({
+      configFile: false,
+      mode: 'app',
+      base: './',
+      build: {
+        outDir: 'dist-app',
+        emptyOutDir: false,
+        copyPublicDir: false,
+        chunkSizeWarningLimit: 1800,
+        lib: { entry: 'src/three3d/runner.ts', formats: ['iife'], name: 'FetchDash3D', fileName: () => 'assets/three3d.js' },
+      },
+    });
   },
 });
 
@@ -31,5 +52,5 @@ export default defineConfig(({ mode }) => ({
           // 3d.html: the 3D test slice (src/three3d/), web build only
           rollupOptions: { input: { main: 'index.html', three3d: '3d.html' } },
         },
-  plugins: mode === 'app' ? [classicScript()] : [],
+  plugins: mode === 'app' ? [classicScript(), runner3d()] : [],
 }));
