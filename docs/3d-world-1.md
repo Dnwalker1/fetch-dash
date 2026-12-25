@@ -104,3 +104,19 @@ before `PetMotion`, so the follow-through smooths it:
 - **Cat**: keeps the leopard run's trailing tail (no dog-run tail) and its back rounds at the gather and
   stretches half a stride later (`CAT_FLEX`, `gatherPhase`).
 - The shadow blob is darker (0.3).
+
+## Readability round (Dec 25)
+From Don's gameplay clips. These replace the older values above where they differ.
+- **Touch**: the game cancels touches outside its own cards, so taps on the 3D layer's buttons (Run, Quit, OK) did
+  nothing on phones. `isUiEvent` (src/ui/cards.ts) now leaves everything in `#fd3d` alone. Always try 3D buttons with
+  touch in the real game: a mouse, or 3d.html, doesn't show this. The smoke test taps one.
+- **Swipe up** calls the pet back; with nothing to call it back from it jumps, and with an obstacle right ahead it does both.
+- **Side view**: higher camera (`SIDE.camH`), lower jump (1.2 m, still 0.75 s), so a jump stays over the dirt on screen.
+- **Behind view**: the camera follows nearly square behind the pet in every lane, so it doesn't show its flank.
+- **Jumps**: every pet jumps compact (this was the short-legged breeds only), nose up a little, then down.
+- **Puddles** are drawn after the trail with their own depth offset; without it the trail hides them.
+- **Slide cues**: `slideCue` puts a round sign and yellow ground arrows on the awning, branch and tunnel.
+- **Treats** are 0.42 m, sit above the obstacle they arc over, and shrink away once past the pet.
+- **Bumps**: hits count from 0.35 m before to 0.15 m past, at 80% of an obstacle's height (`EASY`). The obstacle
+  flashes red, and from behind it fades as it passes the pet (`showObstacle`).
+- **Loading**: plain sky and grass behind the card until the level's pictures are in.
