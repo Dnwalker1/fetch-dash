@@ -29,6 +29,8 @@ export const DEFAULTS = {
   coupons_on: true,
   /** stops a seasonal event early (src/season.ts) */
   event_off: false,
+  /** the 3D levels' button on the trail map (only ever turns it off) */
+  three_d_on: true,
   /** a short note on the home screen ("" for none) */
   home_message: '',
 };

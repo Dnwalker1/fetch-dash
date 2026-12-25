@@ -25,7 +25,9 @@ import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queue
 import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
 import type { Result3d } from '../three3d/runner';
+import { remoteBool } from '../remote';
 import { level3d } from '../three3d/levels3d';
+import { load3d } from '../three3d/load';
 import { BOSS_LEVEL3D, toBoss3d } from '../three3d/boss3d';
 import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
@@ -1479,7 +1481,7 @@ export class GameScene extends Phaser.Scene {
     else music.playLevel(this.level.art);
   }
 
-  // ---------- 3D runs (src/three3d/, a test for now: World 1 and Bandit, dogs) ----------
+  // ---------- 3D runs (src/three3d/: World 1 and Bandit, dogs and cats) ----------
 
   /** Plays this level (or its boss chase) in 3D over the scene, then saves the run and shows the usual end card. */
   private run3d(): void {
@@ -1490,7 +1492,7 @@ export class GameScene extends Phaser.Scene {
     const boss = this.boss?.def;
     if (boss) music.playBoss(boss.id);
     else music.playLevel(this.level.art);
-    import('../three3d/runner')
+    load3d()
       .then(async (m) => {
         const r = boss
           ? await m.play3d({ level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
@@ -3866,23 +3868,23 @@ function pet3d(c: PetChoice): string | undefined {
 }
 let webgl2: boolean | undefined;
 /**
- * The 3D test is switched on per device while it's being tested (the models
- * aren't in the builds yet): open the game once with ?3d=1 (?3d=0 turns it off). Phone test builds have it on.
+ * Whether the 3D levels are on. Phone builds have them (mobile/scripts/bundle-game.mjs sets VITE_3D) unless
+ * Remote Config three_d_on is false. On the web they're off until the game is opened once with ?3d=1
+ * (?3d=0 turns them off again); that choice wins on its device.
  */
-function testing3d(): boolean {
+function on3d(): boolean {
   try {
     const q = new URLSearchParams(location.search).get('3d');
     if (q === '1' || q === '0') localStorage.setItem('fetch-dash-3d', q);
     const saved = localStorage.getItem('fetch-dash-3d');
-    // (test builds of the phone app have it on: mobile/scripts/bundle-game.mjs)
-    return saved ? saved === '1' : import.meta.env.VITE_3D_TEST === '1';
+    return saved ? saved === '1' : import.meta.env.VITE_3D === '1' && remoteBool('three_d_on');
   } catch {
     return false;
   }
 }
 /** Whether a level can be played in 3D on this device for this pet (World 1, for now), or a boss chased. */
 function has3d(level: number | string, c: PetChoice): boolean {
-  if (!testing3d()) return false;
+  if (!on3d()) return false;
   if (webgl2 === undefined) {
     try {
       webgl2 = !!document.createElement('canvas').getContext('webgl2');

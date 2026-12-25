@@ -129,7 +129,7 @@ export interface CardHost {
   playTower?(): void;
   /** Races a friend's ghost (race.ts). */
   playRace?(code: string): void;
-  /** Whether a level (or a boss chase, by the boss's id) has a 3D version for this pet (the 3D test: World 1 and Bandit). */
+  /** Whether a level (or a boss chase, by the boss's id) has a 3D version for this pet (World 1 and Bandit). */
   has3d?(level: number | string): boolean;
   /** Starts the 3D version of a level. */
   play3d?(level: number): void;
@@ -2655,7 +2655,7 @@ export function openMap(host: CardHost, worldIx?: number): void {
     host.progress().current = levelPick;
     host.play(levelPick);
   };
-  // The 3D version of the picked level (the 3D test: Park Trail, pets with a model), next to Play
+  // The 3D version of the picked level (World 1 and Bandit, pets with a model), next to Play
   const show3d = (id?: number | string) => {
     const b = r.querySelector<HTMLButtonElement>('.play3d');
     const open = typeof id === 'string' ? !!host.play3dBoss : id !== undefined && !!host.play3d && id <= host.progress().unlocked;

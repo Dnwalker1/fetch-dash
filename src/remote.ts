@@ -16,7 +16,7 @@ const NUMS = {
   videos_per_day: { def: 5, min: 0, max: 20 },
 } satisfies Record<string, Num>;
 
-const BOOLS = { coupons_on: true, event_off: false };
+const BOOLS = { coupons_on: true, event_off: false, three_d_on: true };
 const STRINGS = { home_message: '' };
 
 type NumKey = keyof typeof NUMS;

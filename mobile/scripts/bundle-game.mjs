@@ -22,9 +22,10 @@ const EXT = '.gamefile';
 
 const run = (cmd) => execSync(cmd, { cwd: root, stdio: 'inherit' });
 if (!existsSync(join(root, 'node_modules'))) run('npm ci');
-// The 3D test (src/three3d/) is on in test builds (Google's test ads) and off in the store release
-// (real ads), where a player would need ?3d=1, which the app can't pass. VITE_3D_TEST set by hand wins.
-process.env.VITE_3D_TEST ??= process.env.EXPO_PUBLIC_REAL_ADS === '1' ? '0' : '1';
+// The 3D levels (src/three3d/) are on in every phone build, the store release too (Don, Dec 24, 2026).
+// Build with VITE_3D=0 to leave them out; Remote Config three_d_on turns them off in a build that's out.
+// Their code and models load only when a player starts a 3D run (src/three3d/load.ts).
+process.env.VITE_3D ??= '1';
 run('npm run build:app');
 
 // Browser-only files (favicons, home-screen icons, the web app manifest) do
