@@ -20,13 +20,14 @@ const T = {
   gravity: 30,
   jumpV: 8.4,
   fastFall: 40,
-  slideM: 4.6, // a slide covers this much trail
+  slideM: 5.5, // a slide covers this much trail
   petH: 0.95, // the pet's height on screen (m)
   stumbleS: 1.0,
   safeS: 1.5,
   firstSquirrelS: 9,
   squirrelEvery: [11, 15],
-  squirrelWarnS: 1.4,
+  squirrelWarnS: 1.8, // this long to press Call before the pet is distracted
+  callLateS: 0.6, // (and Call still works this long after)
   spawnAhead: 90,
   springV: 12.5, // a springboard's launch (a normal jump is jumpV)
   jumpBufferS: 0.15, // a jump pressed this soon before landing still happens, on landing
@@ -42,16 +43,36 @@ const SIDE = {
   speedStart: 7,
   speedMax: 12,
   speedGain: 0.07,
-  gravity: 23,
-  jumpV: 8.6, // 0.75 s in the air, 1.6 m up
-  springV: 10.9, // as high, for its gravity, as the behind view's springboard
-  camDist: 8, // m from the trail
+  // Dec 25 (Don's 3D list): 1.2 m up, and a higher camera, so a jump stays over the dirt on screen (from
+  // 2.6 m up, anything over 0.75 m high was drawn over the grass behind it). Later that day: 0.6 s in the
+  // air, not 0.75 (the jumps looked "weirdly elongated" and were hard to time)
+  gravity: 26.7,
+  jumpV: 8.0,
+  springV: 11.4, // as high, for its gravity, as the behind view's springboard
+  camDist: 7.6, // m from the trail
+  camH: 4.3,
+  lookY: 1.9,
   petAt: 0.2,
 };
 
 type BossThing = 'roll' | 'drop' | 'fly';
-interface Obstacle { kind: Kind3d | 'spring' | BossThing; lane: number; z: number; obj: THREE.Object3D; hit: boolean; len: number; /** its own speed toward the pet (m/s), on top of the trail's */ v?: number }
+interface Obstacle { kind: Kind3d | 'spring' | BossThing; lane: number; z: number; obj: THREE.Object3D; hit: boolean; len: number; /** seconds left of the flash after a bump */ flash?: number; /** its own speed toward the pet (m/s), on top of the trail's */ v?: number }
 interface Treat { lane: number; z: number; y: number; obj: THREE.Object3D; got: boolean }
+
+/**
+ * Hold to stop (as in the 2D game): with a sniff spot or a neighbor ahead, a held finger glides the pet to a
+ * stop right at it. A finger put down close to one brakes at once; a quick tap still jumps.
+ */
+const STOP = {
+  holdS: 0.32, // a finger held this long is a hold, not a tap
+  gap: 0.9, // the pet stops this far short of the spot (m), nose to it
+  past: 2.5, // a stop this far past still counts (m)
+  sniffS: 1.3, greetS: 1.0, // how long the pet stands there
+  greetBonus: 75, goldBonus: 100, // points, as in the 2D game (GREET.bonus, CLIMB.goldenBonus)
+};
+/** Where the two sniff spots and the neighbors come (shares of the trail). */
+const SNIFF_AT = [0.3, 0.62], GREET_AT = [0.14, 0.46, 0.78];
+const LETTERS = 'FETCH';
 
 let view: View3d = 'side';
 const side = () => view === 'side';
@@ -68,6 +89,15 @@ root.innerHTML = `<style>
     font-family: 'Trebuchet MS', Arial, sans-serif; user-select: none; -webkit-user-select: none; }
   /* a canvas does not stretch to inset: 0 on its own; without a size it shows its full pixel size (2x on phones) */
   #fd3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #fd3d.loading canvas, #fd3d.loading .hud, #fd3d.loading .bar, #fd3d.loading .quit, #fd3d.loading .call { visibility: hidden; }
+  /* Call: only while a critter is out, in the corner by the right thumb */
+  #fd3d .call { position: absolute; right: calc(20px + var(--fd-safe-x, 0px)); bottom: 20px; width: 104px; height: 104px; display: none; padding: 0;
+    border: 5px solid #fff; border-radius: 50%; background: #ff8a3d; color: #fff; font: bold 19px inherit; font-family: inherit; line-height: 1.1;
+    box-shadow: 0 5px 14px rgba(0,0,0,.4); touch-action: none; animation: fd3dcall .5s ease-in-out infinite alternate; }
+  #fd3d .call.on { display: block; }
+  #fd3d .call b { display: block; font-size: 40px; font-weight: normal; }
+  @keyframes fd3dcall { to { transform: scale(1.08); } }
+  #fd3d.loading { background: linear-gradient(#8fd0ff, #dff3ff 62%, #a9d67c 62%, #7fb654); }
   #fd3d .hud { position: absolute; top: 10px; left: calc(14px + var(--fd-safe-x, 0px)); right: calc(14px + var(--fd-safe-x, 0px)); display: flex; justify-content: space-between;
     align-items: center; color: #fff; font-weight: bold; font-size: 22px; text-shadow: 0 2px 3px rgba(0,0,0,.45); pointer-events: none; }
   #fd3d .bar { position: absolute; top: 46px; left: 50%; width: 40%; height: 8px; transform: translateX(-50%);
@@ -85,7 +115,7 @@ root.innerHTML = `<style>
   #fd3d .quit { position: absolute; top: 58px; left: calc(14px + var(--fd-safe-x, 0px)); pointer-events: auto; border: 0; border-radius: 18px;
     padding: 6px 14px; font: bold 15px inherit; font-family: inherit; background: rgba(0,0,0,.35); color: #fff; }
 </style><canvas></canvas><div class="hud"><span class="paws"></span><span class="score">0</span><span class="treats"></span></div>
-<div class="bar"><i></i></div><div class="pop"></div><button class="quit">✕ Quit</button><div class="msg"></div>`;
+<div class="bar"><i></i></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
 document.body.appendChild(root);
 const canvas = root.querySelector('canvas')!;
 
@@ -668,11 +698,13 @@ function puddle(lanes: number): THREE.Object3D {
   const g = new THREE.Group();
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(lanes * T.laneW * 1.05, 2.2),
-    new THREE.MeshStandardMaterial({ map: puddleTex(Math.random() * 6), roughness: 0.2, transparent: true, depthWrite: false }),
+    new THREE.MeshStandardMaterial({ map: puddleTex(Math.random() * 6), roughness: 0.2, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }),
   );
   m.rotation.x = -Math.PI / 2;
   m.position.y = 0.02;
   m.receiveShadow = true;
+  // (drawn after the trail and nearer in depth than it, or the trail's own depth offset hides the puddle)
+  m.renderOrder = 1;
   g.add(m);
   return g;
 }
@@ -685,10 +717,12 @@ function branch(): THREE.Object3D {
   if (PROPS.branch && PROPS.parktree) {
     // the painted branch across the trail, held up by a park tree on each side
     const near = side ? PATH_W / 2 + 0.3 : w / 2;
-    // (low and slim: the pet slides under it or jumps over it)
-    const b = prop('branch', 0.55, near + w / 2)!;
-    b.position.set((near - w / 2) / 2, 0.5, 0);
-    g.add(b);
+    // (low, so the pet slides under it or jumps over it, and thick enough to read as a bough: Meshy's
+    // leafy branch round a bark limb, with clumps of leaves along it)
+    const b = prop('branch', 0.6, near + w / 2)!;
+    b.position.set((near - w / 2) / 2, 0.55, 0);
+    g.add(b, bough(-w / 2, near));
+    g.add(slideCue());
     for (const s of side ? [-1] : [-1, 1]) {
       const t = prop('tree', 4.2)!;
       t.position.x = (s * (w + 0.6)) / 2;
@@ -700,6 +734,7 @@ function branch(): THREE.Object3D {
   log.rotation.z = Math.PI / 2;
   log.position.y = 0.7;
   g.add(log);
+  g.add(slideCue());
   for (let i = 0; i < 7; i++) {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 + Math.random() * 0.2, 1), [M.leaf, M.leaf2][i % 2]);
     b.position.set(-w / 2 + 0.6 + (i * (w - 1.2)) / 6, 1.02 + Math.random() * 0.15, (Math.random() - 0.5) * 0.3);
@@ -711,6 +746,58 @@ function branch(): THREE.Object3D {
     g.add(t);
   }
   shadowAll(g);
+  return g;
+}
+
+/** The limb and leaf clumps of a branch across the trail, from x0 (its tree) to x1. */
+function bough(x0: number, x1: number): THREE.Object3D {
+  const g = new THREE.Group();
+  const len = x1 - x0;
+  const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.17, len, 10), M.bark);
+  limb.rotation.z = -Math.PI / 2; // (its thick end at the tree)
+  limb.position.set((x0 + x1) / 2, 0.82, 0);
+  g.add(limb);
+  // sprays of small pointed leaves, thicker toward the tree, standing off the limb at all angles
+  const n = Math.round(len * 26);
+  const leaf = new THREE.ConeGeometry(0.055, 0.24, 4);
+  for (let k = 0; k < 3; k++) {
+    const leaves = new THREE.InstancedMesh(leaf, [M.leaf, M.leaf2, M.leaf3][k], Math.ceil(n / 3));
+    const o = new THREE.Object3D();
+    for (let i = 0; i < leaves.count; i++) {
+      const t = Math.random() ** 1.25;
+      const spray = 0.07 + 0.13 * (0.5 + 0.5 * Math.sin(t * len * 5)); // (in clumps along the limb)
+      const a = Math.random() * 6.28;
+      o.position.set(x0 + t * len, 0.86 + Math.cos(a) * spray, Math.sin(a) * spray * 1.3);
+      o.rotation.set(a + (Math.random() - 0.5), Math.random() * 6.28, -0.9 + (Math.random() - 0.5) * 1.4);
+      o.scale.set(1, 0.8 + Math.random() * 0.7, 0.4);
+      o.updateMatrix();
+      leaves.setMatrixAt(i, o.matrix);
+    }
+    leaves.computeBoundingSphere();
+    g.add(leaves);
+  }
+  shadowAll(g);
+  return g;
+}
+let cueGround: THREE.MeshBasicMaterial | null = null;
+/** "Slide here": yellow arrows on the ground (the sign over it is showSign's). */
+function slideCue(): THREE.Object3D {
+  if (!cueGround) {
+    const d = document.createElement('canvas');
+    d.width = d.height = 128;
+    const k = d.getContext('2d')!;
+    k.strokeStyle = '#ffd34d'; k.lineWidth = 16; k.lineCap = k.lineJoin = 'round';
+    for (const x of [32, 96]) for (const y0 of [78, 38]) { k.beginPath(); k.moveTo(x - 20, y0 + 20); k.lineTo(x, y0); k.lineTo(x + 20, y0 + 20); k.stroke(); }
+    const u = new THREE.CanvasTexture(d);
+    u.colorSpace = THREE.SRGBColorSpace;
+    cueGround = new THREE.MeshBasicMaterial({ map: u, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 });
+  }
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), cueGround);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(0, 0.02, 1.6);
+  m.renderOrder = 1;
+  g.add(m);
   return g;
 }
 
@@ -767,9 +854,12 @@ function tunnel(len: number): THREE.Object3D {
     g.add(hoop);
   }
   shadowAll(g);
+  g.add(slideCue());
   return g;
 }
 let awningMat: THREE.MeshStandardMaterial | null = null;
+const awningGreen = new THREE.MeshStandardMaterial({ color: 0x3f8f4a, roughness: 0.8, side: THREE.DoubleSide });
+const awningCream = new THREE.MeshStandardMaterial({ color: 0xf4ead2, roughness: 0.8, side: THREE.DoubleSide });
 /** A shop awning out over the sidewalk on two posts (slide under it). */
 function awning(): THREE.Object3D {
   awningMat ??= new THREE.MeshStandardMaterial({ map: stripes(['#3f8f4a', '#f4ead2'], false, 10), roughness: 0.8, side: THREE.DoubleSide });
@@ -777,13 +867,18 @@ function awning(): THREE.Object3D {
   // across the sidewalk (from the side, only out to just past the pet's line, or it would fill the screen)
   const x0 = -PATH_W / 2 - 0.2, x1 = side() ? 1.1 : PATH_W / 2 + 0.2;
   const w = x1 - x0, cx = (x0 + x1) / 2;
-  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, 1.5), awningMat);
-  top.position.set(cx, 1.12, -0.1);
-  top.rotation.x = -0.32;
-  // the striped front flap hangs down to 0.66 m (slide under it)
-  const flap = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.36), awningMat);
-  flap.position.set(cx, 0.84, 0.62);
-  g.add(top, flap);
+  // (a slim roof and a short scalloped flap: a deep one looked like a solid striped wall from behind)
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, 0.6), awningMat);
+  top.position.set(cx, 1.16, 0.32);
+  top.rotation.x = 0.3;
+  g.add(top);
+  const n = Math.round(w / 0.42);
+  for (let i = 0; i < n; i++) {
+    const half = new THREE.Mesh(new THREE.CircleGeometry(w / n / 2, 14, Math.PI, Math.PI), i % 2 ? awningGreen : awningCream);
+    half.position.set(x0 + ((i + 0.5) * w) / n, 1.07, 0.62);
+    g.add(half);
+  }
+  g.add(slideCue());
   for (const x of side() ? [x0] : [x0, x1]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.25, 8), M.metal);
     post.position.set(x, 0.62, 0.6);
@@ -873,18 +968,48 @@ const treats: Treat[] = [];
 const boneTex = load('art/props/bone.webp');
 const boneMat = new THREE.SpriteMaterial({ map: boneTex });
 
+/** How long a treat is (m). */
+const TREAT_W = 0.42;
 function laneX(l: number) { return (l - 1) * T.laneW; }
 
+/** The dark line round a treat (m). */
+const OUTLINE_M = 0.024;
+const boneLook: { plain?: THREE.Object3D; gold?: THREE.Object3D } = {};
+/** The bone in a deeper toasted color (or gold) with a dark line round it, so it stands out on dirt and grass. */
+function outlinedBone(gold: boolean): THREE.Object3D {
+  const key = gold ? 'gold' : 'plain';
+  if (boneLook[key]) return boneLook[key];
+  const o = PROPS.bone.clone();
+  const size = PROPS.bone.userData.size as THREE.Vector3;
+  o.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  o.traverse((c) => { if ((c as THREE.Mesh).isMesh) meshes.push(c as THREE.Mesh); });
+  for (const mesh of meshes) {
+    const m = (mesh.material as THREE.MeshStandardMaterial).clone();
+    m.color.multiply(new THREE.Color(gold ? 0xffc21a : 0xffc07a));
+    if (gold) { m.emissiveMap = null; m.emissive.setHex(0x7a4a00); }
+    mesh.material = m;
+    // (the same shape in dark brown, a little fatter and inside out: only its rim shows)
+    const w = (OUTLINE_M * Math.max(size.x, size.y, size.z)) / TREAT_W / mesh.getWorldScale(new THREE.Vector3()).x;
+    const line = new THREE.MeshBasicMaterial({ color: 0x3a1d08, side: THREE.BackSide });
+    line.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${w.toFixed(5)};`);
+    };
+    line.customProgramCacheKey = () => `outline${w.toFixed(5)}`;
+    mesh.add(new THREE.Mesh(mesh.geometry, line));
+  }
+  return (boneLook[key] = o);
+}
 /** The Meshy biscuit bone as a treat: lying across, about as long as the painted one, centred so it turns in place. */
-function boneTreat(): THREE.Object3D | null {
+function boneTreat(gold = false): THREE.Object3D | null {
   const src = PROPS.bone;
   if (!src) return null;
   const size = src.userData.size as THREE.Vector3;
-  const inner = src.clone();
+  const inner = outlinedBone(gold).clone();
   inner.position.y = -size.y / 2;
   const mid = new THREE.Group();
   mid.add(inner);
-  mid.scale.setScalar(0.6 / Math.max(size.x, size.y, size.z));
+  mid.scale.setScalar(TREAT_W / Math.max(size.x, size.y, size.z));
   // (Meshy stood it on one end: lay it down)
   if (size.y > size.x && size.y > size.z) mid.rotation.z = Math.PI / 2;
   const g = new THREE.Group();
@@ -892,15 +1017,15 @@ function boneTreat(): THREE.Object3D | null {
   g.rotation.x = 0.35;
   return g;
 }
-function addTreats(lane: number, z: number, n: number, arc = false, rise = 1.2, gap = 1.3) {
+function addTreats(lane: number, z: number, n: number, arc = false, rise = 1.2, gap = 1.3, low = 0.5) {
   for (let i = 0; i < n; i++) {
     // the Meshy biscuit bone, turning slowly (the painted bone on a card until it has loaded)
     const bone = boneTreat();
     const s: THREE.Object3D = bone ?? new THREE.Sprite(boneMat);
     if (bone) bone.rotation.y = Math.random() * 6;
-    else s.scale.set(0.55, 0.32, 1);
+    else s.scale.set(TREAT_W, TREAT_W * 0.58, 1);
     const tz = z - i * gap;
-    const y = arc ? 0.5 + Math.sin((i / (n - 1)) * Math.PI) * rise : 0.45;
+    const y = arc ? low + Math.sin((i / (n - 1)) * Math.PI) * rise : 0.45;
     s.position.set(laneX(lane), y, tz);
     scene.add(s);
     treats.push({ lane, z: tz, y, obj: s, got: false });
@@ -932,13 +1057,18 @@ function spawn(z: number) {
   scene.add(obj);
   const len = K.len && !(kind === 'weave' && side()) ? K.len : 0;
   obstacles.push({ kind, lane, z, obj, hit: false, len });
+  S.lastEnd = S.dist - z + len;
+  signFor(kind, obj);
   // treats: over a jump in an arc, or a line in a free lane
   if (Math.random() < 0.6) {
     const covered = (l: number) => Math.abs(l - lane) < lanes / 2;
     const free = side() ? 1 : [0, 1, 2].filter((l) => !covered(l))[0] ?? Math.floor(Math.random() * 3);
-    if (K.clear === 'jump' && lanes === 1) addTreats(lane, z + 2.6, 5, true);
-    else if (K.clear === 'jump' && Math.random() < 0.5) addTreats(Math.floor(Math.random() * 3), z + 2.6, 5, true);
-    else addTreats(free, z - 6 - len, 5);
+    // (three over a jump, all higher than the obstacle, and a line that ends well before the next one: from
+    // behind, a low treat in front of an obstacle hid it)
+    const over = (l: number) => addTreats(l, z + 1.2, 3, true, 0.25, 1.2, kind === 'tyre' ? 1.5 : side() ? 1 : 1.15);
+    if (K.clear === 'jump' && lanes === 1) over(lane);
+    else if (K.clear === 'jump' && Math.random() < 0.5) over(side() ? 1 : Math.floor(Math.random() * 3));
+    else addTreats(free, z - 4 - len, 4, false, 0, 1.1);
   }
 }
 /** A springboard: run up it for a big jump, with treats along the jump. */
@@ -951,6 +1081,234 @@ function spawnSpring(z: number) {
   scene.add(obj);
   obstacles.push({ kind: 'spring', lane, z, obj, hit: false, len: 0 });
   addTreats(lane, z - 1.5, 7, true, 2.3, 1.35);
+  S.lastEnd = S.dist - z + S.cruise * 0.9;
+}
+
+// ---------- warning signs ----------
+// The 2D game's painted signs. So they never clutter the trail (Don, Dec 25): one on screen at a time, the
+// jump sign only for the first of each kind of obstacle in a run, the slide sign every time, and each one
+// fades away as the pet gets close.
+const SIGN_ART = { jump: 'art/props/warn-jump.webp', duck: 'art/props/warn-duck.webp' };
+const warnSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: load(SIGN_ART.jump), fog: false, toneMapped: false, transparent: true, depthWrite: false }));
+load(SIGN_ART.duck);
+warnSign.visible = false;
+warnSign.renderOrder = 6;
+scene.add(warnSign);
+let signOn: THREE.Object3D | null = null;
+/** Gives a new obstacle its sign, if it gets one. */
+function signFor(kind: Kind3d, obj: THREE.Object3D) {
+  const clear = kind === 'weave' && side() ? 'jump' : KINDS[kind].clear;
+  if (clear === 'lane') return;
+  if (clear === 'slide' || clear === 'either') { obj.userData.sign = 'duck'; obj.userData.signY = kind === 'branch' ? 1.75 : 1.65; return; }
+  if (S.signed.includes(kind)) return;
+  S.signed.push(kind);
+  obj.userData.sign = 'jump';
+  obj.userData.signY = Math.max(0.95, new THREE.Box3().setFromObject(obj).max.y - obj.position.y + 0.5);
+}
+/** Bigger the further off it is (from behind), so it can be read, and never huge up close. */
+const signSize = (z: number) => (side() ? 1 : 0.8 * THREE.MathUtils.clamp((4 - z) / 10, 0.8, 2.6));
+/** Shows the sign of the next thing on the trail: an obstacle's, or the "Hold" label of a place to stop. */
+function showSign(dt: number) {
+  const m = warnSign.material;
+  let next: Obstacle | null = null;
+  if (S.playing && !B.on && !calling()) for (const o of obstacles) {
+    if (o.hit || !o.obj.userData.sign || -o.z / S.cruise < 0.3 || o.z < -45) continue;
+    if (!next || o.z > next.z) next = o;
+  }
+  const sp = nextSpot();
+  const spotOn = !!sp && S.playing && !calling() && sp.z > -45 && (!next || sp.z > next.z);
+  for (const s of spots) s.label.visible = s === sp && spotOn;
+  if (spotOn) next = null;
+  if ((next?.obj ?? null) !== signOn) {
+    signOn = next?.obj ?? null;
+    m.opacity = 0;
+    if (next) { m.map = load(SIGN_ART[next.obj.userData.sign as 'jump' | 'duck']); m.needsUpdate = true; }
+  }
+  warnSign.visible = !!next;
+  if (!next) return;
+  const k = signSize(next.z);
+  warnSign.scale.set(k, (k * 104) / 88, 1);
+  warnSign.position.copy(next.obj.position);
+  warnSign.position.y += (next.obj.userData.signY as number) + (k - 0.6) * 0.55;
+  m.opacity = Math.min(m.opacity + dt / 0.15, THREE.MathUtils.smoothstep(-next.z / S.cruise, 0.3, 0.65));
+}
+
+// ---------- places to stop: sniff spots and neighbors with treats ----------
+interface Spot { kind: 'sniff' | 'greet'; lane: number; z: number; x: number; obj: THREE.Object3D; ring: THREE.Mesh; label: THREE.Sprite; cue: boolean; done: boolean; t: number; frames: THREE.Object3D[]; sparks: THREE.Object3D[]; prize: THREE.Object3D | null; from: THREE.Vector3 }
+const spots: Spot[] = [];
+/** The place to stop the pet is coming to (or has only just passed). */
+const nextSpot = () => spots.find((s) => !s.done && s.z + STOP.gap < STOP.past) ?? null;
+const HOLD_TEXT = { sniff: 'Hold to sniff!', greet: 'Hold to stop!' };
+const HOLD_BACK = '#8a5f12';
+const words: Record<string, THREE.CanvasTexture> = {};
+/** A word on a rounded label. */
+function wordTex(text: string, back: string): THREE.CanvasTexture {
+  const key = text + back;
+  if (words[key]) return words[key];
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 96;
+  const g = c.getContext('2d')!;
+  g.fillStyle = back; g.strokeStyle = '#ffffff'; g.lineWidth = 6;
+  // (a pill shape: arcs, not roundRect, which older phones don't have)
+  g.beginPath(); g.arc(48, 48, 43, Math.PI / 2, Math.PI * 1.5); g.arc(336, 48, 43, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#ffffff'; g.font = 'bold 48px "Trebuchet MS", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 192, 51, 330);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return (words[key] = t);
+}
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd64a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 });
+let sparkle: THREE.SpriteMaterial | null = null;
+/** A four-pointed gold star. */
+function sparkMat(): THREE.SpriteMaterial {
+  if (sparkle) return sparkle;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.beginPath();
+  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, r = i % 2 ? 9 : 29; g.lineTo(32 + Math.sin(a) * r, 32 - Math.cos(a) * r); }
+  g.closePath();
+  g.fillStyle = '#ffe45c'; g.strokeStyle = '#a35f00'; g.lineWidth = 4; g.lineJoin = 'round';
+  g.fill(); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return (sparkle = new THREE.SpriteMaterial({ map: t, fog: false, toneMapped: false }));
+}
+function spawnSpot(kind: 'sniff' | 'greet', z: number) {
+  const obj = new THREE.Group();
+  const right = Math.random() < 0.5;
+  const lane = side() ? 1 : kind === 'greet' ? (right ? 2 : 0) : Math.floor(Math.random() * 3);
+  const frames: THREE.Object3D[] = [], sparks: THREE.Object3D[] = [];
+  let x = laneX(lane), prize: THREE.Object3D | null = null;
+  if (kind === 'sniff') {
+    const c = paintedCard('art/props/sniff-spot.webp', 0.7, (0.7 * 152) / 60);
+    faceCamera(c);
+    obj.add(c);
+    // (big gold sparkles over it: brown earth on a brown trail is hard to spot)
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Sprite(sparkMat());
+      g.position.set(side() ? 0.1 : (i - 1.5) * 0.38, 0.4 + (i % 2) * 0.32, side() ? (i - 1.5) * 0.38 : 0.1);
+      sparks.push(g);
+      obj.add(g);
+    }
+  } else {
+    // (at the edge of the sidewalk, his waving hand toward the trail, holding out a treat)
+    x = (right ? 1 : -1) * (PATH_W / 2 + 0.05);
+    for (const n of [0, 1]) {
+      const c = paintedCard(`art/critters/person-${n}.webp`, 1.7, (1.7 * 70) / 128);
+      c.scale.x = right ? 1 : -1;
+      frames.push(c);
+      obj.add(c);
+    }
+    prize = boneTreat() ?? new THREE.Sprite(boneMat);
+    prize.scale.multiplyScalar(1.2);
+    scene.add(prize);
+  }
+  // the glow on the trail where the pet stops
+  const ring = new THREE.Mesh(new THREE.CircleGeometry(0.75, 28), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.scale.y = 1.5;
+  ring.position.set(laneX(lane) - x, 0.025, STOP.gap * 0.6);
+  ring.renderOrder = 1;
+  obj.add(ring);
+  obj.position.set(x, 0, z);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: wordTex(HOLD_TEXT[kind], HOLD_BACK), fog: false, toneMapped: false, transparent: true, depthWrite: false }));
+  label.visible = false;
+  label.renderOrder = 6;
+  scene.add(obj, label);
+  spots.push({ kind, lane, z, x, obj, ring, label, cue: false, done: false, t: 0, frames, sparks, prize, from: new THREE.Vector3() });
+}
+function dropSpot(s: Spot) {
+  scene.remove(s.obj, s.label);
+  if (s.prize) scene.remove(s.prize);
+}
+function clearSpots() { for (const s of spots) dropSpot(s); spots.length = 0; }
+/** A gold tag with a letter on it. */
+function letterTag(ch: string): THREE.Object3D {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f2c14e'; g.strokeStyle = '#6b4300'; g.lineWidth = 8;
+  g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#4a2c00'; g.font = 'bold 84px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, fog: false, toneMapped: false }));
+  s.scale.setScalar(0.62);
+  return s;
+}
+type Letters = { found: string; got: (ch: string) => string };
+const noLetters = (): Letters => ({ found: '', got: (ch) => `You found the letter ${ch}!` });
+/** The F-E-T-C-H letters found on this level, and what to say when one is dug up (the game saves it). */
+let letters = noLetters();
+/** The pet has stopped at the spot: it digs up what's buried, or the neighbor gives it the treat. */
+function arrive(s: Spot) {
+  s.done = true; s.t = 0;
+  if (down) down.done = true; // (the hold has done its job: lifting the finger isn't a tap)
+  if (s.kind === 'greet') {
+    S.stand = STOP.greetS;
+    S.bonus += STOP.greetBonus; S.extra += STOP.greetBonus; S.treatsGot++; S.treatsAll++;
+    s.from.copy(s.prize!.position);
+    pop(`${isCat ? 'Good kitty!' : 'Good pup!'} +${STOP.greetBonus}`);
+    return;
+  }
+  S.stand = STOP.sniffS;
+  // one letter a run (one that's still missing), then gold treats
+  const missing = [...LETTERS].filter((c) => !letters.found.includes(c));
+  if (missing.length && !S.letter) {
+    const ch = S.letter = missing[Math.floor(Math.random() * missing.length)];
+    letters.found += ch;
+    s.prize = letterTag(ch);
+    pop(letters.got(ch));
+  } else {
+    s.prize = boneTreat(true) ?? new THREE.Sprite(boneMat);
+    s.prize.scale.multiplyScalar(1.7);
+    S.bonus += STOP.goldBonus; S.extra += STOP.goldBonus;
+    pop(`Buried treasure! +${STOP.goldBonus}`);
+  }
+  popTimer = STOP.sniffS + 0.6;
+  s.prize.visible = false;
+  scene.add(s.prize);
+}
+function updateSpots(step: number, dt: number) {
+  ringMat.opacity = 0.55 + Math.sin(S.time * 8) * 0.2;
+  for (const s of spots) {
+    s.z += step; s.t += dt;
+    // (the glow lies along the hill)
+    if (L.hills) s.ring.rotation.x = -Math.PI / 2 + Math.atan(shapeAt(s.z - 0.5).y - shapeAt(s.z + 0.5).y);
+    shapeAt(s.z);
+    s.obj.position.set(s.x + SH.x, SH.y, s.z);
+    s.ring.visible = !s.done;
+    s.sparks.forEach((g, i) => { g.visible = !s.done; g.scale.setScalar(0.3 + 0.1 * Math.sin(S.time * 7 + i * 2)); });
+    s.frames.forEach((f, i) => { f.visible = Math.floor(S.time * 3) % 2 === i; });
+    if (!s.done) {
+      const near = (-s.z - STOP.gap) / S.cruise < 1.2;
+      if (near !== s.cue) {
+        s.cue = near;
+        s.label.material.map = wordTex(near ? 'Hold now!' : HOLD_TEXT[s.kind], near ? '#c83c1e' : HOLD_BACK);
+      }
+      const k = signSize(s.z) * 2.5;
+      s.label.scale.set(k, k / 4, 1);
+      s.label.position.set(s.x * (s.kind === 'greet' ? 0.85 : 1) + SH.x, SH.y + (s.kind === 'greet' ? 2.05 : 1.15) + k * 0.12, s.z);
+    }
+    if (s.prize && s.kind === 'greet') {
+      if (!s.done) { s.prize.position.set(s.x * 0.88 + SH.x, 1.0 + SH.y, s.z + 0.15); s.prize.rotation.y += dt * 2.2; } else {
+        // it hops from his hand to the pet's mouth
+        const k = Math.min(1, s.t / 0.4);
+        s.prize.position.lerpVectors(s.from, mouth.set(S.x, T.petH * 0.75, -bodyHalf), k);
+        s.prize.position.y += Math.sin(k * Math.PI) * 0.5;
+        s.prize.visible = k < 1;
+      }
+    } else if (s.prize) {
+      // sniff, sniff, then it pops up out of the ground
+      const k = THREE.MathUtils.clamp((s.t - 0.55) / 0.35, 0, 1);
+      s.prize.visible = s.t > 0.55 && s.t < 1.9;
+      s.prize.position.set(s.x + SH.x, SH.y + 0.2 + 1.35 * k * (2 - k), s.z);
+      s.prize.rotation.y += dt * 3;
+    }
+  }
+  while (spots.length && spots[0].z > 7) dropSpot(spots.shift()!);
 }
 
 // ---------- the ball at the end ----------
@@ -1136,9 +1494,8 @@ let headAct: THREE.AnimationAction | null = null;
  */
 const MAX_STRIDE_HZ = 4;
 // Dec 24 (Don's list of fixes from the 12-pet video):
-/** Short-legged breeds jump compact: the run stays mixed into the air pose (the wolf's leap reared the
- * corgi nearly upright at takeoff and stretched the bulldog long and flat). Share of the run kept. */
-const SHORT_LEGS = new Set(['corgi', 'doxie', 'frenchie', 'bulldog', 'chihuahua']);
+/** Pets jump compact: the run stays mixed into the air pose (the wolf's leap reared the corgi and Chewy
+ * nearly upright at takeoff and stretched them long and flat). Share of the run kept. */
 const JUMP_RUN_MIX = 0.8;
 /** How much of a hill's slope tilts the body (the rest is taken up by the legs, so a long pet isn't a board). */
 const SLOPE_TILT = 0.7;
@@ -1147,10 +1504,9 @@ const FLINCH_S = 0.35;
 /** The cat's back rounds and stretches with each bound (radians over the whole spine). */
 const CAT_FLEX = 0.22;
 let pose: PetPose | null = null;
-let shortLegs = false;
 let isCat = false;
 let bodyHalf = 0.4; // half the pet's length (m)
-let lookNow = 0, bodyLook = 0, flinchT = 0, tailLiftNow = 0, slopePitch = 0;
+let lookNow = 0, bodyLook = 0, flinchT = 0, tailLiftNow = 0, slopePitch = 0, leapPitch = 0;
 /** Each clip's lift (m) that keeps its paws out of the ground (groundLift); mixed by the clips' weights. */
 const lifts = new Map<THREE.AnimationAction, number>();
 function liftNow(): number {
@@ -1175,8 +1531,8 @@ function startJump(scale: number) {
   landT = 0;
   jumpPhase = 1;
   jumpLoopAct?.stop(); jumpEndAct?.stop();
-  if (shortLegs && jumpLoopAct) {
-    // a short-legged pet skips the wolf's takeoff (it rears up nearly upright) and goes straight into the air pose
+  if (jumpLoopAct) {
+    // every pet since Dec 25 (Don: Chewy stood bolt upright, then stretched long and flat); it skips the wolf's takeoff (it rears up nearly upright) and goes straight into the air pose
     jumpLoopAct.reset().fadeIn(0.1).play();
     jumpPhase = 2;
     return;
@@ -1185,7 +1541,7 @@ function startJump(scale: number) {
   // a long takeoff (the leopard's crouches first) starts near its end: the leap comes at once
   const d = jumpAct.getClip().duration;
   if (jumpLoopAct && d > 0.4) jumpAct.time = d - 0.4;
-  if (!shortLegs) runAct.fadeOut(0.08); // (a short-legged pet keeps some of the run: place())
+  runAct.fadeOut(0.08);
 }
 function land() {
   if (!jumpAct || !runAct) return;
@@ -1193,7 +1549,7 @@ function land() {
     // the landing plays briefly (its first part: paws down, body absorbs), then the run picks up
     jumpEndAct.reset().setEffectiveTimeScale(1.4).fadeIn(0.06).play();
     (jumpPhase === 2 ? jumpLoopAct! : jumpAct).fadeOut(0.06);
-    if (shortLegs) runAct.fadeOut(0.06);
+    runAct.fadeOut(0.06);
     landT = 0.2;
     jumpPhase = 3;
   } else { runAct.reset().fadeIn(0.1).play(); jumpAct.fadeOut(0.1); jumpPhase = 0; }
@@ -1254,13 +1610,19 @@ const SLIDE_DROP = 0.38;
 /** How far (m) this pet drops into its slide: SLIDE_DROP at most, less if that would put it in the ground. */
 let slideDrop = 0;
 const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
+/** The model's standing pose (as it was made), for when it stops; its front legs dig at a sniff spot. */
+const restBones: { bone: THREE.Object3D; rest: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
+let digLegs: THREE.Object3D[] = [];
+let neckN = 1;
+let standW = 0; // 0 = running, 1 = standing
 let slideW = 0; // 0 = running, 1 = full slide pose
 let modelY = 0;
 let model: THREE.Object3D | null = null;
 /** What the Loading card says while the models download (about 25 MB the first time, then kept on the phone). */
 const gettingText = () => `Getting the 3D trail ready: ${Math.round((propsDone / PROP_NAMES.length) * 100)}%`;
 let baseScale = 1;
-const blob = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }));
+blob.renderOrder = 2; // (over the trail and puddles, as the puddle's)
 blob.rotation.x = -Math.PI / 2;
 blob.position.y = 0.02;
 scene.add(blob);
@@ -1280,10 +1642,10 @@ const PET_LONG = 0.6;
 const setPet = (name: string) => loadPet(name).then((g) => {
   if (model) pet.remove(model);
   pet.clear();
-  slideBones.length = 0;
+  slideBones.length = restBones.length = 0;
+  digLegs = [];
   runAct = jumpAct = jumpLoopAct = jumpEndAct = tailUpAct = tailFastAct = headAct = null;
   pose = null;
-  shortLegs = SHORT_LEGS.has(name);
   isCat = /^cat/.test(name);
   lookNow = bodyLook = flinchT = tailLiftNow = 0;
   landT = 0;
@@ -1330,6 +1692,9 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   // Every leg, spine, neck and tail bone takes the slide pose (its rest pose, the legs aimed, plus SLIDE_POSE), so the
   // run clip can't fold the lower legs under the body; the head, ears and jaw keep animating.
   const legs = aimLegs(model);
+  digLegs = [...legs.keys()].filter((o) => { let front = false; o.traverse((c) => { front ||= /^frontToe/.test(c.name); }); return front; });
+  model.traverse((o) => { if ((o as THREE.Bone).isBone) restBones.push({ bone: o, rest: o.quaternion.clone(), pos: o.position.clone() }); });
+  neckN = Math.max(1, restBones.filter((b) => /^neck/.test(b.bone.name)).length);
   model.traverse((o) => {
     if (!(o as THREE.Bone).isBone || /^(head|ear|jaw)/.test(o.name)) return;
     const e = SLIDE_POSE[o.name] ?? [0, 0, 0];
@@ -1386,6 +1751,15 @@ const S = {
   nextSpawn: 30, ballSpawned: false,
   squirrelIn: T.firstSquirrelS, squirrelT: -1, squirrelSide: 1, called: false, distracted: 0,
   shake: 0,
+  cruise: T.speedStart, // the run's own speed now, before stumbles, stops and hills
+  lastEnd: 0, // where the last obstacle put on the trail ends (m from the start)
+  critterAt: 0, critterMark: Infinity, // the next critter: due from here, and the clear stretch made for it
+  plan: [] as { kind: 'sniff' | 'greet'; at: number }[], // the places to stop still to come
+  signed: [] as string[], // the kinds of obstacle that have had their jump sign this run
+  stand: 0, // seconds left standing at a sniff spot or a neighbor
+  easing: false, // picking up speed again after a stop
+  letter: '', // the letter dug up this run
+  extra: 0, // points from sniff spots and neighbors
 };
 
 const $ = (cls: string) => root.querySelector<HTMLElement>(`.${cls}`)!;
@@ -1416,18 +1790,52 @@ function reset() {
   for (const t of treats) scene.remove(t.obj);
   obstacles.length = 0;
   treats.length = 0;
+  clearSpots();
+  standW = 0; down = null; heldKey = false;
+  const plan: typeof S.plan = [...SNIFF_AT.map((k) => ({ kind: 'sniff' as const, at: k * T.goal })),
+    ...(L.neighbors && !side() ? GREET_AT.map((k) => ({ kind: 'greet' as const, at: k * T.goal })) : [])].sort((a, b) => a.at - b.at);
   Object.assign(S, {
     playing: true, over: false, dist: 0, speed: tune().speedStart, time: 0, jumpBuf: 0, lane: 1, x: 0, laneFrom: 0, laneT: 1,
     y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, calls: 0, treatsGot: 0, treatsAll: 0,
-    nextSpawn: 30, ballSpawned: false, squirrelIn: T.firstSquirrelS, squirrelT: -1, called: false, distracted: 0, shake: 0,
+    nextSpawn: 30, ballSpawned: false, squirrelIn: Infinity, squirrelT: -1, called: false, distracted: 0, shake: 0,
+    cruise: tune().speedStart, lastEnd: 0, critterAt: T.firstSquirrelS * tune().speedStart, critterMark: Infinity,
+    plan, signed: [], stand: 0, easing: false, letter: '', extra: 0,
   });
   ball.visible = false; caught = false; ball.scale.setScalar(1); ball.userData.x = 0;
   squirrel.visible = false;
-  while (S.nextSpawn < T.spawnAhead) { spawn(-S.nextSpawn); S.nextSpawn += gap(); }
+  showCall();
+  while (S.nextSpawn < T.spawnAhead) putNext();
   hud();
 }
 // (T.speedStart in both views: the gaps keep the same time between obstacles at the side view's slower speed)
-function gap() { return (14 + Math.random() * 14) * (S.speed / T.speedStart); }
+function gap() { return (14 + Math.random() * 14) * (S.cruise / T.speedStart); }
+/**
+ * Puts the next thing on the trail: an obstacle, or, when one is due, a place to stop or a critter. Those
+ * two get a clear stretch, so stopping or calling the pet back never costs a dodge.
+ */
+function putNext() {
+  const at = S.dist + S.nextSpawn;
+  // (how fast the pet will be going there, downhill too)
+  const v = Math.min(tune().speedMax, S.cruise + (S.nextSpawn / S.cruise) * tune().speedGain) * (L.hills ? 1.12 : 1);
+  if (S.plan.length && at >= S.plan[0].at) {
+    const spot = Math.max(at, S.lastEnd + v * 1.5);
+    spawnSpot(S.plan.shift()!.kind, S.dist - spot);
+    S.lastEnd = spot;
+    S.nextSpawn = spot - S.dist + v * 1.3;
+    return;
+  }
+  if (at >= S.critterAt) {
+    S.critterAt = Infinity;
+    if (T.goal - at > 60) {
+      S.critterMark = S.lastEnd + v * 0.35;
+      S.lastEnd = S.critterMark + v * (T.squirrelWarnS + T.callLateS + 0.3);
+      S.nextSpawn = Math.max(S.nextSpawn, S.lastEnd - S.dist);
+      return;
+    }
+  }
+  spawn(-S.nextSpawn);
+  S.nextSpawn += gap();
+}
 
 // ---------- input ----------
 function jump() {
@@ -1447,21 +1855,41 @@ function lane(d: number) {
   if (n === S.lane) return;
   S.laneFrom = S.x; S.lane = n; S.laneT = 0;
 }
+/** A critter is out and the pet can still be called back: the Call button shows. */
+const calling = () => S.playing && S.squirrelT >= 0 && !S.called && S.squirrelT < T.squirrelWarnS + T.callLateS;
+/**
+ * Calls the pet back from a critter: its own button, up only while one is out (Don, Dec 25: a swipe up for
+ * it was confusing, as it also jumps). A tap or a swipe up always jumps.
+ */
 function callBack() {
-  if (!S.playing) return;
-  if (S.squirrelT >= 0 && !S.called && S.squirrelT < T.squirrelWarnS + 0.6) {
-    S.called = true; S.bonus += 50; S.calls++; pop('Good pup! +50');
-  }
+  if (!calling()) return;
+  S.called = true; S.distracted = 0; S.bonus += 50; S.calls++; pop(`${isCat ? 'Good kitty!' : 'Good pup!'} +50`);
+  showCall();
 }
+let callShown = false;
+function showCall() {
+  if (calling() !== callShown) $('call').classList.toggle('on', (callShown = !callShown));
+}
+$('call').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); callBack(); });
+/** ← (or A) is held down */
+let heldKey = false;
+/** Whether a finger is down that may be a hold: `long` once it's too long for a tap. */
+function pressed(): { long: boolean } | null {
+  if (heldKey) return { long: true };
+  return down && !down.done ? { long: performance.now() - down.t > STOP.holdS * 1000 } : null;
+}
+window.addEventListener('keyup', (e) => { if (e.code === 'ArrowLeft' || e.code === 'KeyA') heldKey = false; });
 window.addEventListener('keydown', (e) => {
   if (e.repeat || !active) return;
   if (e.code === 'Space') jump();
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') slide();
-  else if (e.code === 'ArrowUp' || e.code === 'KeyW') callBack();
-  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') lane(-1);
+  else if (e.code === 'ArrowUp' || e.code === 'KeyW') jump();
+  else if (e.code === 'KeyC') callBack();
+  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { lane(-1); heldKey = true; }
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') lane(1);
 });
-let down: { x: number; y: number; t: number; done: boolean } | null = null;
+/** The finger down now. done: it has swiped (or its hold is over); held: it is braking for a place to stop, so lifting it isn't a tap. */
+let down: { x: number; y: number; t: number; done: boolean; held?: boolean } | null = null;
 canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), done: false }; });
 canvas.addEventListener('pointermove', (e) => {
   if (!down || down.done) return;
@@ -1471,9 +1899,10 @@ canvas.addEventListener('pointermove', (e) => {
   down.done = true;
   if (Math.abs(dx) > Math.abs(dy)) lane(dx > 0 ? 1 : -1);
   else if (dy > 0) slide();
-  else callBack();
+  else jump();
 });
-canvas.addEventListener('pointerup', () => { if (down && !down.done) jump(); down = null; });
+canvas.addEventListener('pointercancel', () => { down = null; });
+canvas.addEventListener('pointerup', () => { if (down && !down.done && !down.held) jump(); down = null; });
 
 // ---------- a boss chase (Bandit first): the boss rides ahead with the ball ----------
 // As in the 2D chase (src/scenes/game/bossChase.ts): the boss throws its things back down the trail in
@@ -1555,6 +1984,8 @@ function startBoss(def: Boss3d) {
   for (const o of obstacles) scene.remove(o.obj);
   for (const t of treats) scene.remove(t.obj);
   obstacles.length = treats.length = 0;
+  clearSpots();
+  S.plan = []; S.critterAt = S.critterMark = Infinity;
   S.treatsAll = 0;
   T.goal = 1e6;
   bossRound(1.7);
@@ -1646,7 +2077,7 @@ function bossTagged() {
   B.tags++;
   B.hitAt = B.t;
   S.bonus += 100;
-  S.vy = 8; S.air = true;
+  S.vy = tune().jumpV * 0.95; S.air = true;
   S.shake = 0.2;
   // a few treats down the trail
   addTreats(side() ? 1 : S.lane, -5, 5);
@@ -1704,24 +2135,73 @@ const clock = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 2.0, 3.9);
 const camLook = new THREE.Vector3(0, 0.7, -6);
 
+/** The pet is in a lane this obstacle covers (well in: a pet changing lanes past its edge is let by). */
+function inLane(o: Obstacle): boolean {
+  return Math.abs(S.x - laneX(o.lane)) <= ((o.obj.userData.lanes as number) * T.laneW) / 2 - 0.25;
+}
+/** A near miss is let go: a jump this share of an obstacle's height clears it. */
+const EASY = 0.8;
+/** An obstacle counts only from just before the pet to just past its middle (m). */
+const HIT_FROM = -0.35, HIT_TO = 0.15;
 function hitTest(o: Obstacle): boolean {
-  const lanes = o.obj.userData.lanes as number;
-  const half = (lanes * T.laneW) / 2 - 0.25;
-  if (Math.abs(S.x - laneX(o.lane)) > half + 0.2) return false;
+  if (!inLane(o)) return false;
   if (o.kind === 'spring') return false;
   const sliding = S.slideLeft > 0 && S.y < 0.3;
   // what a boss throws: a rolling lid and a peel to jump, a flying lid to slide under
-  if (o.kind === 'roll') return S.y < 0.45;
-  if (o.kind === 'drop') return S.y < 0.3;
+  if (o.kind === 'roll') return S.y < 0.45 * EASY;
+  if (o.kind === 'drop') return S.y < 0.3 * EASY;
   if (o.kind === 'fly') return !sliding && S.y < 1.2;
   const K = KINDS[o.kind];
   switch (o.kind === 'weave' && side() ? 'jump' : K.clear) {
-    case 'flat': return S.y < 0.12;
-    case 'either': return !sliding && S.y < 0.75; // (slide under it, or jump over it)
+    case 'flat': return S.y < 0.12 * EASY;
+    case 'either': return !sliding && S.y < 0.75 * EASY; // (slide under it, or jump over it)
     case 'slide': return !sliding;
     case 'lane': return S.y < 0.95;
-    default: return S.y < (o.kind === 'weave' ? 0.55 : K.h ?? 0.5);
+    default: return S.y < (o.kind === 'weave' ? 0.55 : K.h ?? 0.5) * EASY;
   }
+}
+/** An obstacle's own copies of its materials, made the first time it flashes or fades (props share theirs). */
+type Look = { m: THREE.Material & { emissive?: THREE.Color; color?: THREE.Color }; opacity: number; cut: number };
+function looks(o: Obstacle): Look[] {
+  if (o.obj.userData.looks) return o.obj.userData.looks as Look[];
+  const out: Look[] = [];
+  const own = (m: THREE.Material) => {
+    const c = m.clone() as Look['m'];
+    c.transparent = true;
+    // (Meshy's glow picture is black, which would black out the flash as well)
+    const std = c as unknown as THREE.MeshStandardMaterial;
+    if (std.emissiveMap) std.emissiveMap = null;
+    out.push({ m: c, opacity: m.opacity, cut: m.alphaTest });
+    return c;
+  };
+  o.obj.traverse((c) => {
+    const mesh = c as THREE.Mesh;
+    if (!mesh.material) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
+  });
+  return (o.obj.userData.looks = out);
+}
+const FLASH_S = 0.7;
+/** Flashes the obstacle that caused a bump, and (from behind) fades each one as it passes the pet, so it never hides it. */
+function showObstacle(o: Obstacle, dt: number) {
+  const flash = (o.flash ?? 0) > 0;
+  if (flash) o.flash! -= dt;
+  let a = 1;
+  if (!side() && o.kind !== 'spring') {
+    // (a tunnel turns see-through as the pet goes in; a line of poles goes once it's all past)
+    const k = o.kind === 'agility-tunnel' ? 0 : o.len;
+    a = 1 - THREE.MathUtils.smoothstep(o.z - k, 0.1, 0.9);
+    if (o.len && o.z - o.len < 0.2) a = Math.max(a, 0.35);
+    if (flash) a = Math.max(a, 0.5);
+  }
+  if (a >= 1 && !flash && !o.obj.userData.looks) return;
+  const on = flash && Math.floor(o.flash! * 12) % 2 === 0;
+  for (const l of looks(o)) {
+    l.m.opacity = l.opacity * a;
+    if (l.cut) l.m.alphaTest = Math.max(0.01, l.cut * a);
+    if (l.m.emissive) l.m.emissive.setHex(on ? 0xff1a08 : 0x000000);
+  }
+  o.obj.visible = a > 0.02;
 }
 
 /** How a 3D run went, for the game's end card. */
@@ -1733,8 +2213,10 @@ export interface Result3d {
   treats: number;
   treatsTotal: number;
   bumps: number;
-  /** points from calling the pet back from squirrels */
+  /** points from calling the pet back from critters (50 a call) */
   calls: number;
+  /** points from sniff spots and neighbors */
+  extra: number;
   /** a boss chase: how many times the boss was tagged */
   tags: number;
 }
@@ -1744,9 +2226,10 @@ function end(win: boolean, quit = false) {
   if (S.over) return;
   S.playing = false; S.over = true;
   if (model) model.visible = true; // (never left blinking after a late bump)
+  showCall();
   const r: Result3d = {
     won: win, quit, reason: win ? 'Caught the ball' : quit ? 'Quit' : 'Three bumps', meters: Math.min(T.goal, Math.round(S.dist)),
-    treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls, tags: B.tags,
+    treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls * 50, extra: S.extra, tags: B.tags,
   };
   const done = finished;
   finished = null;
@@ -1774,12 +2257,13 @@ function update(dt: number) {
   if (!S.playing) return;
   S.time += dt;
   const tn = tune();
-  const target = Math.min(tn.speedMax, tn.speedStart + S.time * tn.speedGain);
+  const target = S.cruise = Math.min(tn.speedMax, tn.speedStart + S.time * tn.speedGain);
   let v = target;
   if (S.stumble > 0) { S.stumble -= dt; v *= 0.45 + 0.55 * (1 - S.stumble / T.stumbleS); }
   if (S.distracted > 0) { S.distracted -= dt; v *= 0.6; }
   // slower up a hill, faster down
   if (L.hills) v *= THREE.MathUtils.clamp(1 - slope() * 1.6, 0.75, 1.2);
+  v = stopping(v, dt);
   S.speed = v;
   const step = v * dt;
   S.dist += step;
@@ -1820,12 +2304,20 @@ function update(dt: number) {
     }
     shapeAt(o.z);
     o.obj.position.set((o.obj.userData.x as number) + SH.x, SH.y, o.z);
+    showObstacle(o, dt);
   }
   for (const t of treats) {
     t.z += step;
     shapeAt(t.z);
     t.obj.position.set(laneX(t.lane) + SH.x, t.y + SH.y + Math.sin(S.time * 4 + t.z) * 0.06, t.z);
     t.obj.rotation.y += dt * 2.2;
+    // (gone as soon as it's past the pet: carried on toward the camera it grew huge and hid the trail)
+    if (!t.got) {
+      const k = 1 - THREE.MathUtils.smoothstep(t.z, 0.15, 0.6);
+      const s0 = (t.obj.userData.s0 ??= t.obj.scale.clone()) as THREE.Vector3;
+      t.obj.visible = k > 0.02;
+      t.obj.scale.copy(s0).multiplyScalar(Math.max(0.02, k));
+    }
   }
   for (const d of decos) {
     d.z += step;
@@ -1840,6 +2332,7 @@ function update(dt: number) {
     shapeAt(r.z);
     r.obj.position.set(r.x + SH.x, SH.y, r.z);
   }
+  updateSpots(step, dt);
   flyBird(dt);
   const pm = pathMat.map, gm = grassMat.map;
   if (pm) pm.offset.y += (step / 360) * pm.repeat.y;
@@ -1851,10 +2344,7 @@ function update(dt: number) {
 
   // spawn ahead, and the ball at the end
   const left = T.goal - S.dist;
-  while (!B.on && S.nextSpawn < T.spawnAhead && left > S.nextSpawn + 25) {
-    spawn(-S.nextSpawn);
-    S.nextSpawn += gap();
-  }
+  while (!B.on && S.nextSpawn < T.spawnAhead && left > S.nextSpawn + 25) putNext();
   if (!S.ballSpawned && left < T.spawnAhead) { S.ballSpawned = true; ball.visible = true; }
   if (ball.visible) {
     // (big enough to spot far down the trail, tennis-ball size by the time the pet reaches it)
@@ -1868,8 +2358,11 @@ function update(dt: number) {
 
   // collisions
   for (const o of obstacles) {
-    if (o.hit || o.z < -0.5 || o.z - o.len > 0.6) continue;
-    if (o.kind === 'spring') {
+    const spring = o.kind === 'spring';
+    // (where it was a frame ago counts too, so a slow phone never skips past one)
+    const was = o.z - step - (o.v ?? 0) * dt;
+    if (o.hit || o.z < (spring ? -0.5 : HIT_FROM) || (spring ? o.z > 0.6 : was - o.len > HIT_TO)) continue;
+    if (spring) {
       // up the springboard: a big jump
       if (!S.air && Math.abs(S.x - laneX(o.lane)) < 0.6) {
         o.hit = true; S.vy = tune().springV; S.air = true; S.slideLeft = 0; pop('Boing!');
@@ -1878,7 +2371,7 @@ function update(dt: number) {
       continue;
     }
     if (hitTest(o) && S.safe <= 0) {
-      o.hit = true;
+      o.hit = true; o.flash = FLASH_S;
       S.paws--; S.bumps++; S.safe = T.safeS; S.stumble = T.stumbleS; S.shake = 0.25; flinchT = FLINCH_S;
       pop(S.paws > 0 ? 'Bump!' : 'Oof!');
       if (S.paws <= 0) { hud(); end(false); return; }
@@ -1896,15 +2389,16 @@ function update(dt: number) {
 
   if (B.on) updateBoss(dt);
 
-  // squirrel: dashes onto the trail; swipe up to call your pet back
+  // squirrel: dashes onto the trail; the Call button calls your pet back
   if (S.squirrelT < 0) {
     S.squirrelIn -= dt;
+    if (S.dist >= S.critterMark) { S.critterMark = Infinity; S.squirrelIn = 0; }
     if (S.squirrelIn <= 0 && left > 60 && !B.on) {
       // it comes out of the park on the left (behind the trail from the side) and runs across the trail
       // ahead of the pet, off the bottom right of the screen
       S.squirrelT = 0; S.called = false; S.squirrelSide = -1; squirrel.visible = true;
       squirrel.position.set(-(PATH_W / 2 + 2.5), 0.35, side() ? -5 : -11);
-      pop(`${CRITTER_NAME[L.critter]}! Swipe up ↑`);
+      pop(`${CRITTER_NAME[L.critter]}! Call your pet!`);
     }
   } else {
     S.squirrelT += dt;
@@ -1922,12 +2416,66 @@ function update(dt: number) {
     }
     if (squirrel.position.x > PATH_W / 2 + 5 || squirrel.position.z > 4) {
       squirrel.visible = false; S.squirrelT = -1;
-      S.squirrelIn = T.squirrelEvery[0] + Math.random() * (T.squirrelEvery[1] - T.squirrelEvery[0]);
+      S.squirrelIn = Infinity;
+      S.critterAt = S.dist + (T.squirrelEvery[0] + Math.random() * (T.squirrelEvery[1] - T.squirrelEvery[0])) * S.cruise;
     }
   }
+  showCall();
 
   if (left <= 0) { S.bonus += 100; S.score += 100; hud(); caught = true; holdBall(); end(true); return; }
   hud();
+}
+
+/** The pet's speed (v), or, with a finger held near a place to stop, a glide to a stand right at it. */
+function stopping(v: number, dt: number): number {
+  if (S.stand > 0) {
+    S.stand -= dt; S.easing = true;
+    return 0;
+  }
+  const sp = nextSpot(), p = pressed();
+  if (sp && p && !S.air) {
+    const to = -sp.z - STOP.gap;
+    if (to < S.cruise * (p.long ? 1 : 0.45)) {
+      // (it steps over to the spot's lane by itself)
+      if (S.lane !== sp.lane) { S.laneFrom = S.x; S.lane = sp.lane; S.laneT = 0; }
+      if (down && p.long) down.held = true;
+      S.slideLeft = 0;
+      S.easing = true;
+      const want = to > 0.12 ? Math.min(v, Math.max(1.2, to / 0.28)) : 0;
+      const now = Math.max(want, S.speed - 45 * dt);
+      if (now < 0.05) { arrive(sp); return 0; }
+      return now;
+    }
+  }
+  if (S.easing) {
+    const now = Math.min(v, S.speed + 26 * dt);
+    if (now >= v) S.easing = false;
+    return now;
+  }
+  return v;
+}
+/** Turns a bone about the world's x (nods) or y (wags), whatever way its own axes point. */
+const turnQ = new THREE.Quaternion(), turnP = new THREE.Quaternion();
+const AXIS_X = new THREE.Vector3(1, 0, 0), AXIS_Y = new THREE.Vector3(0, 1, 0);
+function turnBone(b: THREE.Object3D, axis: THREE.Vector3, a: number) {
+  b.parent!.updateWorldMatrix(true, false);
+  b.parent!.getWorldQuaternion(turnP);
+  turnQ.setFromAxisAngle(axis, a);
+  b.quaternion.premultiply(turnP.clone().invert().multiply(turnQ).multiply(turnP));
+}
+/** Stopped: the model's own standing pose, tail wagging, nose down and front paws digging at a sniff spot. */
+function standPose(dt: number) {
+  standW = THREE.MathUtils.clamp(standW + (S.stand > 0 ? dt / 0.12 : -dt / 0.2), 0, 1);
+  if (standW <= 0) return;
+  for (const b of restBones) { b.bone.quaternion.slerp(b.rest, standW); b.bone.position.lerp(b.pos, standW); }
+  const s = spots.find((q) => q.done && q.t < 2.5);
+  const digging = s?.kind === 'sniff';
+  const nod = (digging ? -0.75 + Math.sin(S.time * 16) * 0.08 : 0.15) * standW;
+  for (const { bone } of restBones) {
+    if (/^neck/.test(bone.name)) turnBone(bone, AXIS_X, nod / neckN);
+    else if (/^tail_?0?1$/.test(bone.name)) turnBone(bone, AXIS_Y, Math.sin(S.time * 20) * 0.45 * standW);
+  }
+  if (digging && s!.t > 0.3) digLegs.forEach((b, i) => turnBone(b, AXIS_X, Math.max(0, Math.sin(S.time * 24 + i * Math.PI)) * 0.55 * standW));
 }
 
 function place(dt: number) {
@@ -1938,7 +2486,10 @@ function place(dt: number) {
   // a bump: the body rocks back (nose up) and settles
   flinchT = Math.max(0, flinchT - dt);
   const flinch = flinchT > 0 ? Math.sin(Math.PI * (1 - flinchT / FLINCH_S)) : 0;
-  pet.rotation.x = slopePitch + flinch * 0.12;
+  // (a leap: nose a little up on the way up, a little down on the way down)
+  const leap = S.air ? THREE.MathUtils.clamp(S.vy / tune().jumpV, -1, 1) * 0.14 : 0;
+  leapPitch += (leap - leapPitch) * Math.min(1, dt * 14);
+  pet.rotation.x = slopePitch + flinch * 0.12 + leapPitch;
   // (the paws at the uphill end would dip into the slope the body no longer follows, and those at the
   // other end lift off it: rising by half the gap leaves each end within about 3 cm on the steepest hill)
   const hillLift = Math.abs(Math.tan(hill - slopePitch)) * bodyHalf * 0.5;
@@ -1954,17 +2505,20 @@ function place(dt: number) {
     if (posed && slideW > 0) for (const b of slideBones) { b.bone.quaternion.slerp(b.target, slideW); b.bone.position.lerp(b.pos, slideW); }
     // (the run's lift holds, and the drop waits, through the first part of the blend, while the legs swing past the ground)
     const drop = THREE.MathUtils.smoothstep(slideW, 0.45, 1);
-    model.position.y = modelY + hillLift + liftNow() * (1 - THREE.MathUtils.smoothstep(slideW, 0.4, 1)) - (posed ? slideDrop * drop : 0);
+    standPose(dt);
+    model.position.y = modelY + hillLift + liftNow() * (1 - THREE.MathUtils.smoothstep(slideW, 0.4, 1)) * (1 - standW) - (posed ? slideDrop * drop : 0);
     // a pet without the rig is squashed instead
     const sy = sliding && !posed ? 0.6 : 1, sz = sliding && !posed ? 1.15 : 1;
     model.scale.set(baseScale, baseScale * THREE.MathUtils.lerp(model.scale.y / baseScale, sy, Math.min(1, dt * 18)), baseScale * sz);
-    model.rotation.z = (S.laneT < 1 ? (laneX(S.lane) - S.laneFrom) * -0.12 : 0);
+    model.rotation.z = (S.laneT < 1 ? (laneX(S.lane) - S.laneFrom) * -0.05 * Math.sin(Math.PI * S.laneT) : 0);
     // distracted: the head glances at the squirrel (about 30 degrees) and the body turns only a little,
     // easing in as well as out, so the legs keep running straight
-    const lookTo = S.distracted > 0 ? S.squirrelSide * -(pose ? 0.55 : 0.5) : 0;
+    // (or up at the neighbor handing it a treat)
+    const giver = S.stand > 0 ? spots.find((s) => s.done && s.kind === 'greet') : undefined;
+    const lookTo = giver ? -Math.sign(giver.x) * 0.55 : S.distracted > 0 ? S.squirrelSide * -(pose ? 0.55 : 0.5) : 0;
     const ease = Math.min(1, dt / 0.06);
     lookNow += (lookTo - lookNow) * ease;
-    bodyLook += ((pose ? lookTo * 0.22 : lookTo) - bodyLook) * ease;
+    bodyLook += ((pose ? lookTo * 0.08 : lookTo) - bodyLook) * ease;
     model.rotation.y = Math.PI + bodyLook;
     // blink while safe after a bump, once the flinch has shown the hit
     model.visible = S.safe <= 0 || flinchT > 0 || Math.floor(S.safe * 10) % 2 === 0;
@@ -1972,7 +2526,7 @@ function place(dt: number) {
   // paws planted: the clip runs as fast as the ground goes by (within limits, for odd rigs)
   const runDur = runAct?.getClip().duration ?? 0.5;
   const runRate = stride > 0 ? THREE.MathUtils.clamp(stride * S.speed, 0.6, Math.min(2.4, MAX_STRIDE_HZ * runDur)) : 0.55 + S.speed / 16;
-  if (runAct) runAct.setEffectiveTimeScale(runRate * (1 - 0.85 * slideW));
+  if (runAct) runAct.setEffectiveTimeScale(runRate * (1 - 0.85 * slideW) * Math.min(1, S.speed / 3));
   if (runAct && tailUpAct && tailFastAct) {
     // the tails follow the run's own weight (0 in a jump), shared out by speed
     const w = runAct.getEffectiveWeight();
@@ -1988,7 +2542,7 @@ function place(dt: number) {
     // in step with the run: the same point of the stride, on the dog run's own length
     headAct.time = (runAct.time / runDur) * headAct.getClip().duration;
   }
-  if (shortLegs && runAct && jumpPhase > 0 && jumpPhase < 3) {
+  if (jumpLoopAct && runAct && jumpPhase > 0 && jumpPhase < 3) {
     // a compact jump: the run (slowed) stays in the mix with the jump
     runAct.enabled = true;
     if (!runAct.isScheduled()) runAct.play();
@@ -1998,7 +2552,7 @@ function place(dt: number) {
     // the tail lifts on takeoff and drops a little on landing, eased
     const liftTo = jumpPhase === 1 || jumpPhase === 2 ? 0.3 : jumpPhase === 3 ? -0.15 : 0;
     tailLiftNow += (liftTo - tailLiftNow) * Math.min(1, dt / 0.08);
-    const running = jumpPhase === 0 ? runAct.getEffectiveWeight() * (1 - slideW) : 0;
+    const running = jumpPhase === 0 ? runAct.getEffectiveWeight() * (1 - slideW) * (1 - standW) : 0;
     pose.apply({
       phase: (runAct.time / runDur) % 1,
       sway: running,
@@ -2008,7 +2562,7 @@ function place(dt: number) {
       flex: isCat ? CAT_FLEX * running : 0,
     });
   }
-  if (motion && model) { model.updateMatrixWorld(true); motion.apply(dt, 1 - slideW); }
+  if (motion && model) { model.updateMatrixWorld(true); motion.apply(dt, (1 - slideW) * (1 - standW)); }
   // camera: behind and above, easing after the lane
   const sh = S.shake > 0 ? (S.shake -= dt) * 0.4 : 0;
   if (side()) {
@@ -2018,11 +2572,13 @@ function place(dt: number) {
     const c = sideLookZ();
     // (and never closer than 1.8 m above the land it looks at, or a crest would hide the trail)
     const land = L.hills ? shapeAt(c).y : 0;
-    camPos.set(SIDE.camDist, 2.6 + S.y * 0.15 + Math.max(land * 0.5, land - 0.8), c + 1.2 + (Math.random() - 0.5) * sh);
-    camLook.set(0, 0.85 + S.y * 0.15 + land * 0.5, c);
+    camPos.set(SIDE.camDist, SIDE.camH + S.y * 0.1 + Math.max(land * 0.5, land - 0.8), c + 1.2 + (Math.random() - 0.5) * sh);
+    camLook.set(0, SIDE.lookY + S.y * 0.1 + land * 0.5, c);
   } else {
-    camPos.set(S.x * 0.55 + (Math.random() - 0.5) * sh, 2.0 + S.y * 0.3, 3.9);
-    camLook.set(S.x * 0.4, 0.7 + S.y * 0.2, -6);
+    // (nearly square behind the pet in every lane: from halfway over, a pet in a side lane showed its flank
+    // and looked twisted and off the edge of the trail)
+    camPos.set(S.x * 0.9 + (Math.random() - 0.5) * sh, 2.0 + S.y * 0.3, 3.9);
+    camLook.set(S.x * 0.86, 0.7 + S.y * 0.2, -6);
   }
   camera.position.lerp(camPos, Math.min(1, dt * 6));
   camera.lookAt(camLook);
@@ -2034,7 +2590,10 @@ function place(dt: number) {
 
 /** Side view: the spot on the trail (z) the camera looks at, which puts the pet SIDE.petAt from the left edge. */
 function sideLookZ(): number {
-  const halfW = SIDE.camDist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  // (how deep into the picture the pet stands: the camera looks down at it from camH)
+  const down = Math.atan2(SIDE.camH - SIDE.lookY, SIDE.camDist);
+  const deep = SIDE.camDist * Math.cos(down) + SIDE.camH * Math.sin(down);
+  const halfW = deep * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
   return -(0.5 - SIDE.petAt) * 2 * halfW;
 }
 
@@ -2045,6 +2604,7 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta());
   update(dt);
   place(dt);
+  showSign(dt);
   renderer.render(scene, camera);
   raf = requestAnimationFrame(frame);
 }
@@ -2055,7 +2615,7 @@ function setView(v: View3d) {
   buildDecos();
   buildRows();
   bend = bendTo = 0;
-  camera.position.copy(v === 'side' ? new THREE.Vector3(SIDE.camDist, 2.6, sideLookZ() + 1.2) : new THREE.Vector3(0, 2, 3.9));
+  camera.position.copy(v === 'side' ? new THREE.Vector3(SIDE.camDist, SIDE.camH, sideLookZ() + 1.2) : new THREE.Vector3(0, 2, 3.9));
   // (the side camera stands 8 m back: a near plane of 1 m keeps the depth fine enough that the land never
   // shows through the trail laid 1.5 cm above it, which it did in bands on some phones' GPUs)
   camera.near = v === 'side' ? 1 : 0.1;
@@ -2086,6 +2646,8 @@ export interface Play3d {
   intro?: string;
   /** a boss chase instead of the level's run */
   boss?: Boss3d;
+  /** the F-E-T-C-H letters found on this level so far; got() saves one dug up at a sniff spot and returns what to say */
+  letters?: Letters;
 }
 
 /**
@@ -2099,6 +2661,8 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   $('msg').innerHTML = `<div class="card3"><h1>Loading…</h1>${propsDone < PROP_NAMES.length ? `<p class="getting">${gettingText()}</p><p>The first time takes a little longer.</p>` : ''}</div>`;
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
+  // (a plain sky and grass behind the Loading card: the scene behind it was half drawn)
+  root.classList.add('loading');
   await prepare3d(o.pet);
   if (!model && !o.standIn) {
     // the first 3D run downloads the models: tell the player, then the caller goes back to 2D
@@ -2108,15 +2672,26 @@ export async function play3d(o: Play3d): Promise<Result3d> {
     throw new Error(`3D model for ${o.pet} not loaded`);
   }
   T.goal = o.goal ?? 600;
+  letters = o.letters ? { ...o.letters } : noLetters();
   useLevel(o.level);
   setView(o.view ?? L.view);
   if (o.boss) startBoss(o.boss);
+  await picturesReady();
+  root.classList.remove('loading');
   return new Promise<Result3d>((res) => {
     finished = res;
     const go = () => { $('msg').innerHTML = ''; S.playing = true; clock.getDelta(); };
     if (o.intro) card(o.intro, 'Run ▶', go);
     else go();
   });
+}
+/** Waits (4 s at most) for the level's sky, ground and hills to arrive. */
+async function picturesReady(): Promise<void> {
+  const srcs = [L.sky, L.ground, L.far, L.mid, L.road === 'mown' ? undefined : L.road].filter((s): s is string => !!s);
+  const t0 = performance.now();
+  while (performance.now() - t0 < 4000 && srcs.some((s) => !(texCache[s]?.image as { width?: number } | undefined)?.width)) {
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
 }
 /** Shows the 3D layer with the trail standing still (for a card over it). */
 export async function preview3d(o: Pick<Play3d, 'view' | 'pet' | 'level'>): Promise<void> {
@@ -2140,6 +2715,7 @@ export function hide3d(): void {
   active = false;
   cancelAnimationFrame(raf);
   root.style.display = 'none';
+  root.classList.remove('loading');
   $('msg').innerHTML = '';
 }
 /** Whether this device can draw the 3D levels (WebGL 2). */
@@ -2150,7 +2726,7 @@ export function can3d(): boolean {
     return false;
   }
 }
-$('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing) end(false, true); });
+$('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing || finished) end(false, true); }); // (on a start card too)
 (window as unknown as { __fd3d: typeof S }).__fd3d = S;
 // (for the screenshot checks: put treats or the bird in view)
 /** A bot for the checks (tools/shots3d): what to press now (jump, slide or nothing), or a lane to move to. */
@@ -2187,6 +2763,9 @@ $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing)
     shapeAt(z);
     const o = obstacles[obstacles.length - 1];
     o.obj.position.set((o.obj.userData.x as number) + SH.x, SH.y, z);
-  }, treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; },
+  },
+  /** puts a sniff spot or a neighbor at z */
+  spot: (kind: 'sniff' | 'greet', z: number) => spawnSpot(kind, z),
+  treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; },
   branch: (z: number) => { const r = Math.random; Math.random = () => 0.9; spawn(z); Math.random = r; return obstacles[obstacles.length - 1]; },
   gopher: (z: number) => { const d = decos.find((e) => e.obj.userData.rare); if (d) { d.z = z; d.obj.position.z = z; d.obj.visible = true; } } };

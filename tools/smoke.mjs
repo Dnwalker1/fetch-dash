@@ -209,6 +209,23 @@ async function main() {
         }
       });
 
+      log('3D');
+      await check('3D card buttons work by touch (Bandit)', async () => {
+        // (without the 3D models, as in CI, the card says 3D didn't load: its OK button is tapped instead of Run)
+        const b3 = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+        try {
+          const { p: tp } = await page(b3, '?3d=1');
+          await tp.evaluate(() => window.__game.scene.getScene('game').scene.start('game', { level: 5, boss: 'bandit', auto: true, three: true }));
+          await tp.waitForSelector('#fd3d button.go', { timeout: 60000 });
+          await tp.tap('#fd3d button.go');
+          await tp.waitForFunction(() => !document.querySelector('#fd3d .card3'), null, { timeout: 5000 }).catch(() => {
+            throw new Error('the button did nothing when tapped');
+          });
+        } finally {
+          await b3.close();
+        }
+      });
+
       log('Seasonal event');
       await check('Spring Fling pack (level 1)', async () => {
         // the pack from hosting/ as the phone app would hand it over, on a day of the event

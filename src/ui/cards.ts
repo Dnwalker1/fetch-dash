@@ -251,6 +251,8 @@ export function cardsOpen(): boolean {
 
 /** True when a page event happened on a card, so the game should ignore it. */
 export function isUiEvent(e: Event): boolean {
+  // (the 3D runs' layer reads its own touches: cancelled here, its Run and Quit buttons did nothing on a phone)
+  if (e.target instanceof Element && e.target.closest('#fd3d')) return true;
   return Boolean(root && e.target instanceof Node && root.contains(e.target));
 }
 
