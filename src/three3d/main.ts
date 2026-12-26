@@ -17,8 +17,8 @@ document.head.insertAdjacentHTML('beforeend', '<style>.pets button.on, button[da
 function choose(): void {
   card(
     `<h1>World 1 in 3D</h1>
-    <p>Tap to jump · swipe down to slide · swipe up to call your pet back · swipe left/right for lanes (behind view).</p>
-    <p>Keyboard: Space, ↓, ↑, ← →</p>
+    <p>Tap or swipe up to jump · swipe down to slide · swipe left/right for lanes (behind view) · hold to stop at a sniff spot or a neighbor · the paw button calls your pet back.</p>
+    <p>Keyboard: Space or ↑, ↓, ← →, hold ← to stop, C to call</p>
     <p><b>Natural motion:</b> <button data-motion="on"${petMotion() ? ' class="on"' : ''}>On</button>
       <button data-motion="off"${petMotion() ? '' : ' class="on"'}>Off (Meshy clips as they come)</button></p>
     <p class="pets"><b>Pet:</b> ${PETS.map(([id, label]) => `<button data-pet="${id}"${id === pet ? ' class="on"' : ''}>${label}</button>`).join(' ')}</p>

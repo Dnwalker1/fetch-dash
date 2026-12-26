@@ -50,7 +50,7 @@ export interface Level3d {
   obstacles: Partial<Record<Kind3d, number>>;
   decos: Deco3d[];
   rows?: Row3d[];
-  /** what dashes across the trail (swipe up to call the pet back) */
+  /** what dashes across the trail (the Call button calls the pet back) */
   critter: 'squirrel' | 'rabbit' | 'cat';
   /** real slopes: up to `height` m above and below, one hill every `length` m */
   hills?: { height: number; length: number };
@@ -58,6 +58,8 @@ export interface Level3d {
   bends?: boolean;
   /** share of gaps with a springboard instead of an obstacle */
   springs?: number;
+  /** neighbors by the trail with a treat: hold to stop beside one (behind view) */
+  neighbors?: boolean;
   /** the start card's line */
   intro: string;
 }
@@ -146,7 +148,8 @@ export const LEVELS3D: Level3d[] = [
     obstacles: { log: 30, rock: 30, branch: 30, fence: 10 },
     decos: [{ make: 'tree', n: 26 }, { make: 'bush', n: 12 }, { make: 'rock', n: 8 }, { make: 'butterfly', n: 3, near: true }, { make: 'gopher', n: 1, near: true }],
     critter: 'rabbit',
-    hills: { height: 4, length: 64 },
+    // (height 4 until Dec 25: Don found the hills too steep)
+    hills: { height: 2, length: 64 },
     intro: 'Up and down the rolling hills',
   },
   {
@@ -166,11 +169,10 @@ export const LEVELS3D: Level3d[] = [
       { make: 'streetlamp', n: 8, near: true },
       { make: 'bench', n: 4, near: true },
       { make: 'roundtree', n: 5, near: true },
-      { card: 'art/critters/person-0.webp', h: 1.6, aspect: 0.547, n: 3, near: true },
-      { card: 'art/critters/person-1.webp', h: 1.6, aspect: 0.547, n: 3, near: true },
     ],
     rows: [{ src: 'art/l4/far.webp', h: 9, w: 31.4, x: 10.5, both: true }],
     critter: 'cat',
+    neighbors: true,
     intro: 'Downtown at dusk, lights coming on',
   },
 ];

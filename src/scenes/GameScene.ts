@@ -23,7 +23,7 @@ import * as music from '../audio/music';
 import { SIZE_SCALE, hasSavedPet, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
-import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
+import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, LETTERS, LETTER_CHEST, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
 import type { Result3d } from '../three3d/runner';
 import { remoteBool } from '../remote';
 import { level3d } from '../three3d/levels3d';
@@ -1496,7 +1496,7 @@ export class GameScene extends Phaser.Scene {
       .then(async (m) => {
         const r = boss
           ? await m.play3d({ level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
-          : await m.play3d({ level: this.level.art, pet, goal: this.level.goalMeters });
+          : await m.play3d({ level: this.level.art, pet, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
         m.hide3d();
         this.scene.resume();
         if (boss) this.finishBoss3d(r);
@@ -1507,6 +1507,17 @@ export class GameScene extends Phaser.Scene {
         this.scene.resume();
         this.scene.restart({ level: this.level.id, boss: boss?.id, auto: true });
       });
+  }
+
+  /** A F-E-T-C-H letter dug up in a 3D run: saved at once, as in 2D (collectLetter). Returns what to say. */
+  private letter3d(ch: string): string {
+    const id = this.level.id;
+    const found = (this.progress.letters[id] ?? '') + ch;
+    this.progress.letters[id] = [...LETTERS].filter((c) => found.includes(c)).join('');
+    const all = allLetters(this.progress, id);
+    if (all) this.progress.bonusTreats += LETTER_CHEST;
+    saveProgress(this.progress);
+    return all ? `F-E-T-C-H! A treat chest: +${LETTER_CHEST} treats` : `You found the letter ${ch}!`;
   }
 
   /** The end of a 3D boss chase: the same saving and end card as the 2D chase (endBoss). */
@@ -1534,7 +1545,7 @@ export class GameScene extends Phaser.Scene {
       this.scene.restart({ level: id, auto: true });
       return;
     }
-    const score = r.meters + r.treats * SCORE.treat + r.calls;
+    const score = r.meters + r.treats * SCORE.treat + r.calls + r.extra;
     const newBest = score > this.best;
     if (newBest) {
       this.best = score;

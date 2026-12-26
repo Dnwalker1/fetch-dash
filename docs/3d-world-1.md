@@ -10,7 +10,7 @@ default. Test page: `3d.html` (all five levels and the chase, either camera).
 | 1 Park Trail | side | as before |
 | 2 Dog Show Agility | behind | mown show ring with chalk lines, white show fence and grandstands along the course; bar jumps, tyres (jump through), weave poles down a lane (change lanes), tunnels (slide through), cones |
 | 3 Open Meadow | behind | the trail bends left and right ahead, gentle real hills, springboards (run up one for a big jump) |
-| 4 Hilltop Trail | side | real hills up to 4 m: slower uphill, faster down, the pet tips with the slope |
+| 4 Hilltop Trail | side | real hills, about 2 m high: slower uphill, faster down, the pet tips with the slope |
 | 5 Main Street | behind | dusk: shop fronts both sides, street lamps, people on the sidewalk; trash cans, hydrants, signs, mailboxes, cones, awnings (slide under) |
 | Bandit chase | side | Bandit rides his cart ahead throwing lids (jump the rolling ones, slide under the flying ones) and peels; when he's dizzy he drifts back: jump into him. 3 tags and he drops the ball |
 
@@ -35,7 +35,7 @@ default. Test page: `3d.html` (all five levels and the chase, either camera).
 The side view (2.5D) plays closer to the 2D levels than the behind view: `SIDE` in runner.ts. The camera
 stands 8 m back with the pet a fifth of the way across the screen, so about 11 m of trail shows ahead in a
 16:9 window and more on a wide phone (the first version showed about 6 m), and it rises and falls with the
-hills ahead. The run starts at 7 m/s (behind view: 9), and a jump lasts 0.75 s (0.56 s). A jump pressed
+hills ahead. The run starts at 7 m/s (behind view: 9), and a jump lasts 0.6 s (0.56 s). A jump pressed
 just before landing happens on landing (`jumpBufferS`, both views). The fence turns its face to the camera.
 `VW=915 VH=412 node tools/shots3d/shots.mjs /tmp/shots 2,side` shows a phone-shaped window.
 
@@ -110,13 +110,29 @@ From Don's gameplay clips. These replace the older values above where they diffe
 - **Touch**: the game cancels touches outside its own cards, so taps on the 3D layer's buttons (Run, Quit, OK) did
   nothing on phones. `isUiEvent` (src/ui/cards.ts) now leaves everything in `#fd3d` alone. Always try 3D buttons with
   touch in the real game: a mouse, or 3d.html, doesn't show this. The smoke test taps one.
-- **Swipe up** calls the pet back; with nothing to call it back from it jumps, and with an obstacle right ahead it does both.
-- **Side view**: higher camera (`SIDE.camH`), lower jump (1.2 m, still 0.75 s), so a jump stays over the dirt on screen.
+- **Side view**: higher camera (`SIDE.camH`), lower jump (1.2 m), so a jump stays over the dirt on screen.
 - **Behind view**: the camera follows nearly square behind the pet in every lane, so it doesn't show its flank.
 - **Jumps**: every pet jumps compact (this was the short-legged breeds only), nose up a little, then down.
 - **Puddles** are drawn after the trail with their own depth offset; without it the trail hides them.
-- **Slide cues**: `slideCue` puts a round sign and yellow ground arrows on the awning, branch and tunnel.
+- **Slide cues**: `slideCue` puts yellow ground arrows on the awning, branch and tunnel.
 - **Treats** are 0.42 m, sit above the obstacle they arc over, and shrink away once past the pet.
 - **Bumps**: hits count from 0.35 m before to 0.15 m past, at 80% of an obstacle's height (`EASY`). The obstacle
   flashes red, and from behind it fades as it passes the pet (`showObstacle`).
 - **Loading**: plain sky and grass behind the card until the level's pictures are in.
+
+## Second round (Dec 25)
+From Don's play of the test app.
+- **Tap and swipe up always jump.** The pet is called back with the paw button (`.call`), up only while a critter
+  is out. 3D only: the 2D levels still use swipe up.
+- **Clear stretches**: `putNext` puts critters and places to stop where nothing needs dodging (at least 2.4 s for a critter).
+- **Hold to stop** (`STOP`, `stopping`): a held finger glides the pet to a stand right at the next sniff spot or neighbor,
+  in its lane, and it runs on by itself. A quick tap still jumps. With no stop near, holding does nothing.
+- **Sniff spots**: two a level. The first one dug digs up a missing F-E-T-C-H letter (saved at once,
+  `GameScene.letter3d`), the next gold treats (+100). No power-ups in 3D.
+- **Neighbors**: three on Main Street (`neighbors` in levels3d.ts), +75 and a treat.
+- **Signs** (`showSign`): the 2D game's painted signs, one on screen at a time (the "Hold" labels count too), the jump sign
+  only for the first of each kind of obstacle in a run, the slide sign every time, fading as the pet gets close.
+- **Treats**: toasted color with a dark outline (`outlinedBone`).
+- **Side view jumps** last 0.6 s (same 1.2 m); **Hilltop** hills are half as high.
+- **Calls** now count in the score (50 each) and toward the call missions; a 3D run used to pass on 1 each.
+- **Gaps** between obstacles go by the run's own speed (`S.cruise`), so a stumble or a stop no longer bunches them up.
