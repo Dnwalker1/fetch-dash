@@ -2039,7 +2039,7 @@ const onlyTracks = (clip: THREE.AnimationClip, keep: (name: string) => boolean, 
 const isTail = (track: string) => /^tail/.test(track);
 // Short-necked breeds keep the dog run's head and neck (Don, Dec 21: the wolf run drops the head below
 // the shoulders, which stretched the bulldog's neck into folds of extra skin).
-const DOG_HEAD = new Set(['bulldog', 'frenchie']);
+const DOG_HEAD = new Set(['bulldog', 'frenchie', 'mastiff', 'pug', 'bully']);
 const isHead = (track: string) => /^(neck|head|jaw|ear)/.test(track);
 let headAct: THREE.AnimationAction | null = null;
 /**
@@ -2133,6 +2133,8 @@ let stride = 0; // run clip time scale per m/s that keeps the paws planted (0: u
 // leopard clips pull a small dog out of shape. SLIDE_POSE values are turns (radians) on each bone's own
 // axes, after its rest pose; drop is how far the body sinks, as a share of the pet's height.
 const SLIDE_POSE: Record<string, [number, number, number]> = { neck_01: [0.35, 0, 0], tail1: [-0.8, 0, 0] };
+/** How far the head turns to its rest pose in the slide (0 to 1). */
+const SLIDE_HEAD = 0.7;
 // The legs are aimed instead (Dec 21): Meshy's rigs differ from breed to breed (no upper front leg bone
 // on the Lab, no upper legs at all on the Dachshund), so fixed turns stood some pets' legs straight down
 // and pushed them into the ground. Each leg turns at the shoulder or hip until it points this way
@@ -2164,7 +2166,7 @@ function aimLegs(model: THREE.Object3D): Map<THREE.Object3D, THREE.Quaternion> {
 const SLIDE_DROP = 0.38;
 /** How far (m) this pet drops into its slide: SLIDE_DROP at most, less if that would put it in the ground. */
 let slideDrop = 0;
-const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
+const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.Vector3; share?: number }[] = [];
 /** The model's standing pose (as it was made), for when it stops; its front legs dig at a sniff spot. */
 const restBones: { bone: THREE.Object3D; rest: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
 let digLegs: THREE.Object3D[] = [];
@@ -2254,7 +2256,7 @@ const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
   const sl = null;
   void sl;
   // Every leg, spine, neck and tail bone takes the slide pose (its rest pose, the legs aimed, plus SLIDE_POSE), so the
-  // run clip can't fold the lower legs under the body; the head, ears and jaw keep animating.
+  // run clip can't fold the lower legs under the body; the ears and jaw keep animating.
   const legs = aimLegs(model);
   digLegs = [...legs.keys()].filter((o) => { let front = false; o.traverse((c) => { front ||= /^frontToe/.test(c.name); }); return front; });
   model.traverse((o) => { if ((o as THREE.Bone).isBone) restBones.push({ bone: o, rest: o.quaternion.clone(), pos: o.position.clone() }); });
@@ -2265,6 +2267,10 @@ const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
     const target = legs.get(o) ?? o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e)));
     slideBones.push({ bone: o, target, pos: o.position.clone() });
   });
+  // the head keeps part of its own movement, but looks ahead: the wolf run holds it high over a low neck, so on the
+  // slide's raised neck some breeds (mastiff, foxhound, Jack Russell) slid along looking at the sky
+  const head = model.getObjectByName('head');
+  if (head) slideBones.push({ bone: head, target: head.quaternion.clone(), pos: head.position.clone(), share: SLIDE_HEAD });
   // the slide drops the body to the ground, but no further than its lowest point (legs, belly) allows
   slideDrop = SLIDE_DROP * T.petH;
   const body = pawPoints(model, 1, 3);
@@ -3119,7 +3125,7 @@ function place(dt: number) {
     slideW = THREE.MathUtils.clamp(slideW + (sliding ? dt / 0.08 : -dt / 0.14), 0, 1);
     // (and each bone back at its rest position: a run clip that carries the body low, like the wolf's,
     // would otherwise sink the slide into the ground)
-    if (posed && slideW > 0) for (const b of slideBones) { b.bone.quaternion.slerp(b.target, slideW); b.bone.position.lerp(b.pos, slideW); }
+    if (posed && slideW > 0) for (const b of slideBones) { b.bone.quaternion.slerp(b.target, slideW * (b.share ?? 1)); b.bone.position.lerp(b.pos, slideW); }
     // (the run's lift holds, and the drop waits, through the first part of the blend, while the legs swing past the ground)
     const drop = THREE.MathUtils.smoothstep(slideW, 0.45, 1);
     standPose(dt);
