@@ -44,6 +44,8 @@ interface ModelCoat {
   eyeR?: number;
   /** the nose: y, z */
   nose: [number, number];
+  /** where its middle is, side to side, when its tail bends far enough out to push the body off center */
+  middle?: number;
   /** the texture has black fur (not only a nose and eyes): recolored by Coat3d.dark */
   black?: boolean;
   /** the main fur is black (a black and white Collie): Coat3d.fur colors it, and only the white stays */
@@ -66,6 +68,27 @@ const MODELS: Record<string, ModelCoat> = {
   bully: { fur: 0xd0a372, eye: [0.075, 0.884, 0.654], nose: [0.822, 0.786] },
   spitz: { fur: 0x8f8984, eye: [0.052, 0.796, 0.515], nose: [0.719, 0.628], white: [0.64, 0.8, 0.4] },
   collie: { fur: 0x141414, eye: [0.06, 0.84, 0.753], nose: [0.761, 0.895], blackFur: true, white: [0.4, 0.68, 0.5] },
+  terrier: { fur: 0xd5b07e, eye: [0.066, 0.843, 0.504], nose: [0.764, 0.652] },
+  fluffy: { fur: 0xd7a468, eye: [0.079, 0.848, 0.526], nose: [0.784, 0.689] },
+  spaniel: { fur: 0xd49f5e, eye: [0.062, 0.899, 0.595], nose: [0.838, 0.731] },
+  athletic: { fur: 0xc9955e, eye: [0.048, 0.924, 0.543], nose: [0.867, 0.658], middle: 0.0335 },
+  dane: { fur: 0xc9a26d, eye: [0.045, 0.93, 0.497], nose: [0.869, 0.612], middle: 0.029, black: true },
+  mastiff: { fur: 0xcbab82, eye: [0.063, 0.894, 0.65], nose: [0.846, 0.761], black: true },
+  tibetan: { fur: 0xe0b480, eye: [0.053, 0.846, 0.584], nose: [0.773, 0.7] },
+  jrt: { fur: 0xd0a46f, eye: [0.075, 0.888, 0.525], nose: [0.82, 0.663] },
+  papillon: { fur: 0xc78d55, eye: [0.053, 0.752, 0.467], nose: [0.71, 0.57] },
+  bullterrier: { fur: 0xb77241, eye: [0.063, 0.805, 0.567], nose: [0.679, 0.689] },
+  sighthound: { fur: 0xcba478, eye: [0.044, 0.918, 0.618], nose: [0.833, 0.758] },
+  walker: { fur: 0xc99660, eye: [0.06, 0.885, 0.537], nose: [0.824, 0.675] },
+  setter: { fur: 0xaf603d, eye: [0.053, 0.919, 0.636], nose: [0.86, 0.788] },
+  afghan: { fur: 0xd1a674, eye: [0.043, 0.92, 0.564], nose: [0.849, 0.685] },
+  lhasa: { fur: 0xddb47d, eye: [0.075, 0.849, 0.535], nose: [0.807, 0.641] },
+  cat_longhair: { fur: 0xc97936, eye: [0.05, 0.687, 0.583], eyeR: 0.025, nose: [0.639, 0.639], white: [0.62, 0.76, 0.5] },
+  cat_persian: { fur: 0xd98745, eye: [0.069, 0.676, 0.594], eyeR: 0.028, nose: [0.651, 0.638], white: [0.62, 0.76, 0.5] },
+  cat_chunky: { fur: 0xcb7c3a, eye: [0.056, 0.69, 0.582], eyeR: 0.025, nose: [0.643, 0.629], white: [0.62, 0.76, 0.5] },
+  cat_exotic: { fur: 0xd08141, eye: [0.069, 0.657, 0.608], eyeR: 0.028, nose: [0.629, 0.654], white: [0.62, 0.76, 0.5] },
+  cat_fold: { fur: 0xc87b43, eye: [0.065, 0.705, 0.579], eyeR: 0.029, nose: [0.659, 0.624], white: [0.62, 0.76, 0.5] },
+  cat_slim: { fur: 0xdc7e2f, eye: [0.044, 0.687, 0.592], eyeR: 0.021, nose: [0.636, 0.635], white: [0.62, 0.76, 0.5] },
   lab: { fur: 0xe8c084, eye: [0.065, 0.897, 0.693], nose: [0.828, 0.833] },
 };
 
@@ -74,10 +97,10 @@ export const canPaint = (model: string): boolean => !!MODELS[model];
 
 const VERT = /* glsl */ `
   attribute vec3 aPart; // how much of this point is leg, head, and how far along the tail (0 to 1)
-  uniform float uH;
+  uniform float uH, uMiddle;
   varying vec3 vP; varying vec3 vN; varying vec3 vPart; varying vec2 vUv2;
   void main() {
-    vP = position / uH; vN = normal; vPart = aPart; vUv2 = uv;
+    vP = position / uH - vec3(uMiddle, 0.0, 0.0); vN = normal; vPart = aPart; vUv2 = uv;
     gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
   }`;
 
@@ -309,7 +332,7 @@ export function paintCoat(renderer: THREE.WebGLRenderer, pet: THREE.Object3D, mo
   const material = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false,
     uniforms: {
-      uMap: { value: map }, uH: { value: mesh.geometry.boundingBox!.max.y },
+      uMap: { value: map }, uH: { value: mesh.geometry.boundingBox!.max.y }, uMiddle: { value: m.middle ?? 0 },
       uBase: v(m.fur), uFur: v(coat.fur), uDark: v(coat.dark), uLight: v(coat.light), uP1: v(coat.p1), uP2: v(coat.p2), uTail: v(coat.tail),
       uEye: { value: new THREE.Vector3(...m.eye) }, uEyeR: { value: m.eyeR ?? 0.02 }, uNose: { value: new THREE.Vector2(...m.nose) },
       uWhite: { value: new THREE.Vector3(...(m.white ?? [0, 0, 0])) },
