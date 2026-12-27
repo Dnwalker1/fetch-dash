@@ -53,11 +53,24 @@ and `bandit,side` the chase.
 
 ## Stock 3D pets
 
-Chewy and ten popular breeds (Lab, Golden, Shepherd, Frenchie, Doodle, Dachshund, Beagle, Bulldog,
-Corgi, ginger cat) plus the first chihuahua, all rigged Meshy quadrupeds with run clips, on the models
-site as `<name>.glb`. `pet3d` in GameScene.ts picks one: Chewy for Chewy, each pet maker body its nearest
-breed (`BREED_3D`), any other dog by size, every cat the ginger cat. Coats aren't matched yet. The test
-page (3d.html) has a pet picker. A long, low pet is sized by its length (`PET_LONG` in runner.ts).
+Every body in the pet maker has its own 3D model (Dec 27): Chewy, the 29 dogs and the 7 cats, all rigged Meshy
+quadrupeds on the models site as `<name>.glb`. `pet3d` in `src/art/coats3d.ts` picks the model (named after the
+body; `smallsmooth` is `chihuahua`, cats are `cat_<body>`, the shorthair `cat_ginger`) and the coat. The test
+page (3d.html) has the same bodies, coats and markings to pick from. A long, low pet is sized by its length
+(`PET_LONG` in runner.ts).
+
+### Coats
+
+Each model was made in one coat. The others are painted in code when the pet loads (`src/three3d/coat.ts`), so a
+coat needs no new model and no download: `paintCoat` draws the model's texture again, once, recoloring every
+point by what the texture shows there (fur, black or white areas, eyes, nose) and where on the body it is.
+- Colors come from the 2D pet maker (`breeds.ts`, `pets.ts`); `COATS` in coats3d.ts holds the coats of more than one color.
+- Patterns: black and tan, brindle, mackerel tabby, merle and dapple, calico, tortoiseshell, points, tuxedo, bicolor.
+  Markings: white chest, socks, blaze, tail tip, gray muzzle.
+- A new model needs a line in `MODELS` (coat.ts): its fur color, and where an eye and the nose are, in body heights.
+  Without one it keeps its own coat.
+- The painted texture keeps only two smaller sizes: further down, neighboring pieces blend and draw thin lines along the seams.
+- Not done yet: ear and tail options (cropped, docked), bandanas and the wardrobe, hats and the sloth on 3D pets.
 
 ## Natural pet motion (Dec 20)
 `src/three3d/petMotion.ts` layers natural movement on Meshy's clips for every 3D pet:

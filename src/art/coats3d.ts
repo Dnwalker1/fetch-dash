@@ -49,7 +49,7 @@ function dogCoat(c: NonNullable<PetChoice['dog']>): Coat3d | undefined {
   const tint = b.coats[id].layers[0].tint;
   // (a black coat is black all over, but a Husky keeps its white face and legs)
   const coat: Coat3d = { ...(COATS[`${b.id}/${id}`] ?? (tint === undefined ? { fur: BLACK, dark: BLACK, light: BLACK } : { fur: tint })) };
-  if (b.id === 'spitz') coat.light = 0xf4efe6;
+  if (b.id === 'spitz' || (b.id === 'smallsmooth' && tint !== undefined)) coat.light = 0xf4efe6;
   for (const f of marks) coat[f.id] = true;
   return coat;
 }
