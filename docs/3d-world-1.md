@@ -59,7 +59,15 @@ body; `smallsmooth` is `chihuahua`, cats are `cat_<body>`, the shorthair `cat_gi
 page (3d.html) has the same bodies, coats and markings to pick from. A long, low pet is sized by its length
 (`PET_LONG` in runner.ts).
 
-### Coats
+### How the cats move
+The cats don't play Meshy's clips: it has no cat, and its leopard ran stiff-backed and landed level. `src/three3d/catMotion.ts`
+works out the run, jump and landing in code from the model's standing pose, and solves the legs so each paw goes
+where it belongs. It works on every cat rig so far; a rig it can't use falls back to the clips.
+- The run's timing is in `LANDS` and `SWEEP`, its body in `update()` (`run`); the jump's poses are the `AIR` table
+  (leaving the ground, rising, top, coming down, touching down); the landing is `LAND_PHASE` and `ABSORB`.
+- The slide and the stops (sniff spots, neighbors) are the same as the dogs'.
+
+## Coats
 
 Each model was made in one coat. The others are painted in code when the pet loads (`src/three3d/coat.ts`), so a
 coat needs no new model and no download: `paintCoat` draws the model's texture again, once, recoloring every
@@ -114,8 +122,7 @@ before `PetMotion`, so the follow-through smooths it:
   pose, with the run kept in the mix (`JUMP_RUN_MIX`) so the bulldog stays stocky. `liftNow` shares the lifts
   out by weight, as the mixer does.
 - **Hills**: the body takes 70% of the slope (`SLOPE_TILT`); the pet rises by half the remaining gap.
-- **Cat**: keeps the leopard run's trailing tail (no dog-run tail) and its back rounds at the gather and
-  stretches half a stride later (`CAT_FLEX`, `gatherPhase`).
+- **Cat**: moves by its own code now (see "How the cats move").
 - The shadow blob is darker (0.3).
 
 ## Readability round (Dec 25)

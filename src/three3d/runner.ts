@@ -4,7 +4,8 @@
 // The pet is a rigged GLB from Meshy (public/art/3d/<name>.glb, kept out of git).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { PetMotion, PetPose, gatherPhase, groundLift, lowestPaw, pawPoints, smoothClip, strideScale } from './petMotion';
+import { PetMotion, PetPose, groundLift, lowestPaw, pawPoints, smoothClip, strideScale } from './petMotion';
+import { CatMotion } from './catMotion';
 import { paintCoat, type Coat3d } from './coat';
 import { LEVELS3D, level3d, type Feature3d, type Kind3d, type Level3d, type View3d } from './levels3d';
 
@@ -2056,10 +2057,10 @@ const JUMP_RUN_MIX = 0.8;
 const SLOPE_TILT = 0.7;
 /** A bump's flinch (s): head and shoulders dip, the body rocks back, then the run takes over again. */
 const FLINCH_S = 0.35;
-/** The cat's back rounds and stretches with each bound (radians over the whole spine). */
-const CAT_FLEX = 0.22;
 let pose: PetPose | null = null;
 let isCat = false;
+/** A cat's own run, jump and landing, made in code; it plays no clips (null: every other pet). */
+let cat: CatMotion | null = null;
 let bodyHalf = 0.4; // half the pet's length (m)
 let lookNow = 0, bodyLook = 0, flinchT = 0, tailLiftNow = 0, slopePitch = 0, leapPitch = 0;
 /** Each clip's lift (m) that keeps its paws out of the ground (groundLift); mixed by the clips' weights. */
@@ -2082,6 +2083,7 @@ function inPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
   return clip;
 }
 function startJump(scale: number) {
+  cat?.jump(S.vy, tune().jumpV);
   if (!jumpAct || !runAct) return;
   landT = 0;
   jumpPhase = 1;
@@ -2099,6 +2101,7 @@ function startJump(scale: number) {
   runAct.fadeOut(0.08);
 }
 function land() {
+  cat?.land();
   if (!jumpAct || !runAct) return;
   if (jumpEndAct) {
     // the landing plays briefly (its first part: paws down, body absorbs), then the run picks up
@@ -2208,6 +2211,7 @@ const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
   digLegs = [];
   runAct = jumpAct = jumpLoopAct = jumpEndAct = tailUpAct = tailFastAct = headAct = null;
   pose = null;
+  cat = null;
   isCat = /^cat/.test(name);
   lookNow = bodyLook = flinchT = tailLiftNow = 0;
   landT = 0;
@@ -2234,7 +2238,7 @@ const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
   const restLow = paws ? lowestPaw(model, paws) : 0; // before any clip moves the bones
   // a newer run (the wolf's) wins over the dog run, whose tail is kept for steady speeds
   const runs = clips.filter((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name));
-  let run = runs.find((a) => !/^dog_run/i.test(a.name)) ?? runs[0] ?? clips[0];
+  let run: THREE.AnimationClip | undefined = runs.find((a) => !/^dog_run/i.test(a.name)) ?? runs[0] ?? clips[0];
   // (a cat keeps its own run's tail, trailing, not the dog run's tail held up over the back)
   let tailUp = run && !isCat && !/^dog_run/i.test(run.name) ? runs.find((a) => /^dog_run/i.test(a.name)) : undefined;
   let jump = clips.find((a) => /jump_start/i.test(a.name)) ?? clips.find((a) => /02|jump/i.test(a.name));
@@ -2242,6 +2246,12 @@ const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
   let jumpEnd = jumpLoop ? clips.find((a) => /jump_end/i.test(a.name)) : undefined;
   motion = null;
   stride = 0;
+  if (petMotionOn.on && isCat) cat = CatMotion.for(model);
+  if (cat) {
+    run = tailUp = jump = jumpLoop = jumpEnd = undefined;
+    motion = new PetMotion(model);
+    pose = new PetPose(model);
+  }
   if (petMotionOn.on && run) {
     run = smoothClip(run, true);
     if (jump) jump = smoothClip(jump, false);
@@ -2251,7 +2261,7 @@ const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
     model.updateMatrixWorld(true);
     stride = strideScale(model, run);
     motion = new PetMotion(model);
-    pose = new PetPose(model, isCat ? gatherPhase(model, run) : 0);
+    pose = new PetPose(model);
   }
   const sl = null;
   void sl;
@@ -3101,6 +3111,7 @@ function standPose(dt: number) {
 }
 
 function place(dt: number) {
+  cat?.update(dt, S.stand > 0 ? 0 : S.speed, S.air, S.vy, S.y - floorAt(S.y));
   pet.position.set(S.x, S.y, 0);
   // nose up a hill, down the other side: the body takes part of the slope, the legs the rest
   const hill = S.air ? 0 : Math.atan(slope());
@@ -3109,7 +3120,7 @@ function place(dt: number) {
   flinchT = Math.max(0, flinchT - dt);
   const flinch = flinchT > 0 ? Math.sin(Math.PI * (1 - flinchT / FLINCH_S)) : 0;
   // (a leap: nose a little up on the way up, a little down on the way down)
-  const leap = S.air ? THREE.MathUtils.clamp(S.vy / tune().jumpV, -1, 1) * 0.14 : 0;
+  const leap = S.air && !cat ? THREE.MathUtils.clamp(S.vy / tune().jumpV, -1, 1) * 0.14 : 0;
   leapPitch += (leap - leapPitch) * Math.min(1, dt * 14);
   pet.rotation.x = slopePitch + flinch * 0.12 + leapPitch;
   // (the paws at the uphill end would dip into the slope the body no longer follows, and those at the
@@ -3171,6 +3182,9 @@ function place(dt: number) {
     if (!runAct.isScheduled()) runAct.play();
     runAct.stopFading().setEffectiveWeight(JUMP_RUN_MIX).setEffectiveTimeScale(0.25);
   }
+  if (pose && cat) {
+    pose.apply({ phase: cat.phase, sway: S.air ? 0 : 0.5 * (1 - slideW) * (1 - standW), tailLift: 0, look: lookNow * 0.78, flinch });
+  }
   if (pose && model && runAct) {
     // the tail lifts on takeoff and drops a little on landing, eased
     const liftTo = jumpPhase === 1 || jumpPhase === 2 ? 0.3 : jumpPhase === 3 ? -0.15 : 0;
@@ -3182,7 +3196,6 @@ function place(dt: number) {
       tailLift: tailLiftNow,
       look: lookNow * 0.78,
       flinch,
-      flex: isCat ? CAT_FLEX * running : 0,
     });
   }
   if (motion && model) { model.updateMatrixWorld(true); motion.apply(dt, (1 - slideW) * (1 - standW)); }
