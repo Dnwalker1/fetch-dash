@@ -27,6 +27,7 @@ import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL,
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, LETTERS, LETTER_CHEST, LETTER_REPLAY_CHEST, replayChestOpen, takeReplayChest, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
 import type { Result3d, Sound3d } from '../three3d/runner';
 import { remoteBool } from '../remote';
+import { pet3d } from '../art/coats3d';
 import { level3d } from '../three3d/levels3d';
 import { load3d } from '../three3d/load';
 import { BOSS_LEVEL3D, toBoss3d } from '../three3d/boss3d';
@@ -36,7 +37,7 @@ import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
 import { openAgeGate } from '../ui/ageGate';
 import { checkBackup } from '../cloudSave';
 import { openWelcomeBack } from '../ui/cloudUi';
-import { SLOTH, SLOTH_RIDE, backSeat, headTop, isChewy, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
+import { SLOTH, SLOTH_RIDE, backSeat, headTop, paintedWithSloth, queueSloth, slothFit, slothRides, type SlothPose } from '../art/rider';
 import { TOPPER, crownTop, queueTopper, topperKey, topperById, topperShadeKey, topperTint, wornTopper, type TopperView } from '../art/topper';
 import { addDebugOverlay } from '../ui/debug';
 import { tutorialDone } from '../tutorial';
@@ -1528,8 +1529,8 @@ export class GameScene extends Phaser.Scene {
     load3d()
       .then(async (m) => {
         const r = boss
-          ? await m.play3d({ ...extras, level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
-          : await m.play3d({ ...extras, level: this.level.art, pet, thief: gate && !bossBeaten(this.progress, gate) ? toBoss3d(gate) : undefined, goal: this.level.goalMeters, boost, saveMe: () => this.saveMe3d(),
+          ? await m.play3d({ ...extras, level: BOSS_LEVEL3D[boss.id], view: 'side', pet: pet.model, coat: pet.coat, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
+          : await m.play3d({ ...extras, level: this.level.art, pet: pet.model, coat: pet.coat, thief: gate && !bossBeaten(this.progress, gate) ? toBoss3d(gate) : undefined, goal: this.level.goalMeters, boost, saveMe: () => this.saveMe3d(),
               letters: { found: this.lettersFound, again: this.lettersAgain, got: (ch) => this.letter3d(ch) } });
         m.hide3d();
         this.scene.resume();
@@ -4011,25 +4012,6 @@ export class GameScene extends Phaser.Scene {
 
 Object.assign(GameScene.prototype, swim, tunnels, powers, secrets, rides, rocket, bossChase, tutorial, ghostRun, extras, endless, season);
 
-/**
- * The stock 3D model for a pet (models site, <name>.glb): Chewy, ten popular breeds and the ginger cat.
- * Pet maker bodies without their own model take the nearest look; any other look goes by size.
- */
-const BREED_3D: Record<string, string> = {
-  lab: 'lab', golden: 'golden', setter: 'golden', spaniel: 'golden', athletic: 'lab',
-  gsd: 'gsd', collie: 'gsd', spitz: 'gsd', tibetan: 'doodle', lhasa: 'doodle',
-  frenchie: 'frenchie', pug: 'frenchie', bulldog: 'bulldog', bully: 'bulldog', mastiff: 'bulldog', dane: 'lab',
-  doodle: 'doodle', fluffy: 'doodle', doxie: 'doxie', beagle: 'beagle', walker: 'beagle', jrt: 'beagle',
-  terrier: 'beagle', bullterrier: 'bulldog', sighthound: 'gsd', afghan: 'golden',
-  corgi: 'corgi', smallsmooth: 'chihuahua', papillon: 'chihuahua',
-};
-function pet3d(c: PetChoice): string | undefined {
-  if (c.species === 'cat') return 'cat_ginger';
-  if (c.species !== 'dog') return undefined;
-  if (isChewy(c)) return 'chewy';
-  const b = c.dog?.breed ? BREED_3D[c.dog.breed] : undefined;
-  return b ?? (c.size === 'small' ? 'chihuahua' : c.size === 'large' ? 'lab' : 'beagle');
-}
 let webgl2: boolean | undefined;
 /**
  * Whether the 3D levels are on. Phone builds have them (mobile/scripts/bundle-game.mjs sets VITE_3D) unless
