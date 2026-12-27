@@ -148,7 +148,7 @@ From Don's play of the test app.
 - **Hold to stop** (`STOP`, `stopping`): a held finger glides the pet to a stand right at the next sniff spot or neighbor,
   in its lane, and it runs on by itself. A quick tap still jumps. With no stop near, holding does nothing.
 - **Sniff spots**: two a level. The first one dug digs up a missing F-E-T-C-H letter (saved at once,
-  `GameScene.letter3d`), the next gold treats (+100). No power-ups in 3D.
+  `GameScene.letter3d`), the next gold treats (+100). (Since Dec 27: gold treats or a bonus, see below.)
 - **Neighbors**: three on Main Street (`neighbors` in levels3d.ts), +75 and a treat.
 - **Signs** (`showSign`): the 2D game's painted signs, one on screen at a time (the "Hold" labels count too), the jump sign
   only for the first of each kind of obstacle in a run, the slide sign every time, fading as the pet gets close.
@@ -189,3 +189,30 @@ From Don's play of the test app.
 - **Smoke test**: `npm run smoke -- --3d` plays all five levels and Bandit to the end card with the runner's bot
   (`__fd3dTest.play`), checks Back, the ledges and the bus, and goes up to the sky run and back. It uses painted cards and a
   box for the pet, as the models aren't in the repo.
+
+## Bonuses and power-ups (Dec 27)
+The 2D rules, with the 2D numbers (`src/powerBonuses.ts`, which has no imports, so the runner can share it).
+- **Power bones**: the first at about 130 m, then every 230 to 330 m. One takes the place of the treats at its spot (`addPower`), so
+  the trail never holds more than before. Zoomies, Magnet Bone, Bubble Shield and Double Treats, each with a badge under Quit (`P`,
+  `startPower`, `updateBonuses`). Speed strips start a short burst of the Zoomies.
+- **Letters**: four on the trail in place of a treat (`letterInto`), one buried at the first sniff spot; let past there, it comes back
+  on the trail. A second full set in a day's replay wins the replay chest. The second sniff spot has gold treats or a bonus.
+- **Treat streak**: x2, x3 and x4 points from 10, 25 and 50 treats in a row. A bump or a treat let past in the pet's lane ends it.
+- **Start card** (`openReady3d` in cards.ts): the 2D bonus shop, same prices; paid when the run begins (`onStart`). Not on the very
+  first run or a boss chase. After a loss it can offer the free bonus for a video.
+- **Save me** (`GameScene.saveMe3d`, `askSave`): the 2D card over the stopped 3D run (`#ui.over3d`), once a run.
+- **Double Treats** adds `extraTreats` to the jar, not to the treats star.
+
+Treats offered per run, the average of 40 runs. `treats` (share of gaps with treats) and `treatRow` in levels3d.ts set the 3D
+figures. The treat packs and wardrobe were priced from the 2D ones, so measure again (`__fd3dTest.measure(art, meters)`) after
+changing what is on the trail.
+
+| Level | 2D | 3D before | 3D now |
+|---|---|---|---|
+| Park Trail | 51 | 52 | 52 |
+| Dog Show Agility | 66 | 48 | 69 |
+| Open Meadow | 74 | 74 | 76 |
+| Hilltop | 103 | 69 | 103 |
+| Main Street | 101 | 53 | 102 |
+
+Not in 3D: seasonal event items.

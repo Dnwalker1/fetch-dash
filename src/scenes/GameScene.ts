@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { fontPx, lessMotion } from '../access';
 import { connectStore } from '../store';
+import { rewardedReady, showRewarded } from '../ads';
 import { type Ghost } from '../ghost';
 import { decodeRace, type Race } from '../race';
 import { track } from '../analytics';
@@ -22,15 +23,15 @@ import * as sfx from '../audio/sfx';
 import * as music from '../audio/music';
 import { SIZE_SCALE, hasSavedPet, loadPet, makePetTextures, petKey, savePet, type PetChoice } from '../art/pets';
 import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook } from '../art/petLook';
-import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
-import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, LETTERS, LETTER_CHEST, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
+import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SAVE_ME, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
+import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, LETTERS, LETTER_CHEST, LETTER_REPLAY_CHEST, replayChestOpen, takeReplayChest, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
 import type { Result3d, Sound3d } from '../three3d/runner';
 import { remoteBool } from '../remote';
 import { pet3d } from '../art/coats3d';
 import { level3d } from '../three3d/levels3d';
 import { load3d } from '../three3d/load';
 import { BOSS_LEVEL3D, toBoss3d } from '../three3d/boss3d';
-import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
+import { cardsOpen, closeCards, isUiEvent, onHomeScreen, openEnd, openHome, openReady3d, openSaveMe, openTitle, refreshPetFrames, type CardHost } from '../ui/cards';
 import { loadHero } from '../hero/store';
 import { ageAsked, loadAgeBand, markAgeAsked, saveAgeBand } from '../hero/age';
 import { openAgeGate } from '../ui/ageGate';
@@ -1487,6 +1488,18 @@ export class GameScene extends Phaser.Scene {
 
   /** Plays this level (or its boss chase) in 3D over the scene, then saves the run and shows the usual end card. */
   private run3d(): void {
+    if (!pet3d(this.choice) || this.state !== 'ready') return;
+    // (as in 2D: no bonus shop on a boss chase, or before the very first run)
+    if (this.boss || (this.level.id === 1 && !tutorialDone() && !this.progress.done.includes(1))) {
+      this.go3d();
+      return;
+    }
+    load3d().catch(() => undefined); // (the models start downloading behind the start card)
+    openReady3d(this.cardHost(), this.level, { freeVideo: runMemo.lostOn === this.level.id }, (kind, free) => this.go3d(kind, free));
+  }
+
+  /** boost: the bonus picked on the start card; free: it was won with a video, so it costs no treats. */
+  private go3d(boost?: PowerKind, free = false): void {
     const pet = pet3d(this.choice);
     if (!pet || this.state !== 'ready') return;
     this.state = 'over';
@@ -1505,13 +1518,20 @@ export class GameScene extends Phaser.Scene {
       onEvent: (ev: string) => this.chal.map((ch, i) => (!ch.done && counts(ch.c, ev) ? this.countChallenge(i) : undefined)).find((say) => say),
       sky: () => this.sky3d(),
       onSuperBounce: () => this.superBounce3d(),
-      onStart: () => track('level_start', { mode: boss ? 'boss' : 'level', level: this.level.id, view: '3d' }),
+      onStart: () => {
+        track('level_start', { mode: boss ? 'boss' : 'level', level: this.level.id, view: '3d' });
+        if (boost && !free) {
+          this.progress.bonusTreats -= POWERS[boost].price;
+          saveProgress(this.progress);
+        }
+      },
     };
     load3d()
       .then(async (m) => {
         const r = boss
           ? await m.play3d({ ...extras, level: BOSS_LEVEL3D[boss.id], view: 'side', pet: pet.model, coat: pet.coat, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
-          : await m.play3d({ ...extras, level: this.level.art, pet: pet.model, coat: pet.coat, thief: gate && !bossBeaten(this.progress, gate) ? toBoss3d(gate) : undefined, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
+          : await m.play3d({ ...extras, level: this.level.art, pet: pet.model, coat: pet.coat, thief: gate && !bossBeaten(this.progress, gate) ? toBoss3d(gate) : undefined, goal: this.level.goalMeters, boost, saveMe: () => this.saveMe3d(),
+              letters: { found: this.lettersFound, again: this.lettersAgain, got: (ch) => this.letter3d(ch) } });
         m.hide3d();
         this.scene.resume();
         if (boss) this.finishBoss3d(r);
@@ -1539,7 +1559,12 @@ export class GameScene extends Phaser.Scene {
       case 'lose':
       case 'dizzy': return sfx.bonk();
       case 'ding':
-      case 'call': return sfx.ding();
+      case 'call':
+      case 'letter':
+      case 'streak': return sfx.ding();
+      case 'knock': return sfx.bonk();
+      case 'shield': return sfx.whistle();
+      case 'power':
       case 'distracted': return this.petSound(2);
       case 'throw': return sfx.whistle();
       case 'sniff':
@@ -1587,15 +1612,54 @@ export class GameScene extends Phaser.Scene {
     return first ? `Secret found: Super Bounce! +${n} treats` : `Super bounce! +${n} treats`;
   }
 
-  /** A F-E-T-C-H letter dug up in a 3D run: saved at once, as in 2D (collectLetter). Returns what to say. */
+  /** A F-E-T-C-H letter picked up or dug up in a 3D run: saved at once, as in 2D (collectLetter). Returns what to say. */
   private letter3d(ch: string): string {
     const id = this.level.id;
-    const found = (this.progress.letters[id] ?? '') + ch;
-    this.progress.letters[id] = [...LETTERS].filter((c) => found.includes(c)).join('');
+    if (this.lettersFound.includes(ch)) {
+      // a replay: all five again in one run win the daily replay chest
+      this.lettersAgain = (this.lettersAgain ?? '') + ch;
+      if (![...LETTERS].every((c) => this.lettersAgain!.includes(c))) return `${ch} again! Grab all five this run for a treat chest`;
+      this.lettersAgain = undefined;
+      takeReplayChest(id);
+      this.progress.bonusTreats += LETTER_REPLAY_CHEST;
+      saveProgress(this.progress);
+      return `F-E-T-C-H again! Today's replay chest: +${LETTER_REPLAY_CHEST} treats`;
+    }
+    this.lettersFound += ch;
+    this.progress.letters[id] = [...LETTERS].filter((c) => this.lettersFound.includes(c)).join('');
     const all = allLetters(this.progress, id);
     if (all) this.progress.bonusTreats += LETTER_CHEST;
     saveProgress(this.progress);
     return all ? `F-E-T-C-H! A treat chest: +${LETTER_CHEST} treats` : `You found the letter ${ch}!`;
+  }
+
+  /** Out of paws in 3D: the 2D game's Save me card, over the stopped run (offerSaveMe). Null when it can't be offered. */
+  private saveMe3d(): Promise<boolean> | null {
+    const video = rewardedReady();
+    const pays = this.progress.bonusTreats >= SAVE_ME.treats;
+    if (!pays && !video) return null;
+    sfx.bonk();
+    track('save_me_offer', { level: this.level.id, video, treats: pays, view: '3d' });
+    return new Promise((done) => {
+      const answer = (yes: boolean) => {
+        document.getElementById('ui')?.classList.remove('over3d');
+        done(yes);
+      };
+      openSaveMe(this.cardHost(), { price: SAVE_ME.treats, video, seconds: SAVE_ME.seconds }, {
+        treats: () => {
+          track('save_me_treats', { level: this.level.id, price: SAVE_ME.treats, view: '3d' });
+          this.progress.bonusTreats -= SAVE_ME.treats;
+          saveProgress(this.progress);
+          answer(true);
+        },
+        video: () => showRewarded((earned) => {
+          track('video_reward', { placement: 'saveme', earned });
+          answer(earned);
+        }),
+        no: () => answer(false),
+      });
+      document.getElementById('ui')?.classList.add('over3d');
+    });
   }
 
   /** The end of a 3D boss chase: the same saving and end card as the 2D chase (endBoss). */
@@ -1626,6 +1690,7 @@ export class GameScene extends Phaser.Scene {
       this.scene.restart({ level: id, auto: true });
       return;
     }
+    runMemo.lostOn = r.won ? undefined : id;
     const score = r.meters + r.treats * SCORE.treat + r.calls + r.extra;
     const newBest = score > this.best;
     if (newBest) {
@@ -1639,7 +1704,7 @@ export class GameScene extends Phaser.Scene {
     };
     const stars = r.won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.progress.stars[id] = Math.max(this.progress.stars[id] ?? 0, stars);
-    this.progress.bonusTreats += r.treats;
+    this.progress.bonusTreats += r.treats + r.extraTreats;
     if (r.won) {
       if (!this.progress.done.includes(id)) this.progress.done.push(id);
       const gate = bossAfter(id);
@@ -1648,7 +1713,7 @@ export class GameScene extends Phaser.Scene {
       this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, opens));
     }
     saveProgress(this.progress);
-    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score, calls: r.calls / 50, powers: 0, three: true } as const;
+    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats + r.extraTreats, score, calls: r.calls / 50, powers: r.powers, three: true } as const;
     queueMicrotask(() => recordRun(this.progress, run));
     openEnd(this.cardHost(), {
       three: true,

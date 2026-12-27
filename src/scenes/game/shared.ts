@@ -294,17 +294,10 @@ export const CALM_AFTER_MS = 2500;
 /** A jump still works this soon after running off the top of a hill. */
 export const COYOTE_MS = 110;
 
-/** Power bones on the trail: the first after this many meters, then one every so often (meters). */
-export const POWER_FIRST_M = 130;
-export const POWER_EVERY_M: [number, number] = [230, 330];
-/** Zoomies: this much faster, for its whole time. */
-export const ZOOMIES_SPEED = 1.35;
+// (shared with the 3D runner)
+export { POWER_FIRST_M, POWER_EVERY_M, ZOOMIES_SPEED, POWER_GRACE_MS, LETTER_AT } from '../../powerBonuses';
 /** The Magnet Bone pulls in treats this far ahead of the pet (px). It leaves the F-E-T-C-H letters alone. */
 export const MAGNET_REACH = 300;
-/** A short grace after Zoomies ends, so you don't run straight into the next thing. */
-export const POWER_GRACE_MS = 900;
-/** Where on the level (share of its length) each of the F-E-T-C-H letters is hidden. */
-export const LETTER_AT = [0.13, 0.3, 0.47, 0.63, 0.79];
 /** A sniff spot: how close the stopped pet has to be (short of the spot; it walks up the rest). */
 export const SNIFF_REACH = 70;
 /**

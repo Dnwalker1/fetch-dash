@@ -66,6 +66,7 @@ import {
 } from '../hero/store';
 import { adBreak, addPrivacyButton, rewardedReady } from '../ads';
 import { track } from '../analytics';
+import { POWERS, POWER_KINDS, type PowerKind } from '../powerBonuses';
 import { shareLabel, shareText } from '../share';
 import { RACE_LINK, addRace, challengeText, decodeRace, encodeRace, loadRaces, markRacesSeen, newRaces, onRacesChange, raceResult, racer, senderName, splitsOf, startRaces, type Race, type RaceRec } from '../race';
 import { loadGhost, runTime } from '../ghost';
@@ -81,6 +82,7 @@ import {
   buy,
   couponThisMonth,
   runBonusTreats,
+  freeBonusLeft,
   freeVideosLeft,
   getCoupon,
   inAppStore,
@@ -90,6 +92,7 @@ import {
   restorePurchases,
   storeStatus,
   videoReady,
+  watchForBonus,
   watchForTreats,
   watchForPortrait,
 } from '../store';
@@ -2814,6 +2817,70 @@ function plate(name: string): string {
   const k = Math.min(1, 11 / longest);
   const size = k < 1 ? ` style="font-size: calc(clamp(18px, 5vh, 34px) * ${k.toFixed(2)})"` : '';
   return `<div class="plate"${size}>${esc(name.toUpperCase())}</div>`;
+}
+
+const BOOST_SHORT: Record<PowerKind, string> = { zoomies: 'Zoomies', magnet: 'Magnet', shield: 'Bubble', double: 'Double' };
+
+/**
+ * Before a 3D run: the level's name and "Start with a bonus?", as the 2D game's "Tap to run" screen has (showBoosts).
+ * freeVideo: the level was just lost, so a short video may win a free bonus. run() says what was picked; the caller
+ * takes the treats when the run really begins.
+ */
+export function openReady3d(host: CardHost, level: { id: number; name: string; tagline?: string }, opts: { freeVideo: boolean }, run: (boost?: PowerKind, free?: boolean) => void): void {
+  const jar = host.progress().bonusTreats;
+  let pick: PowerKind | undefined;
+  let free = false;
+  const go = () => {
+    closeCards();
+    run(pick, free);
+  };
+  const video = opts.freeVideo && rewardedReady() && freeBonusLeft() > 0;
+  const r = show(
+    `<div class="card ready3d">
+      <h1>${esc(level.name)}</h1>
+      <p class="lead">Level ${level.id} in 3D${level.tagline ? ` · ${esc(level.tagline)}` : ''}</p>
+      <p class="ask"><b>Start with a bonus?</b> Treat jar: ${jar.toLocaleString()}</p>
+      <div class="boosts">
+        ${POWER_KINDS.map((k) => `<button class="boost" data-kind="${k}" aria-pressed="false" ${jar < POWERS[k].price ? 'disabled' : ''}><img src="art/props/pw-${k}.webp" alt=""><span><b>${BOOST_SHORT[k]}</b><small>${POWERS[k].price} treats</small></span></button>`).join('')}
+      </div>
+      <p class="tip" aria-live="polite">Bonuses also turn up on the trail for free.</p>
+      ${video ? '<button class="btn ghost freebonus">🎬 Watch a video for a free bonus</button>' : ''}
+      <div class="actions">
+        <button class="btn ghost close">🏠 Home</button>
+        <button class="btn primary go3d">Run ▶</button>
+      </div>
+    </div>`,
+    go,
+  );
+  const tip = r.querySelector('.tip')!;
+  const refresh = () => r.querySelectorAll<HTMLButtonElement>('.boost').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === pick)));
+  r.querySelectorAll<HTMLButtonElement>('.boost').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (free) return;
+      const kind = b.dataset.kind as PowerKind;
+      pick = pick === kind ? undefined : kind;
+      tip.textContent = pick ? `${POWERS[pick].tip}. It comes on when you start.`.replace('!.', '!') : 'Bonuses also turn up on the trail for free.';
+      refresh();
+    }),
+  );
+  r.querySelector('.freebonus')?.addEventListener('click', (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    watchForBonus((earned) => {
+      if (!b.isConnected) return;
+      if (!earned) {
+        b.disabled = false;
+        return;
+      }
+      pick = POWER_KINDS[Math.floor(Math.random() * POWER_KINDS.length)];
+      free = true;
+      b.remove();
+      tip.textContent = `Free ${POWERS[pick].name}! It comes on when you start.`;
+      refresh();
+    });
+  });
+  r.querySelector('.go3d')!.addEventListener('click', go);
+  r.querySelector('.close')!.addEventListener('click', () => openHome(host));
 }
 
 /**

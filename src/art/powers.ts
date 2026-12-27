@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { circle, css, ellipse, fillOut, lin, line, paint, rad, rrect, seeded, shade, type Ctx } from './paint';
+import { POWERS, POWER_KINDS, type PowerKind } from '../powerBonuses';
 
 /**
  * Code-drawn art for round 3a: the power bones and their badges, the bubble
@@ -11,17 +12,7 @@ import { circle, css, ellipse, fillOut, lin, line, paint, rad, rrect, seeded, sh
 
 const TAU = Math.PI * 2;
 
-/** The four power bonuses. */
-export type PowerKind = 'zoomies' | 'magnet' | 'shield' | 'double';
-
-/** What each one is called, its color, how long it lasts (ms, 0 = until used), and its shop price in treats. */
-export const POWERS: Record<PowerKind, { name: string; color: number; ms: number; price: number; tip: string }> = {
-  zoomies: { name: 'Zoomies', color: 0xf28a1e, ms: 6000, price: 250, tip: 'Zoomies! Run right through everything!' },
-  magnet: { name: 'Magnet Bone', color: 0xd6402b, ms: 10000, price: 150, tip: 'Magnet Bone! Treats fly to you' },
-  shield: { name: 'Bubble Shield', color: 0x4aa8e8, ms: 0, price: 200, tip: 'Bubble Shield! The next bump is free' },
-  double: { name: 'Double Treats', color: 0x3f9a3a, ms: 12000, price: 200, tip: 'Double Treats! Every treat counts twice' },
-};
-export const POWER_KINDS = Object.keys(POWERS) as PowerKind[];
+export { POWERS, POWER_KINDS, type PowerKind };
 
 export function paintPowerArt(scene: Phaser.Scene): void {
   // The power bone: a big gold bone in a glowing ring (what you run through to get a bonus)

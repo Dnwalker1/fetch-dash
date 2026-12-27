@@ -131,6 +131,12 @@ async function playRun(browser, data) {
   }
 }
 
+/** The start card with the bonus shop, if the level has one (not the very first run): Run. */
+async function startCard(p) {
+  await p.waitForFunction(() => window.__fd3d?.playing || document.querySelector('#ui .go3d'), null, { timeout: 60000 });
+  if (await p.$('#ui .go3d')) await p.click('#ui .go3d');
+}
+
 /**
  * Plays a whole 3D run (src/three3d/) to its end card at once, with the runner's own bot at the controls and no
  * drawing in between (its test hooks: __fd3dTest). Checks on the way that Android's Back button pauses the run and
@@ -147,6 +153,7 @@ async function play3d(browser, level, boss) {
       window.__game.scene.getScene('game').scene.start('game', d);
     }, { level, boss, auto: true, three: true });
     if (boss) await p.click('#fd3d.start .go', { timeout: 60000 });
+    else await startCard(p);
     await p.waitForFunction(() => window.__fd3d?.playing, null, { timeout: 60000 });
     // Back pauses, and the pause card's button goes on
     await p.evaluate(() => window.__fdBack());
@@ -179,6 +186,7 @@ async function sky3d(browser) {
   const { p, ctx } = await page(browser, '?3d=1');
   try {
     await p.evaluate(() => window.__game.scene.getScene('game').scene.start('game', { level: 3, auto: true, three: true }));
+    await startCard(p);
     await p.waitForFunction(() => window.__fd3d?.playing, null, { timeout: 60000 });
     await p.evaluate(() => {
       const S = window.__fd3d, T = window.__fd3dTest;
