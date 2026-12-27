@@ -128,7 +128,7 @@ export const LEVELS3D: Level3d[] = [
     ],
     critter: 'squirrel',
     judges: true,
-    treats: 0.85,
+    treats: 0.9,
     treatRow: 5,
     intro: 'Clear the course, the judges are watching',
   },
@@ -153,7 +153,7 @@ export const LEVELS3D: Level3d[] = [
     bends: true,
     springs: 0.16,
     gold: true,
-    treats: 0.72,
+    treats: 0.9,
     intro: 'The trail turns toward the faraway hills',
   },
   {

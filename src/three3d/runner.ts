@@ -3786,7 +3786,7 @@ $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing 
   },
   /** puts a sniff spot or a neighbor at z */
   spot: (kind: 'sniff' | 'greet', z: number) => spawnSpot(kind, z),
-  /** a bonus comes on now; a power bone, a letter (in a row of treats) or a speed strip on the trail at z */
+  /** a bonus comes on now; a power bone, or a letter (in a row of treats) on the trail at z */
   power: (kind: PowerKind) => startPower(kind),
   powerBone: (lane: number, z: number) => addPower(lane, z, 0.65),
   letter: (lane: number, z: number) => { if (P.letters[0]) P.letters[0].at = 0; addTreats(lane, z, 3); },
