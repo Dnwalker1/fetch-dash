@@ -572,7 +572,7 @@ export const bossChase = {
     b.move = this.tweens.add({ targets: b, x: GAME_WIDTH + 280, duration: 2400, delay: 400, ease: 'Quad.easeIn' });
   },
   /** The end of a chase: a win opens the next level (and the first one fills the treat jar); no level scores are touched. */
-  endBoss(this: GameScene, reason: string, won: boolean, finished: boolean): void {
+  endBoss(this: GameScene, reason: string, won: boolean, finished: boolean, three = false): void {
     const b = this.boss!;
     const def = b.def;
     const p = this.progress;
@@ -602,6 +602,7 @@ export const bossChase = {
     const stars = won ? 1 + Number(goals.treats) + Number(goals.clean) : 0;
     this.time.delayedCall(won ? (finished ? 450 : 1100) : 650, () => {
       openEnd(this.cardHost(), {
+        three,
         level: def.after,
         won,
         reason: won ? reason : `${def.short} got away!`,

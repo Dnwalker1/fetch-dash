@@ -89,7 +89,7 @@ root.innerHTML = `<style>
     font-family: 'Trebuchet MS', Arial, sans-serif; user-select: none; -webkit-user-select: none; }
   /* a canvas does not stretch to inset: 0 on its own; without a size it shows its full pixel size (2x on phones) */
   #fd3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  #fd3d.loading canvas, #fd3d.loading .hud, #fd3d.loading .bar, #fd3d.loading .quit, #fd3d.loading .call { visibility: hidden; }
+  #fd3d.loading canvas, #fd3d.loading .hud, #fd3d.loading .bar, #fd3d.loading .quit, #fd3d.loading .pause, #fd3d.loading .call { visibility: hidden; }
   /* Call: only while a critter is out, in the corner by the right thumb */
   #fd3d .call { position: absolute; right: calc(20px + var(--fd-safe-x, 0px)); bottom: 20px; width: 104px; height: 104px; display: none; padding: 0;
     border: 5px solid #fff; border-radius: 50%; background: #ff8a3d; color: #fff; font: bold 19px inherit; font-family: inherit; line-height: 1.1;
@@ -112,10 +112,16 @@ root.innerHTML = `<style>
     background: #ff8a3d; color: #fff; box-shadow: 0 4px 0 #c45f1d; }
   #fd3d .pop { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); color: #fff; font-weight: bold; font-size: 26px;
     text-shadow: 0 2px 4px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transition: opacity .2s; }
+  #fd3d .pause { position: absolute; top: 58px; right: calc(14px + var(--fd-safe-x, 0px)); width: 44px; height: 44px; display: none; padding: 0; border: 0;
+    border-radius: 50%; background: rgba(0,0,0,.35); touch-action: none; }
+  #fd3d.running .pause { display: block; }
+  #fd3d .pause::before { content: ''; display: block; width: 12px; height: 16px; margin: 0 auto; box-sizing: border-box; border: solid #fff; border-width: 0 4px; }
+  #fd3d.paused .msg { background: rgba(14,26,18,.5); pointer-events: auto; }
+  #fd3d.paused .quit { z-index: 1; }
   #fd3d .quit { position: absolute; top: 58px; left: calc(14px + var(--fd-safe-x, 0px)); pointer-events: auto; border: 0; border-radius: 18px;
     padding: 6px 14px; font: bold 15px inherit; font-family: inherit; background: rgba(0,0,0,.35); color: #fff; }
 </style><canvas></canvas><div class="hud"><span class="paws"></span><span class="score">0</span><span class="treats"></span></div>
-<div class="bar"><i></i></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
+<div class="bar"><i></i></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="pause" aria-label="Pause"></button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
 document.body.appendChild(root);
 const canvas = root.querySelector('canvas')!;
 
@@ -1248,12 +1254,14 @@ function arrive(s: Spot) {
   if (down) down.done = true; // (the hold has done its job: lifting the finger isn't a tap)
   if (s.kind === 'greet') {
     S.stand = STOP.greetS;
+    sound('greet');
     S.bonus += STOP.greetBonus; S.extra += STOP.greetBonus; S.treatsGot++; S.treatsAll++;
     s.from.copy(s.prize!.position);
     pop(`${isCat ? 'Good kitty!' : 'Good pup!'} +${STOP.greetBonus}`);
     return;
   }
   S.stand = STOP.sniffS;
+  sound('sniff');
   // one letter a run (one that's still missing), then gold treats
   const missing = [...LETTERS].filter((c) => !letters.found.includes(c));
   if (missing.length && !S.letter) {
@@ -1742,7 +1750,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
 
 // ---------- game state ----------
 const S = {
-  playing: false, over: false,
+  playing: false, over: false, paused: false,
   dist: 0, speed: T.speedStart, time: 0, jumpBuf: 0,
   lane: 1, x: 0, laneFrom: 0, laneT: 1,
   y: 0, vy: 0, air: false, slideLeft: 0,
@@ -1795,7 +1803,7 @@ function reset() {
   const plan: typeof S.plan = [...SNIFF_AT.map((k) => ({ kind: 'sniff' as const, at: k * T.goal })),
     ...(L.neighbors && !side() ? GREET_AT.map((k) => ({ kind: 'greet' as const, at: k * T.goal })) : [])].sort((a, b) => a.at - b.at);
   Object.assign(S, {
-    playing: true, over: false, dist: 0, speed: tune().speedStart, time: 0, jumpBuf: 0, lane: 1, x: 0, laneFrom: 0, laneT: 1,
+    playing: true, over: false, paused: false, dist: 0, speed: tune().speedStart, time: 0, jumpBuf: 0, lane: 1, x: 0, laneFrom: 0, laneT: 1,
     y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, calls: 0, treatsGot: 0, treatsAll: 0,
     nextSpawn: 30, ballSpawned: false, squirrelIn: Infinity, squirrelT: -1, called: false, distracted: 0, shake: 0,
     cruise: tune().speedStart, lastEnd: 0, critterAt: T.firstSquirrelS * tune().speedStart, critterMark: Infinity,
@@ -1839,18 +1847,20 @@ function putNext() {
 
 // ---------- input ----------
 function jump() {
-  if (!S.playing) return;
+  if (!S.playing || S.paused) return;
   if (S.air) { S.jumpBuf = T.jumpBufferS; return; } // (jumps the moment it lands)
   S.vy = tune().jumpV; S.air = true; S.slideLeft = 0;
+  sound('jump');
   startJump(1.1);
 }
 function slide() {
-  if (!S.playing) return;
+  if (!S.playing || S.paused) return;
+  if (S.slideLeft <= 0) sound('slide');
   if (S.air) S.vy = Math.min(S.vy, -T.fastFall * 0.3);
   S.slideLeft = T.slideM;
 }
 function lane(d: number) {
-  if (!S.playing || side()) return;
+  if (!S.playing || S.paused || side()) return;
   const n = Math.max(0, Math.min(2, S.lane + d));
   if (n === S.lane) return;
   S.laneFrom = S.x; S.lane = n; S.laneT = 0;
@@ -1862,7 +1872,8 @@ const calling = () => S.playing && S.squirrelT >= 0 && !S.called && S.squirrelT 
  * it was confusing, as it also jumps). A tap or a swipe up always jumps.
  */
 function callBack() {
-  if (!calling()) return;
+  if (!calling() || S.paused) return;
+  sound('call');
   S.called = true; S.distracted = 0; S.bonus += 50; S.calls++; pop(`${isCat ? 'Good kitty!' : 'Good pup!'} +50`);
   showCall();
 }
@@ -1881,6 +1892,8 @@ function pressed(): { long: boolean } | null {
 window.addEventListener('keyup', (e) => { if (e.code === 'ArrowLeft' || e.code === 'KeyA') heldKey = false; });
 window.addEventListener('keydown', (e) => {
   if (e.repeat || !active) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (S.paused) resume3d(); else pause3d(); return; }
+  if (S.paused) { if (e.code === 'Space') { e.preventDefault(); resume3d(); } return; }
   if (e.code === 'Space') jump();
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') slide();
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') jump();
@@ -2027,6 +2040,7 @@ function bossThrow(kind: BossThing) {
   const v = kind === 'fly' ? 6 : kind === 'roll' ? 4 : 0;
   obstacles.push({ kind, lane, z, obj: c, hit: false, len: 0, v });
   B.threwAt = B.t;
+  sound('throw');
   B.lastArrive = B.t + -z / (S.speed + v);
   const [a, b] = d.phases[Math.min(B.tags, d.phases.length - 1)].gapMs;
   B.nextAt = B.t + (a + Math.random() * (b - a)) / 1000;
@@ -2066,6 +2080,7 @@ function thingModel(art: string, kind: BossThing): THREE.Object3D | null {
 }
 function bossDizzy() {
   const d = B.def!;
+  sound('dizzy');
   B.mode = 'dizzy';
   pop(d.lines.dizzy);
   bossMove(-1.2);
@@ -2074,6 +2089,7 @@ function bossDizzy() {
 }
 function bossTagged() {
   const d = B.def!;
+  sound('tag');
   B.tags++;
   B.hitAt = B.t;
   S.bonus += 100;
@@ -2224,7 +2240,10 @@ let finished: ((r: Result3d) => void) | null = null;
 
 function end(win: boolean, quit = false) {
   if (S.over) return;
+  unpause();
   S.playing = false; S.over = true;
+  root.classList.remove('running', 'start');
+  if (!quit) sound(win ? 'win' : 'lose');
   if (model) model.visible = true; // (never left blinking after a late bump)
   showCall();
   const r: Result3d = {
@@ -2365,7 +2384,7 @@ function update(dt: number) {
     if (spring) {
       // up the springboard: a big jump
       if (!S.air && Math.abs(S.x - laneX(o.lane)) < 0.6) {
-        o.hit = true; S.vy = tune().springV; S.air = true; S.slideLeft = 0; pop('Boing!');
+        o.hit = true; S.vy = tune().springV; S.air = true; S.slideLeft = 0; pop('Boing!'); sound('spring');
         startJump(0.8);
       }
       continue;
@@ -2374,6 +2393,7 @@ function update(dt: number) {
       o.hit = true; o.flash = FLASH_S;
       S.paws--; S.bumps++; S.safe = T.safeS; S.stumble = T.stumbleS; S.shake = 0.25; flinchT = FLINCH_S;
       pop(S.paws > 0 ? 'Bump!' : 'Oof!');
+      if (S.paws > 0) sound('bump'); // (the last one sounds in end())
       if (S.paws <= 0) { hud(); end(false); return; }
     }
   }
@@ -2381,6 +2401,7 @@ function update(dt: number) {
     if (t.got || Math.abs(t.z) > 0.6) continue;
     if (Math.abs(t.obj.position.x - S.x) < 0.7 && Math.abs(t.y - (S.y + 0.4)) < 0.75) {
       t.got = true; t.obj.visible = false; S.treatsGot++; S.bonus += 10;
+      sound('treat');
     }
   }
   // tidy up what's behind the camera
@@ -2412,7 +2433,7 @@ function update(dt: number) {
     // (faces the way it runs over the ground; Meshy models face +Z)
     squirrel.rotation.y = Math.atan2(vx, vz);
     if (S.squirrelT >= T.squirrelWarnS && !S.called && S.distracted <= 0 && squirrel.visible) {
-      S.distracted = 1.8; pop('Distracted!');
+      S.distracted = 1.8; pop('Distracted!'); sound('distracted');
     }
     if (squirrel.position.x > PATH_W / 2 + 5 || squirrel.position.z > 4) {
       squirrel.visible = false; S.squirrelT = -1;
@@ -2599,12 +2620,46 @@ function sideLookZ(): number {
 
 let active = false;
 let raf = 0;
+
+// ---------- pause ----------
+// As in the 2D game: the pause button (or P, Esc, or Android's Back button: src/back.ts), and by itself when the
+// phone rings or the game is no longer in front.
+function pause3d(auto = false): void {
+  if (!active || !S.playing || S.paused) return;
+  S.paused = true;
+  down = null; heldKey = false;
+  root.classList.remove('running');
+  root.classList.add('paused');
+  onPause(true);
+  card(`<h1>Paused</h1>${auto ? '<p>The game paused while you were away.</p>' : ''}`, 'Keep going ▶', resume3d);
+}
+function resume3d(): void {
+  if (!S.paused) return;
+  unpause();
+  root.classList.add('running');
+  $('msg').innerHTML = '';
+  clock.getDelta(); // (the time spent paused doesn't count)
+}
+/** Lets go of the pause without running on (Quit on the pause card). */
+function unpause(): void {
+  if (!S.paused) return;
+  S.paused = false;
+  root.classList.remove('paused');
+  onPause(false);
+}
+const autoPause = () => { if (document.hidden || !document.hasFocus()) pause3d(true); };
+document.addEventListener('visibilitychange', autoPause);
+window.addEventListener('blur', autoPause);
+$('pause').addEventListener('click', (e) => { e.stopPropagation(); pause3d(); });
+
 function frame() {
   if (!active) return;
   const dt = Math.min(0.05, clock.getDelta());
-  update(dt);
-  place(dt);
-  showSign(dt);
+  if (!S.paused) {
+    update(dt);
+    place(dt);
+    showSign(dt);
+  }
   renderer.render(scene, camera);
   raf = requestAnimationFrame(frame);
 }
@@ -2632,6 +2687,11 @@ export function prepare3d(petName: string): Promise<void> {
   return Promise.all([built, petLoaded === petName ? null : setPet(petName)]).then(() => undefined);
 }
 
+/** What a 3D run can sound like. The game plays them (GameScene SOUNDS_3D), so the speaker button and the mute setting count. */
+export type Sound3d = 'jump' | 'slide' | 'spring' | 'treat' | 'bump' | 'call' | 'distracted' | 'greet' | 'sniff' | 'throw' | 'dizzy' | 'tag' | 'win' | 'lose';
+let sound: (s: Sound3d) => void = () => undefined;
+let onPause: (paused: boolean) => void = () => undefined;
+
 export interface Play3d {
   /** the level, by its art number (levels3d.ts); left out: Park Trail */
   level?: number;
@@ -2648,6 +2708,15 @@ export interface Play3d {
   boss?: Boss3d;
   /** the F-E-T-C-H letters found on this level so far; got() saves one dug up at a sniff spot and returns what to say */
   letters?: Letters;
+  /**
+   * Plays a sound. The runner never imports src/audio itself: on phones it is a script of its own
+   * (vite.config.ts), and would get a second copy that knows nothing of the mute setting.
+   */
+  sound?: (s: Sound3d) => void;
+  /** the run was paused, or goes on (the game holds the music) */
+  onPause?: (paused: boolean) => void;
+  /** the run has begun: after the loading, and after the start card if there is one */
+  onStart?: () => void;
 }
 
 /**
@@ -2667,11 +2736,13 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   if (!model && !o.standIn) {
     // the first 3D run downloads the models: tell the player, then the caller goes back to 2D
     petLoaded = '';
-    await new Promise<void>((ok) => card('<h1>3D didn\'t load</h1><p>The 3D trail downloads the first time you play it. Check your connection and try again.</p>', 'OK', ok));
+    await new Promise<void>((ok) => card('<h1>3D didn\'t load</h1><p class="failed">The 3D trail downloads the first time you play it. Check your connection and try again.</p>', 'OK', ok));
     hide3d();
     throw new Error(`3D model for ${o.pet} not loaded`);
   }
   T.goal = o.goal ?? 600;
+  sound = o.sound ?? (() => undefined);
+  onPause = o.onPause ?? (() => undefined);
   letters = o.letters ? { ...o.letters } : noLetters();
   useLevel(o.level);
   setView(o.view ?? L.view);
@@ -2680,8 +2751,16 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   root.classList.remove('loading');
   return new Promise<Result3d>((res) => {
     finished = res;
-    const go = () => { $('msg').innerHTML = ''; S.playing = true; clock.getDelta(); };
-    if (o.intro) card(o.intro, 'Run ▶', go);
+    const go = () => {
+      $('msg').innerHTML = '';
+      S.playing = true;
+      root.classList.remove('start');
+      root.classList.add('running');
+      clock.getDelta();
+      o.onStart?.();
+      if (document.hidden) pause3d(true); // (the player left while it was loading)
+    };
+    if (o.intro) { root.classList.add('start'); card(o.intro, 'Run ▶', go); }
     else go();
   });
 }
@@ -2715,7 +2794,7 @@ export function hide3d(): void {
   active = false;
   cancelAnimationFrame(raf);
   root.style.display = 'none';
-  root.classList.remove('loading');
+  root.classList.remove('loading', 'running', 'paused', 'start');
   $('msg').innerHTML = '';
 }
 /** Whether this device can draw the 3D levels (WebGL 2). */

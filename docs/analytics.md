@@ -33,8 +33,8 @@ reports crashes with **Firebase Crashlytics**, both in the Firebase project
 
 | Event | Params | When |
 |---|---|---|
-| `level_start` | mode (level, boss, daily), level | a run starts |
-| `level_end` / `level_fail` | mode, level, boss, meters, treats, clean | a run ends |
+| `level_start` | mode (level, boss, daily), level, view (3d; left out in 2D) | a run starts |
+| `level_end` / `level_fail` | mode, level, boss, meters, treats, clean, view (3d; left out in 2D) | a run ends (a 3D run left with Quit sends neither) |
 | `bonus_end` | treats | a bonus round ends |
 | `video_reward` | placement (saveme, treats, run_end), earned | a rewarded video closes |
 | `ad_between_runs` | | an interstitial closes |

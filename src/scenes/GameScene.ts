@@ -24,7 +24,7 @@ import { SIZE_SCALE, hasSavedPet, loadPet, makePetTextures, petKey, savePet, typ
 import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, LETTERS, LETTER_CHEST, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
-import type { Result3d } from '../three3d/runner';
+import type { Result3d, Sound3d } from '../three3d/runner';
 import { remoteBool } from '../remote';
 import { level3d } from '../three3d/levels3d';
 import { load3d } from '../three3d/load';
@@ -1492,11 +1492,17 @@ export class GameScene extends Phaser.Scene {
     const boss = this.boss?.def;
     if (boss) music.playBoss(boss.id);
     else music.playLevel(this.level.art);
+    // (the same sounds as a 2D run; the runner can't play them itself: Play3d.sound)
+    const extras = {
+      sound: (s: Sound3d) => this.sound3d(s),
+      onPause: (on: boolean) => (on ? music.pauseMusic() : music.resumeMusic()),
+      onStart: () => track('level_start', { mode: boss ? 'boss' : 'level', level: this.level.id, view: '3d' }),
+    };
     load3d()
       .then(async (m) => {
         const r = boss
-          ? await m.play3d({ level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
-          : await m.play3d({ level: this.level.art, pet, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
+          ? await m.play3d({ ...extras, level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
+          : await m.play3d({ ...extras, level: this.level.art, pet, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
         m.hide3d();
         this.scene.resume();
         if (boss) this.finishBoss3d(r);
@@ -1507,6 +1513,38 @@ export class GameScene extends Phaser.Scene {
         this.scene.resume();
         this.scene.restart({ level: this.level.id, boss: boss?.id, auto: true });
       });
+  }
+
+  /** A 3D run's sounds: what the 2D game plays for the same thing. */
+  private sound3d(s: Sound3d): void {
+    sfx.unlock(); // (the phone may have put the sound to sleep while the game was away)
+    switch (s) {
+      case 'jump': return sfx.jump();
+      case 'spring':
+        sfx.jump();
+        window.setTimeout(() => sfx.jump(), 90);
+        return;
+      case 'slide': return sfx.slide();
+      case 'treat': return sfx.crunch();
+      case 'bump':
+      case 'lose':
+      case 'dizzy': return sfx.bonk();
+      case 'call': return sfx.ding();
+      case 'distracted': return this.petSound(2);
+      case 'throw': return sfx.whistle();
+      case 'sniff':
+        sfx.slide();
+        return this.petSound(1);
+      case 'greet':
+        sfx.ding();
+        return this.petSound(1);
+      case 'tag':
+        sfx.ding();
+        return this.petSound(2);
+      case 'win':
+        sfx.cheer();
+        return this.petSound(3);
+    }
   }
 
   /** A F-E-T-C-H letter dug up in a 3D run: saved at once, as in 2D (collectLetter). Returns what to say. */
@@ -1534,7 +1572,10 @@ export class GameScene extends Phaser.Scene {
     this.bumped = r.bumps > 0;
     this.distancePx = r.meters * SCORE.pixelsPerMeter;
     this.bonus = r.tags * BOSS_TAG_BONUS;
-    this.endBoss(r.won ? 'Got the ball back' : `${b.def.short} got away!`, r.won, true);
+    // (counted once endBoss has saved its results, as endRun does for a 2D chase)
+    const run = { mode: 'boss', level: this.level.id, boss: b.def.id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score: this.score(), calls: 0, powers: 0, three: true } as const;
+    queueMicrotask(() => recordRun(this.progress, run));
+    this.endBoss(r.won ? 'Got the ball back' : `${b.def.short} got away!`, r.won, true, true);
   }
 
   /** The end of a 3D run: the same saving and end card as a 2D run (see endRun). */
@@ -1567,9 +1608,10 @@ export class GameScene extends Phaser.Scene {
       this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, opens));
     }
     saveProgress(this.progress);
-    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score, calls: r.calls / 50, powers: 0 } as const;
+    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score, calls: r.calls / 50, powers: 0, three: true } as const;
     queueMicrotask(() => recordRun(this.progress, run));
     openEnd(this.cardHost(), {
+      three: true,
       level: id,
       won: r.won,
       reason: r.reason,

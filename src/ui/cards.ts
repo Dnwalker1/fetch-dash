@@ -173,6 +173,8 @@ export interface RunResult {
   goals: { finish: boolean; treats: boolean; clean: boolean };
   stars: number;
   bestStars: number;
+  /** the run was in 3D: the card's buttons stay in 3D where there is a 3D version */
+  three?: boolean;
   /** a boss chase: which boss, the tags made, and the treat chest for a first win */
   boss?: { id: string; tags: number; chest: number };
   /** a Daily Trail: its length, the treats it paid (0 if already done today), and the streak now */
@@ -199,6 +201,15 @@ function stepAfter(host: CardHost, level: number): { boss?: BossDef; gated: bool
   if (!b || bossBeaten(p, b) || !host.playBoss) return { gated: false };
   // (after a lost chase the level before has to be won again: no boss until then)
   return { boss: bossOpen(p, b) ? b : undefined, gated: p.unlocked <= level };
+}
+
+/** The card's way on to a level or a boss: in 3D after a 3D run, if there is a 3D version, else in 2D. */
+function onward(host: CardHost, res: RunResult): { play: (level: number) => void; playBoss: (id: string) => void } {
+  const in3d = (what: number | string) => !!res.three && !!host.has3d?.(what);
+  return {
+    play: (level) => (in3d(level) && host.play3d ? host.play3d(level) : host.play(level)),
+    playBoss: (id) => (in3d(id) && host.play3dBoss ? host.play3dBoss(id) : host.playBoss!(id)),
+  };
 }
 
 /** The level's mini-challenges on the end card. */
@@ -2930,7 +2941,8 @@ export function openEnd(host: CardHost, res: RunResult): void {
   // a world without a boss yet has it right after its last level (it can be skipped)
   const bonus = res.won && worldEndingAt(res.level) && !bossAfter(res.level) && host.playBonus ? () => host.playBonus!(res.level) : undefined;
   // Leaving this card is a natural break, where the phone app may show an ad (ads.ts)
-  const go = () => adBreak(() => (bonus ? bonus() : boss ? host.playBoss!(boss.id) : host.play(primaryLevel)));
+  const on = onward(host, res);
+  const go = () => adBreak(() => (bonus ? bonus() : boss ? on.playBoss(boss.id) : on.play(primaryLevel)));
   // the skip button: past the bonus round (to the boss, if one's next), or past a boss the player doesn't have to beat
   const skipTo = bonus ? (boss ? `the boss` : next ? `Level ${next.id}` : 'the map') : boss && !step.gated && next ? `Level ${next.id}` : undefined;
 
@@ -2987,7 +2999,7 @@ export function openEnd(host: CardHost, res: RunResult): void {
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
   r.querySelector('.skip')?.addEventListener('click', () =>
-    adBreak(() => (bonus && boss ? host.playBoss!(boss.id) : next && !step.gated ? host.play(next.id) : openHome(host))),
+    adBreak(() => (bonus && boss ? on.playBoss(boss.id) : next && !step.gated ? on.play(next.id) : openHome(host))),
   );
   r.querySelector('.levels-btn')?.addEventListener('click', () =>
     adBreak(() => {
@@ -3342,8 +3354,9 @@ function openBossEnd(host: CardHost, res: RunResult): void {
     : retry
       ? `Level ${before.id}: ${before.name} ▶`
       : 'Chase again ▶';
-  const toNext = () => (next ? host.play(next.id) : openHome(host));
-  const go = () => adBreak(() => (!res.won ? (retry ? host.play(before.id) : host.playBoss!(b.id)) : bonus ? host.playBonus!(b.after) : toNext()));
+  const on = onward(host, res);
+  const toNext = () => (next ? on.play(next.id) : openHome(host));
+  const go = () => adBreak(() => (!res.won ? (retry ? on.play(before.id) : on.playBoss(b.id)) : bonus ? host.playBonus!(b.after) : toNext()));
   // (beaten: the boss looking sad without the ball; lost: riding off with it)
   const endPic = res.won ? (b.art.beaten ?? b.art.run) : b.art.ride;
   const r = show(
@@ -3398,7 +3411,7 @@ function openBossEnd(host: CardHost, res: RunResult): void {
   // (the sloth on the pet's head: without this he covered the whole picture on the boss card)
   seatSloths(r, res.won);
   r.querySelector('.again')?.addEventListener('click', go);
-  r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => host.playBoss!(b.id)));
+  r.querySelector('.rematch')?.addEventListener('click', () => adBreak(() => on.playBoss(b.id)));
   r.querySelector('.sharepic')?.addEventListener('click', () =>
     void shareHeroPicture({
       card: r,

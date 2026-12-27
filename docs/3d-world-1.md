@@ -136,3 +136,14 @@ From Don's play of the test app.
 - **Side view jumps** last 0.6 s (same 1.2 m); **Hilltop** hills are half as high.
 - **Calls** now count in the score (50 each) and toward the call missions; a 3D run used to pass on 1 each.
 - **Gaps** between obstacles go by the run's own speed (`S.cruise`), so a stumble or a stop no longer bunches them up.
+
+## Pause, sounds and statistics (Dec 27)
+- **Pause** (`pause3d` in runner.ts): the pause button, P, Esc, Android's Back button (`src/back.ts` presses it) and by
+  itself when the game is no longer in front. `S.paused` stops `update`, so anything timed in a run must count `dt`,
+  not `setTimeout` or the clock. Back never closes the app while the 3D layer is up.
+- **Sounds**: the runner calls `sound(name)` (`Sound3d`); `GameScene.sound3d` plays the 2D game's sound for it. Don't import
+  `src/audio` in the runner: on phones it is a script of its own and would get a second copy that ignores the mute setting.
+- **Staying in 3D**: after a 3D run the end card's buttons open the 3D version of the next level or boss, where there is
+  one (`onward` in cards.ts).
+- **Statistics**: `level_start`, `level_end` and `level_fail` carry `view: '3d'`. The 3D Bandit chase now also counts for
+  achievements and missions (`finishBoss3d` never called `recordRun`).
