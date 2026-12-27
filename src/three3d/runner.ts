@@ -4,7 +4,9 @@
 // The pet is a rigged GLB from Meshy (public/art/3d/<name>.glb, kept out of git).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { PetMotion, PetPose, gatherPhase, groundLift, lowestPaw, pawPoints, smoothClip, strideScale } from './petMotion';
+import { PetMotion, PetPose, groundLift, lowestPaw, pawPoints, smoothClip, strideScale } from './petMotion';
+import { CatMotion } from './catMotion';
+import { paintCoat, type Coat3d } from './coat';
 import { LEVELS3D, level3d, type Feature3d, type Kind3d, type Level3d, type View3d } from './levels3d';
 
 export type { View3d } from './levels3d';
@@ -2038,7 +2040,7 @@ const onlyTracks = (clip: THREE.AnimationClip, keep: (name: string) => boolean, 
 const isTail = (track: string) => /^tail/.test(track);
 // Short-necked breeds keep the dog run's head and neck (Don, Dec 21: the wolf run drops the head below
 // the shoulders, which stretched the bulldog's neck into folds of extra skin).
-const DOG_HEAD = new Set(['bulldog', 'frenchie']);
+const DOG_HEAD = new Set(['bulldog', 'frenchie', 'mastiff', 'pug', 'bully']);
 const isHead = (track: string) => /^(neck|head|jaw|ear)/.test(track);
 let headAct: THREE.AnimationAction | null = null;
 /**
@@ -2055,10 +2057,10 @@ const JUMP_RUN_MIX = 0.8;
 const SLOPE_TILT = 0.7;
 /** A bump's flinch (s): head and shoulders dip, the body rocks back, then the run takes over again. */
 const FLINCH_S = 0.35;
-/** The cat's back rounds and stretches with each bound (radians over the whole spine). */
-const CAT_FLEX = 0.22;
 let pose: PetPose | null = null;
 let isCat = false;
+/** A cat's own run, jump and landing, made in code; it plays no clips (null: every other pet). */
+let cat: CatMotion | null = null;
 let bodyHalf = 0.4; // half the pet's length (m)
 let lookNow = 0, bodyLook = 0, flinchT = 0, tailLiftNow = 0, slopePitch = 0, leapPitch = 0;
 /** Each clip's lift (m) that keeps its paws out of the ground (groundLift); mixed by the clips' weights. */
@@ -2081,6 +2083,7 @@ function inPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
   return clip;
 }
 function startJump(scale: number) {
+  cat?.jump(S.vy, tune().jumpV);
   if (!jumpAct || !runAct) return;
   landT = 0;
   jumpPhase = 1;
@@ -2098,6 +2101,7 @@ function startJump(scale: number) {
   runAct.fadeOut(0.08);
 }
 function land() {
+  cat?.land();
   if (!jumpAct || !runAct) return;
   if (jumpEndAct) {
     // the landing plays briefly (its first part: paws down, body absorbs), then the run picks up
@@ -2132,6 +2136,8 @@ let stride = 0; // run clip time scale per m/s that keeps the paws planted (0: u
 // leopard clips pull a small dog out of shape. SLIDE_POSE values are turns (radians) on each bone's own
 // axes, after its rest pose; drop is how far the body sinks, as a share of the pet's height.
 const SLIDE_POSE: Record<string, [number, number, number]> = { neck_01: [0.35, 0, 0], tail1: [-0.8, 0, 0] };
+/** How far the head turns to its rest pose in the slide (0 to 1). */
+const SLIDE_HEAD = 0.7;
 // The legs are aimed instead (Dec 21): Meshy's rigs differ from breed to breed (no upper front leg bone
 // on the Lab, no upper legs at all on the Dachshund), so fixed turns stood some pets' legs straight down
 // and pushed them into the ground. Each leg turns at the shoulder or hip until it points this way
@@ -2163,7 +2169,7 @@ function aimLegs(model: THREE.Object3D): Map<THREE.Object3D, THREE.Quaternion> {
 const SLIDE_DROP = 0.38;
 /** How far (m) this pet drops into its slide: SLIDE_DROP at most, less if that would put it in the ground. */
 let slideDrop = 0;
-const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
+const slideBones: { bone: THREE.Object3D; target: THREE.Quaternion; pos: THREE.Vector3; share?: number }[] = [];
 /** The model's standing pose (as it was made), for when it stops; its front legs dig at a sniff spot. */
 const restBones: { bone: THREE.Object3D; rest: THREE.Quaternion; pos: THREE.Vector3 }[] = [];
 let digLegs: THREE.Object3D[] = [];
@@ -2193,19 +2199,29 @@ function loadPet(name: string): Promise<{ scene: THREE.Group; animations: THREE.
 let petLoaded = '';
 /** A pet longer than 1 / PET_LONG times its height is sized by its length instead. */
 const PET_LONG = 0.6;
-const setPet = (name: string) => loadPet(name).then((g) => {
+const petKey = (name: string, coat?: Coat3d) => (coat ? name + JSON.stringify(coat) : name);
+/** Paints the pet's coat again: phones can drop the graphics card's memory while the app is in the background. */
+let repaint: (() => void) | undefined;
+let freeCoat: (() => void) | undefined;
+canvas.addEventListener('webglcontextrestored', () => repaint?.());
+const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
   if (model) pet.remove(model);
   pet.clear();
   slideBones.length = restBones.length = 0;
   digLegs = [];
   runAct = jumpAct = jumpLoopAct = jumpEndAct = tailUpAct = tailFastAct = headAct = null;
   pose = null;
+  cat = null;
   isCat = /^cat/.test(name);
   lookNow = bodyLook = flinchT = tailLiftNow = 0;
   landT = 0;
   jumpPhase = 0;
-  petLoaded = name;
+  petLoaded = petKey(name, coat);
   model = g.scene;
+  freeCoat?.();
+  freeCoat = undefined;
+  repaint = coat && (() => { freeCoat = paintCoat(renderer, g.scene, name, coat); });
+  repaint?.();
   const box = new THREE.Box3().setFromObject(model);
   // Sized by height, but a long, low pet (a dachshund) by its length, so it isn't huge from nose to tail
   baseScale = T.petH / Math.max(box.max.y - box.min.y, (box.max.z - box.min.z) * PET_LONG);
@@ -2222,7 +2238,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   const restLow = paws ? lowestPaw(model, paws) : 0; // before any clip moves the bones
   // a newer run (the wolf's) wins over the dog run, whose tail is kept for steady speeds
   const runs = clips.filter((a) => /run/i.test(a.name) && !/02|jump/i.test(a.name));
-  let run = runs.find((a) => !/^dog_run/i.test(a.name)) ?? runs[0] ?? clips[0];
+  let run: THREE.AnimationClip | undefined = runs.find((a) => !/^dog_run/i.test(a.name)) ?? runs[0] ?? clips[0];
   // (a cat keeps its own run's tail, trailing, not the dog run's tail held up over the back)
   let tailUp = run && !isCat && !/^dog_run/i.test(run.name) ? runs.find((a) => /^dog_run/i.test(a.name)) : undefined;
   let jump = clips.find((a) => /jump_start/i.test(a.name)) ?? clips.find((a) => /02|jump/i.test(a.name));
@@ -2230,6 +2246,12 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   let jumpEnd = jumpLoop ? clips.find((a) => /jump_end/i.test(a.name)) : undefined;
   motion = null;
   stride = 0;
+  if (petMotionOn.on && isCat) cat = CatMotion.for(model);
+  if (cat) {
+    run = tailUp = jump = jumpLoop = jumpEnd = undefined;
+    motion = new PetMotion(model);
+    pose = new PetPose(model);
+  }
   if (petMotionOn.on && run) {
     run = smoothClip(run, true);
     if (jump) jump = smoothClip(jump, false);
@@ -2239,12 +2261,12 @@ const setPet = (name: string) => loadPet(name).then((g) => {
     model.updateMatrixWorld(true);
     stride = strideScale(model, run);
     motion = new PetMotion(model);
-    pose = new PetPose(model, isCat ? gatherPhase(model, run) : 0);
+    pose = new PetPose(model);
   }
   const sl = null;
   void sl;
   // Every leg, spine, neck and tail bone takes the slide pose (its rest pose, the legs aimed, plus SLIDE_POSE), so the
-  // run clip can't fold the lower legs under the body; the head, ears and jaw keep animating.
+  // run clip can't fold the lower legs under the body; the ears and jaw keep animating.
   const legs = aimLegs(model);
   digLegs = [...legs.keys()].filter((o) => { let front = false; o.traverse((c) => { front ||= /^frontToe/.test(c.name); }); return front; });
   model.traverse((o) => { if ((o as THREE.Bone).isBone) restBones.push({ bone: o, rest: o.quaternion.clone(), pos: o.position.clone() }); });
@@ -2255,6 +2277,10 @@ const setPet = (name: string) => loadPet(name).then((g) => {
     const target = legs.get(o) ?? o.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...e)));
     slideBones.push({ bone: o, target, pos: o.position.clone() });
   });
+  // the head keeps part of its own movement, but looks ahead: the wolf run holds it high over a low neck, so on the
+  // slide's raised neck some breeds (mastiff, foxhound, Jack Russell) slid along looking at the sky
+  const head = model.getObjectByName('head');
+  if (head) slideBones.push({ bone: head, target: head.quaternion.clone(), pos: head.position.clone(), share: SLIDE_HEAD });
   // the slide drops the body to the ground, but no further than its lowest point (legs, belly) allows
   slideDrop = SLIDE_DROP * T.petH;
   const body = pawPoints(model, 1, 3);
@@ -2285,7 +2311,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
 }).catch((e) => {
   // no model: a stand-in box so the test page still plays (the game itself gives up instead: play3d)
   console.error(e);
-  petLoaded = name;
+  petLoaded = petKey(name, coat);
   pet.clear();
   model = null;
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.9), mat(0xc58a4a));
@@ -3085,6 +3111,7 @@ function standPose(dt: number) {
 }
 
 function place(dt: number) {
+  cat?.update(dt, S.stand > 0 ? 0 : S.speed, S.air, S.vy, S.y - floorAt(S.y));
   pet.position.set(S.x, S.y, 0);
   // nose up a hill, down the other side: the body takes part of the slope, the legs the rest
   const hill = S.air ? 0 : Math.atan(slope());
@@ -3093,7 +3120,7 @@ function place(dt: number) {
   flinchT = Math.max(0, flinchT - dt);
   const flinch = flinchT > 0 ? Math.sin(Math.PI * (1 - flinchT / FLINCH_S)) : 0;
   // (a leap: nose a little up on the way up, a little down on the way down)
-  const leap = S.air ? THREE.MathUtils.clamp(S.vy / tune().jumpV, -1, 1) * 0.14 : 0;
+  const leap = S.air && !cat ? THREE.MathUtils.clamp(S.vy / tune().jumpV, -1, 1) * 0.14 : 0;
   leapPitch += (leap - leapPitch) * Math.min(1, dt * 14);
   pet.rotation.x = slopePitch + flinch * 0.12 + leapPitch;
   // (the paws at the uphill end would dip into the slope the body no longer follows, and those at the
@@ -3109,7 +3136,7 @@ function place(dt: number) {
     slideW = THREE.MathUtils.clamp(slideW + (sliding ? dt / 0.08 : -dt / 0.14), 0, 1);
     // (and each bone back at its rest position: a run clip that carries the body low, like the wolf's,
     // would otherwise sink the slide into the ground)
-    if (posed && slideW > 0) for (const b of slideBones) { b.bone.quaternion.slerp(b.target, slideW); b.bone.position.lerp(b.pos, slideW); }
+    if (posed && slideW > 0) for (const b of slideBones) { b.bone.quaternion.slerp(b.target, slideW * (b.share ?? 1)); b.bone.position.lerp(b.pos, slideW); }
     // (the run's lift holds, and the drop waits, through the first part of the blend, while the legs swing past the ground)
     const drop = THREE.MathUtils.smoothstep(slideW, 0.45, 1);
     standPose(dt);
@@ -3155,6 +3182,9 @@ function place(dt: number) {
     if (!runAct.isScheduled()) runAct.play();
     runAct.stopFading().setEffectiveWeight(JUMP_RUN_MIX).setEffectiveTimeScale(0.25);
   }
+  if (pose && cat) {
+    pose.apply({ phase: cat.phase, sway: S.air ? 0 : 0.5 * (1 - slideW) * (1 - standW), tailLift: 0, look: lookNow * 0.78, flinch });
+  }
   if (pose && model && runAct) {
     // the tail lifts on takeoff and drops a little on landing, eased
     const liftTo = jumpPhase === 1 || jumpPhase === 2 ? 0.3 : jumpPhase === 3 ? -0.15 : 0;
@@ -3166,7 +3196,6 @@ function place(dt: number) {
       tailLift: tailLiftNow,
       look: lookNow * 0.78,
       flinch,
-      flex: isCat ? CAT_FLEX * running : 0,
     });
   }
   if (motion && model) { model.updateMatrixWorld(true); motion.apply(dt, (1 - slideW) * (1 - standW)); }
@@ -3268,9 +3297,9 @@ function setView(v: View3d) {
 
 let built: Promise<void> | null = null;
 /** Loads the props (once) and the pet (when it changes). */
-export function prepare3d(petName: string): Promise<void> {
+export function prepare3d(petName: string, coat?: Coat3d): Promise<void> {
   built ??= propsLoaded.then(() => undefined);
-  return Promise.all([built, petLoaded === petName ? null : setPet(petName)]).then(() => undefined);
+  return Promise.all([built, petLoaded === petKey(petName, coat) ? null : setPet(petName, coat)]).then(() => undefined);
 }
 
 /** What a 3D run can sound like. The game plays them (GameScene SOUNDS_3D), so the speaker button and the mute setting count. */
@@ -3286,6 +3315,8 @@ export interface Play3d {
   /** play with a stand-in box if the pet's model can't be loaded (the test page); otherwise play3d throws */
   standIn?: boolean;
   pet: string;
+  /** the coat painted onto the pet's model (coat.ts); left out: the one it was made in */
+  coat?: Coat3d;
   /** the trail's length (m) */
   goal?: number;
   /** what the start card says (left out: no start card, the run starts at once) */
@@ -3327,7 +3358,7 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   raf = requestAnimationFrame(frame);
   // (a plain sky and grass behind the Loading card: the scene behind it was half drawn)
   root.classList.add('loading');
-  await prepare3d(o.pet);
+  await prepare3d(o.pet, o.coat);
   if (!model && !o.standIn) {
     // the first 3D run downloads the models: tell the player, then the caller goes back to 2D
     petLoaded = '';
@@ -3375,13 +3406,13 @@ async function picturesReady(): Promise<void> {
   }
 }
 /** Shows the 3D layer with the trail standing still (for a card over it). */
-export async function preview3d(o: Pick<Play3d, 'view' | 'pet' | 'level'>): Promise<void> {
+export async function preview3d(o: Pick<Play3d, 'view' | 'pet' | 'coat' | 'level'>): Promise<void> {
   root.style.display = 'block';
   active = true;
   resize();
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
-  await prepare3d(o.pet);
+  await prepare3d(o.pet, o.coat);
   useLevel(o.level);
   setView(o.view ?? L.view);
 }

@@ -53,11 +53,32 @@ and `bandit,side` the chase.
 
 ## Stock 3D pets
 
-Chewy and ten popular breeds (Lab, Golden, Shepherd, Frenchie, Doodle, Dachshund, Beagle, Bulldog,
-Corgi, ginger cat) plus the first chihuahua, all rigged Meshy quadrupeds with run clips, on the models
-site as `<name>.glb`. `pet3d` in GameScene.ts picks one: Chewy for Chewy, each pet maker body its nearest
-breed (`BREED_3D`), any other dog by size, every cat the ginger cat. Coats aren't matched yet. The test
-page (3d.html) has a pet picker. A long, low pet is sized by its length (`PET_LONG` in runner.ts).
+Every body in the pet maker has its own 3D model (Dec 27): Chewy, the 29 dogs and the 7 cats, all rigged Meshy
+quadrupeds on the models site as `<name>.glb`. `pet3d` in `src/art/coats3d.ts` picks the model (named after the
+body; `smallsmooth` is `chihuahua`, cats are `cat_<body>`, the shorthair `cat_ginger`) and the coat. The test
+page (3d.html) has the same bodies, coats and markings to pick from. A long, low pet is sized by its length
+(`PET_LONG` in runner.ts).
+
+### How the cats move
+The cats don't play Meshy's clips: it has no cat, and its leopard ran stiff-backed and landed level. `src/three3d/catMotion.ts`
+works out the run, jump and landing in code from the model's standing pose, and solves the legs so each paw goes
+where it belongs. It works on every cat rig so far; a rig it can't use falls back to the clips.
+- The run's timing is in `LANDS` and `SWEEP`, its body in `update()` (`run`); the jump's poses are the `AIR` table
+  (leaving the ground, rising, top, coming down, touching down); the landing is `LAND_PHASE` and `ABSORB`.
+- The slide and the stops (sniff spots, neighbors) are the same as the dogs'.
+
+## Coats
+
+Each model was made in one coat. The others are painted in code when the pet loads (`src/three3d/coat.ts`), so a
+coat needs no new model and no download: `paintCoat` draws the model's texture again, once, recoloring every
+point by what the texture shows there (fur, black or white areas, eyes, nose) and where on the body it is.
+- Colors come from the 2D pet maker (`breeds.ts`, `pets.ts`); `COATS` in coats3d.ts holds the coats of more than one color.
+- Patterns: black and tan, brindle, mackerel tabby, merle and dapple, calico, tortoiseshell, points, tuxedo, bicolor.
+  Markings: white chest, socks, blaze, tail tip, gray muzzle.
+- A new model needs a line in `MODELS` (coat.ts): its fur color, and where an eye and the nose are, in body heights.
+  Without one it keeps its own coat.
+- The painted texture keeps only two smaller sizes: further down, neighboring pieces blend and draw thin lines along the seams.
+- Not done yet: ear and tail options (cropped, docked), bandanas and the wardrobe, hats and the sloth on 3D pets.
 
 ## Natural pet motion (Dec 20)
 `src/three3d/petMotion.ts` layers natural movement on Meshy's clips for every 3D pet:
@@ -101,8 +122,7 @@ before `PetMotion`, so the follow-through smooths it:
   pose, with the run kept in the mix (`JUMP_RUN_MIX`) so the bulldog stays stocky. `liftNow` shares the lifts
   out by weight, as the mixer does.
 - **Hills**: the body takes 70% of the slope (`SLOPE_TILT`); the pet rises by half the remaining gap.
-- **Cat**: keeps the leopard run's trailing tail (no dog-run tail) and its back rounds at the gather and
-  stretches half a stride later (`CAT_FLEX`, `gatherPhase`).
+- **Cat**: moves by its own code now (see "How the cats move").
 - The shadow blob is darker (0.3).
 
 ## Readability round (Dec 25)

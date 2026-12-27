@@ -206,31 +206,6 @@ export function groundLift(model: THREE.Object3D, clip: THREE.AnimationClip, paw
   return Number.isFinite(lo) ? Math.max(0, restLow - lo) : 0;
 }
 
-/**
- * When in the clip (0..1) the legs are most gathered under the body: the front and back paws closest
- * together front to back. The cat's back rounds there and stretches half a stride later. 0 if no toes.
- */
-export function gatherPhase(model: THREE.Object3D, clip: THREE.AnimationClip): number {
-  const toes = TOES.map((n) => model.getObjectByName(n));
-  if (toes.some((t) => !t)) return 0;
-  const mixer = new THREE.AnimationMixer(model);
-  const act = mixer.clipAction(clip).play();
-  const inv = new THREE.Matrix4();
-  const p = new THREE.Vector3();
-  let best = 0, bestGap = Infinity;
-  for (let i = 0; i < 32; i++) {
-    mixer.setTime((clip.duration * i) / 32);
-    model.updateMatrixWorld(true);
-    inv.copy(model.matrixWorld).invert();
-    const z = toes.map((t) => t!.getWorldPosition(p).applyMatrix4(inv).z);
-    const gap = (z[0] + z[1]) / 2 - (z[2] + z[3]) / 2;
-    if (gap < bestGap) { bestGap = gap; best = i / 32; }
-  }
-  act.stop();
-  mixer.uncacheRoot(model);
-  return best;
-}
-
 /** What PetPose adds this frame (angles in radians). */
 export interface PoseInput {
   /** 0..1 through the stride */
@@ -243,29 +218,22 @@ export interface PoseInput {
   look: number;
   /** 0..1: a bump's flinch (head and shoulders dip) */
   flinch: number;
-  /** back flex amount (the cat's bound): + rounds the back at the gather */
-  flex: number;
 }
 
 /**
  * Small turns made in code on top of the clips (Dec 24, from Don's list): the tail swaying with the
- * stride and lifting at takeoff, the head turning to look at a squirrel, a flinch after a bump, and
- * the cat's back rounding and stretching. Run it after the mixer and before PetMotion.apply, so the
- * follow-through smooths it. Works on every Meshy quadruped rig: any bone named tail*, neck*, head,
- * spine* or chest.
+ * stride and lifting at takeoff, the head turning to look at a squirrel and a flinch after a bump. Run it after the mixer and before PetMotion.apply, so the
+ * follow-through smooths it. Works on every Meshy quadruped rig: any bone named tail*, neck* or head.
  */
 export class PetPose {
   private tail: THREE.Object3D[] = [];
   private neck: THREE.Object3D[] = [];
-  private spine: THREE.Object3D[] = [];
   private q = new THREE.Quaternion();
   private wq = new THREE.Quaternion();
   private pq = new THREE.Quaternion();
   private mq = new THREE.Quaternion();
   private ax = new THREE.Vector3();
-  private gather: number;
-  constructor(private model: THREE.Object3D, gather = 0) {
-    this.gather = gather;
+  constructor(private model: THREE.Object3D) {
     const depth = (o: THREE.Object3D) => { let d = 0; for (let b = o.parent; b; b = b.parent) d++; return d; };
     const pick = (re: RegExp) => {
       const out: THREE.Object3D[] = [];
@@ -274,7 +242,6 @@ export class PetPose {
     };
     this.tail = pick(/^tail/);
     this.neck = pick(/^(neck|head$)/);
-    this.spine = pick(/^(spine|chest)/);
   }
   /** Turns a bone by `angle` about an axis of the pet's own space (+y up, +x its left, +z ahead). */
   private turn(b: THREE.Object3D, x: number, y: number, z: number, angle: number) {
@@ -306,11 +273,6 @@ export class PetPose {
     for (const b of this.neck) {
       this.turn(b, 0, 1, 0, p.look / k);
       this.turn(b, 1, 0, 0, (p.flinch * 0.45) / k);
-    }
-    // the back: rounds (spine pitched nose-down along its length) at the gather, stretches half a stride on
-    if (p.flex) {
-      const f = Math.cos((p.phase - this.gather) * TAU) * p.flex;
-      for (const b of this.spine) this.turn(b, 1, 0, 0, f / Math.max(1, this.spine.length));
     }
     this.model.updateMatrixWorld(true);
   }
