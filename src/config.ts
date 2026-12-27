@@ -1,4 +1,5 @@
 import { remoteNum } from './remote';
+import { STREAK_STEPS } from './powerBonuses';
 
 // All the numbers that shape how the game feels live here,
 // so they are easy to tune while play-testing.
@@ -316,7 +317,7 @@ export const CHALLENGE_HUD = { y: 60, gap: 26, width: 250 };
  * multiplier on the points each treat scores (the treat jar still gets one
  * treat each). x2 from the first number, x3 from the second, x4 from the third.
  */
-export const STREAK = { steps: [10, 25, 50] };
+export const STREAK = { steps: STREAK_STEPS };
 
 /** Save me: keep going once a run after the last paw (treats from the jar, or a video in the app). */
 export const SAVE_ME = {

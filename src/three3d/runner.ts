@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PetMotion, PetPose, gatherPhase, groundLift, lowestPaw, pawPoints, smoothClip, strideScale } from './petMotion';
 import { LEVELS3D, level3d, type Feature3d, type Kind3d, type Level3d, type View3d } from './levels3d';
+import { LETTER_AT, POWERS, POWER_EVERY_M, POWER_FIRST_M, POWER_GRACE_MS, POWER_KINDS, STREAK_STEPS, ZOOMIES_SPEED, type PowerKind } from '../powerBonuses';
 
 export type { View3d } from './levels3d';
 
@@ -58,8 +59,8 @@ const SIDE = {
 type BossThing = 'roll' | 'drop' | 'fly';
 /** Things to run onto, not to dodge: a springboard, a speed strip, the board at the bus stop. */
 type Pad = 'spring' | 'strip' | 'hop';
-interface Obstacle { kind: Kind3d | Pad | BossThing; lane: number; z: number; obj: THREE.Object3D; hit: boolean; len: number; /** how the pet is getting past it: over or under; 'no': not clean */ how?: 'jump' | 'duck' | 'no'; passed?: boolean; /** seconds left of the flash after a bump */ flash?: number; /** its own speed toward the pet (m/s), on top of the trail's */ v?: number; /** walking across the trail (m/s, + is right) */ vx?: number; /** the gold springboard */ gold?: boolean }
-interface Treat { lane: number; z: number; y: number; obj: THREE.Object3D; got: boolean; /** the golden treat: this many points */ gold?: number }
+interface Obstacle { kind: Kind3d | Pad | BossThing; lane: number; z: number; obj: THREE.Object3D; hit: boolean; len: number; /** how the pet is getting past it: over or under; 'no': not clean */ how?: 'jump' | 'duck' | 'no'; passed?: boolean; /** seconds left of the flash after a bump */ flash?: number; /** its own speed toward the pet (m/s), on top of the trail's */ v?: number; /** walking across the trail (m/s, + is right) */ vx?: number; /** the gold springboard */ gold?: boolean; /** seconds since the Zoomies sent it flying */ fly?: number }
+interface Treat { lane: number; z: number; y: number; x: number; obj: THREE.Object3D; got: boolean; /** the golden treat: this many points */ gold?: number; /** let past */ missed?: boolean; power?: PowerKind; letter?: string }
 
 /**
  * Hold to stop (as in the 2D game): with a sniff spot or a neighbor ahead, a held finger glides the pet to a
@@ -75,6 +76,13 @@ const STOP = {
 /** Where the two sniff spots and the neighbors come (shares of the trail). */
 const SNIFF_AT = [0.3, 0.62], GREET_AT = [0.14, 0.46, 0.78];
 const LETTERS = 'FETCH';
+/** The bonuses, as in the 2D game (its px as m: about 40 to the meter). */
+const BONUS = {
+  magnetM: { side: 7.5, behind: 15 }, // how far ahead the Magnet Bone pulls treats from
+  knockPoints: 5, // for each thing the Zoomies knock flying
+  treatChance: 0.6, // a gap has treats this often, unless the level says otherwise (Level3d.treats)
+  saveSafeS: 2.5, saveClearM: 13, // Save me: safe for this long, with this much trail cleared (SAVE_ME)
+};
 
 let view: View3d = 'side';
 const side = () => view === 'side';
@@ -137,10 +145,26 @@ root.innerHTML = `<style>
   #fd3d .lesson i { display: block; font-style: normal; font-size: 26px; line-height: 1.1; animation: fd3dswipe 1.1s ease-in-out infinite alternate; }
   @keyframes fd3dswipe { from { transform: translateX(-70px); } to { transform: translateX(70px); } }
   #fd3d.loading .goals3, #fd3d.loading .judge { visibility: hidden; }
+  /* the F-E-T-C-H letters under the bar, gold once found */
+  #fd3d .fetch { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: none; gap: 4px; pointer-events: none; }
+  #fd3d.running .fetch { display: flex; }
+  #fd3d .fetch i { width: 18px; height: 18px; border-radius: 5px; background: rgba(22,32,42,.35); color: rgba(255,255,255,.8); font: bold 12px/18px Arial, sans-serif; text-align: center; }
+  #fd3d .fetch i.got { background: #b8860b; color: #fffbe8; }
+  #fd3d .fetch i.pale { background: rgba(184,134,11,.45); color: #fffbe8; }
+  /* the bonuses that are on: a small badge each, under Quit */
+  #fd3d .powers { position: absolute; top: 96px; left: calc(14px + var(--fd-safe-x, 0px)); pointer-events: none; }
+  #fd3d .powers div { display: none; align-items: center; gap: 6px; width: 136px; height: 32px; margin-bottom: 5px; padding: 0 9px 0 3px; border-radius: 16px; box-sizing: border-box;
+    background: rgba(22,32,42,.55); color: #fff8e8; font-weight: bold; font-size: 12px; line-height: 1.15; }
+  #fd3d.running .powers div.on { display: flex; }
+  #fd3d .powers img { width: 28px; height: 28px; flex: none; }
+  #fd3d .powers span { flex: 1; white-space: nowrap; }
+  #fd3d .powers u { display: block; height: 5px; margin-top: 2px; border-radius: 3px; background: rgba(255,255,255,.3); overflow: hidden; }
+  #fd3d .powers u b { display: block; height: 100%; }
   #fd3d .quit { position: absolute; top: 58px; left: calc(14px + var(--fd-safe-x, 0px)); pointer-events: auto; border: 0; border-radius: 18px;
     padding: 6px 14px; font: bold 15px inherit; font-family: inherit; background: rgba(0,0,0,.35); color: #fff; }
 </style><canvas></canvas><div class="hud"><span class="paws"></span><span class="score">0</span><span class="treats"></span></div>
-<div class="bar"><i></i></div><div class="goals3"></div><div class="judge"></div><div class="lesson"></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="pause" aria-label="Pause"></button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
+<div class="bar"><i></i></div><div class="fetch">${[...LETTERS].map((c) => `<i>${c}</i>`).join('')}</div>
+<div class="powers"><div class="timed"><img alt=""><span></span></div><div class="shield"><img alt="" src="art/props/pw-shield.webp"><span>${POWERS.shield.name}</span></div></div><div class="goals3"></div><div class="judge"></div><div class="lesson"></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="pause" aria-label="Pause"></button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
 document.body.appendChild(root);
 const canvas = root.querySelector('canvas')!;
 
@@ -1068,10 +1092,13 @@ function addTreats(lane: number, z: number, n: number, arc = false, rise = 1.2, 
     const y = arc ? low + Math.sin((i / (n - 1)) * Math.PI) * rise : low;
     s.position.set(laneX(lane), y, tz);
     scene.add(s);
-    treats.push({ lane, z: tz, y, obj: s, got: false, gold });
+    treats.push({ lane, z: tz, y, x: laneX(lane), obj: s, got: false, gold });
   }
   // (the golden one is a bonus: it doesn't count for the treat star, as in 2D)
-  if (!gold) S.treatsAll += n;
+  if (gold) return;
+  S.treatsAll += n;
+  // a letter that's due takes the place of one of them (not over a springboard, on a ledge or on the bus, where it's easily missed)
+  if (rise < 2 && low < 1.6) letterInto(treats[treats.length - (arc ? Math.ceil(n / 2) : 1)]);
 }
 
 function pickKind(): Kind3d {
@@ -1113,17 +1140,67 @@ function spawn(z: number) {
   else if (K.two && Math.random() < K.two) { lanes = 2; lane = Math.random() < 0.5 ? 0.5 : 1.5; }
   const len = addObstacle(kind, lane, lanes, z);
   if (kind === 'ducks') return;
+  const power = powerDue(z);
   // treats: over a jump in an arc, or a line in a free lane
-  if (Math.random() < 0.6) {
+  if (power || Math.random() < (L.treats ?? BONUS.treatChance)) {
     const covered = (l: number) => Math.abs(l - lane) < lanes / 2;
     const free = side() ? 1 : [0, 1, 2].filter((l) => !covered(l))[0] ?? Math.floor(Math.random() * 3);
     // (three over a jump, all higher than the obstacle, and a line that ends well before the next one: from
     // behind, a low treat in front of an obstacle hid it)
-    const over = (l: number) => addTreats(l, z + 1.2, 3, true, 0.25, 1.2, kind === 'tyre' ? 1.5 : side() ? 1 : 1.15);
-    if (K.clear === 'jump' && lanes === 1) over(lane);
+    const row = L.treatRow ?? 4;
+    const over = (l: number) => addTreats(l, z + 1.2, side() ? row - 1 : 3, true, 0.25, side() ? 3.6 / (row - 1) : 1.2, kind === 'tyre' ? 1.5 : side() ? 1 : 1.15);
+    // (a power bone takes the place of all the treats there, so there's never more on the trail)
+    if (power) {
+      if (K.clear === 'jump' && lanes === 1 && Math.random() < 0.5) addPower(lane, z, 1.45);
+      else addPower(free, z - 4 - len, 0.65);
+    } else if (K.clear === 'jump' && lanes === 1) over(lane);
     else if (K.clear === 'jump' && Math.random() < 0.5) over(side() ? 1 : Math.floor(Math.random() * 3));
-    else addTreats(free, z - 4 - len, 4, false, 0, 1.1);
+    else addTreats(free, z - 4 - len, row, false, 0, 1.1);
   }
+}
+// ---------- the bonuses on the trail: power bones, letters ----------
+const pics: Record<string, THREE.SpriteMaterial> = {};
+/** One of the 2D game's pictures, h m tall, always facing the camera. */
+function pic(name: string, h: number, faint = false): THREE.Sprite {
+  const m = (pics[name + faint] ??= new THREE.SpriteMaterial({ map: load(`art/props/${name}.webp`), fog: false, toneMapped: false, transparent: true, depthWrite: false, opacity: faint ? 0.55 : 1 }));
+  const s = new THREE.Sprite(m);
+  s.scale.setScalar(h);
+  return s;
+}
+/** Whether a power bone is due at z. */
+const powerDue = (z: number) => S.dist - z >= P.nextAt;
+/** Which bonus comes next: any but the last one, and not a bubble while one is on. */
+function nextPower(at: number): PowerKind {
+  P.nextAt = at + POWER_EVERY_M[0] + Math.random() * (POWER_EVERY_M[1] - POWER_EVERY_M[0]);
+  const can = POWER_KINDS.filter((k) => k !== P.last && k !== P.kind && !(k === 'shield' && P.shield));
+  return (P.last = can[Math.floor(Math.random() * can.length)]);
+}
+/** A glowing power bone with its bonus's badge: run through it. */
+function addPower(lane: number, z: number, y: number) {
+  const power = nextPower(S.dist - z);
+  const g = new THREE.Group();
+  const badge = pic(`pw-${power}`, 0.42);
+  // (up at its corner, and a little nearer the camera)
+  badge.position.set(side() ? 0.05 : 0.3, 0.3, side() ? -0.3 : 0.05);
+  badge.renderOrder = 1;
+  g.add(pic('power-bone', 0.95), badge);
+  g.position.set(laneX(lane), y, z);
+  scene.add(g);
+  treats.push({ lane, z, y, x: laneX(lane), obj: g, got: false, power });
+}
+/** Turns a treat into the next letter that's due there. It no longer counts as a treat. */
+function letterInto(t: Treat) {
+  const due = P.letters[0];
+  if (!due || S.dist - t.z < due.at) return;
+  P.letters.shift();
+  scene.remove(t.obj);
+  t.letter = due.ch;
+  // (one found on an earlier run shows faintly, unless today's replay chest is still to win)
+  t.obj = pic(`letter-${due.ch}`, 0.62, letters.found.includes(due.ch) && letters.again === undefined);
+  t.y = Math.max(t.y, 0.6);
+  t.obj.position.set(t.x, t.y, t.z);
+  scene.add(t.obj);
+  S.treatsAll--;
 }
 function addPad(kind: Pad, obj: THREE.Object3D, lane: number, z: number, len = 0): Obstacle {
   obj.position.set(laneX(lane), 0, z);
@@ -1388,7 +1465,7 @@ function updateDecks(step: number, dt: number) {
 }
 
 /** A speed strip in one lane: a burst of speed with a line of treats after it. */
-const STRIP = { len: 6.6, s: 2.6, k: 1.35, treats: 10 };
+const STRIP = { len: 6.6, s: 2.6, k: ZOOMIES_SPEED, treats: 10 };
 let stripMat: THREE.MeshBasicMaterial | null = null;
 function putStrip(at: number, v: number): number {
   stripMat ??= new THREE.MeshBasicMaterial({ map: load('art/props/speed-strip.webp'), transparent: true, alphaTest: 0.3, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -8 });
@@ -1412,20 +1489,18 @@ function runOnto(o: Obstacle) {
     if (o.z > -0.5 && o.z < 1.2 && S.lane === o.lane) { o.hit = true; boardBus(); }
   } else if (o.z > 0 && o.z - o.len < 0 && !S.air && Math.abs(S.x - laneX(o.lane)) < 0.7) {
     o.hit = true;
-    S.rush = STRIP.s;
-    pop('Speed strip! Zoom!');
+    startPower('zoomies', STRIP.s * 1000, 'Speed strip! Zoom!'); // (a short burst of them, as in 2D)
     sound('spring');
   }
 }
-/** How much faster the pet runs now, eased: over a strip, or on the bus. */
+/** How much faster the pet runs now, eased: with the Zoomies (a strip's too), or on the bus. */
 function rushing(dt: number): number {
-  if (S.rush > 0) S.rush -= dt;
-  const want = S.rush > 0 ? STRIP.k : bus?.phase === 'ride' ? BUS.k : 1;
+  const want = bus?.phase === 'ride' ? BUS.k : 1;
   S.rushK += (want - S.rushK) * Math.min(1, dt * 5);
   // (the view opens up a little at speed)
-  const fov = 52 + (S.rushK - 1) * 26;
+  const k = Math.max(S.rushK, P.factor), fov = 52 + (k - 1) * 26;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  return S.rushK;
+  return k;
 }
 
 const FEATURES: Record<Feature3d['kind'], (at: number, v: number) => number> = { climb: putClimb, bus: putBus, strip: putStrip };
@@ -1548,7 +1623,7 @@ function showSign(dt: number) {
 }
 
 // ---------- places to stop: sniff spots and neighbors with treats ----------
-interface Spot { kind: 'sniff' | 'greet'; lane: number; z: number; x: number; obj: THREE.Object3D; ring: THREE.Mesh; label: THREE.Sprite; cue: boolean; done: boolean; t: number; frames: THREE.Object3D[]; sparks: THREE.Object3D[]; prize: THREE.Object3D | null; from: THREE.Vector3 }
+interface Spot { kind: 'sniff' | 'greet'; /** the letter buried here */ letter: string; lane: number; z: number; x: number; obj: THREE.Object3D; ring: THREE.Mesh; label: THREE.Sprite; cue: boolean; done: boolean; t: number; frames: THREE.Object3D[]; sparks: THREE.Object3D[]; prize: THREE.Object3D | null; from: THREE.Vector3 }
 const spots: Spot[] = [];
 /** The place to stop the pet is coming to (or has only just passed). */
 const nextSpot = () => spots.find((s) => !s.done && s.z + STOP.gap < STOP.past) ?? null;
@@ -1630,32 +1705,42 @@ function spawnSpot(kind: 'sniff' | 'greet', z: number) {
   label.visible = false;
   label.renderOrder = 6;
   scene.add(obj, label);
-  spots.push({ kind, lane, z, x, obj, ring, label, cue: false, done: false, t: 0, frames, sparks, prize, from: new THREE.Vector3() });
+  // (one letter a run is buried, under the first sniff spot)
+  const letter = kind === 'sniff' ? P.buried : '';
+  if (letter) P.buried = '';
+  spots.push({ kind, letter, lane, z, x, obj, ring, label, cue: false, done: false, t: 0, frames, sparks, prize, from: new THREE.Vector3() });
 }
 function dropSpot(s: Spot) {
   scene.remove(s.obj, s.label);
   if (s.prize) scene.remove(s.prize);
 }
 function clearSpots() { for (const s of spots) dropSpot(s); spots.length = 0; }
-/** A gold tag with a letter on it. */
-function letterTag(ch: string): THREE.Object3D {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f2c14e'; g.strokeStyle = '#6b4300'; g.lineWidth = 8;
-  g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = '#4a2c00'; g.font = 'bold 84px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(ch, 64, 70);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, fog: false, toneMapped: false }));
-  s.scale.setScalar(0.62);
-  return s;
-}
-type Letters = { found: string; got: (ch: string) => string };
+type Letters = { found: string; again?: string; got: (ch: string) => string };
 const noLetters = (): Letters => ({ found: '', got: (ch) => `You found the letter ${ch}!` });
-/** The F-E-T-C-H letters found on this level, and what to say when one is dug up (the game saves it). */
+/** The F-E-T-C-H letters found on this level, and what to say when one is picked up (the game saves it). again: those
+ * picked up again this run, while today's replay chest can still be won. */
 let letters = noLetters();
+/** A letter picked up on the trail or dug up. */
+function gotLetter(ch: string) {
+  const had = letters.found.includes(ch);
+  if (had) {
+    points(10);
+    // (nothing more to win with it)
+    if (letters.again === undefined || letters.again.includes(ch)) { sound('treat'); return; }
+    letters.again += ch;
+  } else letters.found += ch;
+  sound('letter');
+  pop(letters.got(ch), 1.8);
+  if (had && [...LETTERS].every((c) => letters.again!.includes(c))) letters.again = undefined;
+  showLetters();
+}
+function showLetters() {
+  root.querySelectorAll('.fetch i').forEach((el, i) => {
+    const got = letters.found.includes(LETTERS[i]);
+    const pale = got && letters.again !== undefined && !letters.again.includes(LETTERS[i]);
+    el.className = pale ? 'pale' : got ? 'got' : '';
+  });
+}
 /** The pet has stopped at the spot: it digs up what's buried, or the neighbor gives it the treat. */
 function arrive(s: Spot) {
   s.done = true; s.t = 0;
@@ -1663,25 +1748,27 @@ function arrive(s: Spot) {
   if (s.kind === 'greet') {
     S.stand = STOP.greetS;
     sound('greet');
-    S.bonus += STOP.greetBonus; S.extra += STOP.greetBonus; S.treatsGot++; S.treatsAll++;
+    points(STOP.greetBonus); S.treatsAll++; gotTreat();
     s.from.copy(s.prize!.position);
     pop(`${isCat ? 'Good kitty!' : 'Good pup!'} +${STOP.greetBonus}`);
     return;
   }
   S.stand = STOP.sniffS;
   sound('sniff');
-  // one letter a run (one that's still missing), then gold treats
-  const missing = [...LETTERS].filter((c) => !letters.found.includes(c));
-  if (missing.length && !S.letter) {
-    const ch = S.letter = missing[Math.floor(Math.random() * missing.length)];
-    letters.found += ch;
-    s.prize = letterTag(ch);
-    pop(letters.got(ch));
-  } else {
+  // the buried letter, or, as in 2D, gold treats or a power bone
+  if (s.letter) {
+    s.prize = pic(`letter-${s.letter}`, 0.62);
+    gotLetter(s.letter);
+  } else if (Math.random() < 0.5) {
     s.prize = boneTreat(true) ?? new THREE.Sprite(boneMat);
     s.prize.scale.multiplyScalar(1.7);
-    S.bonus += STOP.goldBonus; S.extra += STOP.goldBonus;
+    points(STOP.goldBonus);
     pop(`Buried treasure! +${STOP.goldBonus}`);
+  } else {
+    s.prize = pic('power-bone', 0.95);
+    pop('A buried power bone!');
+    // (it comes on as the pet sets off again)
+    P.soon = { kind: nextPower(S.dist), in: STOP.sniffS };
   }
   popTimer = STOP.sniffS + 0.6;
   s.prize.visible = false;
@@ -1691,6 +1778,8 @@ function updateSpots(step: number, dt: number) {
   ringMat.opacity = 0.55 + Math.sin(S.time * 8) * 0.2;
   for (const s of spots) {
     s.z += step; s.t += dt;
+    // a buried letter that was run past isn't lost: it turns up on the trail later
+    if (!s.done && s.letter && s.z + STOP.gap >= STOP.past) { P.letters.unshift({ ch: s.letter, at: 0 }); s.letter = ''; }
     // (the glow lies along the hill)
     if (L.hills) s.ring.rotation.x = -Math.PI / 2 + Math.atan(shapeAt(s.z - 0.5).y - shapeAt(s.z + 0.5).y);
     shapeAt(s.z);
@@ -1771,8 +1860,7 @@ const SCORES = ['9.0', '9.5', '9.5', '10', '10'];
 /** The judges hold up a score, as in the 2D dog show: 10 points for a 10, else 5. */
 function judge() {
   const score = SCORES[Math.floor(Math.random() * SCORES.length)];
-  const pts = score === '10' ? 10 : 5;
-  S.bonus += pts; S.extra += pts;
+  points(score === '10' ? 10 : 5);
   if (score === '10') sound('ding');
   const j = $('judge');
   j.textContent = score;
@@ -2312,29 +2400,197 @@ const S = {
   signed: [] as string[], // the kinds of obstacle that have had their jump sign this run
   stand: 0, // seconds left standing at a sniff spot or a neighbor
   easing: false, // picking up speed again after a stop
-  letter: '', // the letter dug up this run
-  extra: 0, // points from sniff spots, neighbors and judges
+  extra: 0, // points from everything but the distance, plain treats and calls
   stolen: false, // the boss got to the ball first
   floor: 0, // the height (m) of the ledge or roof the pet runs on, or jumped from; 0: the trail
-  rush: 0, // seconds left of a speed strip's burst
-  rushK: 1, // how much faster the pet runs now for a strip or the bus
+  rushK: 1, // how much faster the pet runs now on the bus
   springs: 0, // springboards put on the trail so far
   feats: [] as { kind: Feature3d['kind']; at: number }[], // the level's big features still to come
   sky: false, // thrown up by the gold springboard, on the way to the sky run
 };
+/** The bonuses of this run. */
+const P = {
+  kind: null as PowerKind | null, left: 0, total: 1, // the one with a clock that's on
+  shield: false,
+  factor: 1, // the Zoomies' speed, eased in and out
+  grace: 0, // seconds left when nothing can bump the pet, though it doesn't blink
+  soon: null as { kind: PowerKind; in: number } | null, // one about to come on (bought before the run, or dug up)
+  last: null as PowerKind | null, nextAt: POWER_FIRST_M,
+  letters: [] as { ch: string; at: number }[], buried: '',
+  streak: 0, count: 0, extraTreats: 0, saved: false,
+};
+function resetBonuses() {
+  Object.assign(P, {
+    kind: null, left: 0, shield: false, factor: 1, grace: 0, soon: null, last: null, nextAt: POWER_FIRST_M,
+    streak: 0, count: 0, extraTreats: 0, saved: false,
+  });
+  P.letters = [...LETTERS].map((ch, i) => ({ ch, at: LETTER_AT[i] * T.goal }));
+  // one of the middle three is buried instead (one still to find, when there is one)
+  const mid = [1, 2, 3].filter((i) => !letters.found.includes(LETTERS[i]));
+  const from = mid.length ? mid : [1, 2, 3];
+  P.buried = P.letters.splice(from[Math.floor(Math.random() * from.length)], 1)[0].ch;
+  showLetters();
+  showPowers();
+}
+function points(n: number) { S.bonus += n; S.extra += n; }
+const streakMult = () => 1 + STREAK_STEPS.filter((n) => P.streak >= n).length;
+/** A treat caught: counted (twice with Double Treats), and the streak grows: from x2 up each scores extra points. */
+function gotTreat() {
+  S.treatsGot++;
+  if (P.kind === 'double') P.extraTreats++;
+  const before = streakMult();
+  P.streak++;
+  const m = streakMult();
+  if (m > 1) points((m - 1) * 10);
+  if (m > before) { pop(`Treat streak! Treats score x${m}`); sound('streak'); }
+}
+/** ms, tip: a speed strip's short burst, with its own line. */
+function startPower(kind: PowerKind, ms = POWERS[kind].ms, tip = POWERS[kind].tip) {
+  P.count++;
+  sound('power');
+  pop(tip, 1.6);
+  if (kind === 'shield') P.shield = true;
+  else {
+    endPower(true);
+    P.kind = kind; P.left = P.total = ms / 1000;
+    if (kind === 'zoomies') noCritter(); // (nothing distracts a pet with the Zoomies)
+  }
+  showPowers();
+}
+function endPower(replaced = false) {
+  if (!P.kind) return;
+  if (P.kind === 'zoomies') P.grace = Math.max(P.grace, POWER_GRACE_MS / 1000);
+  if (!replaced) pop(`${POWERS[P.kind].name} ${P.kind === 'zoomies' ? 'are' : 'is'} over`);
+  P.kind = null;
+  showPowers();
+}
+function showPowers() {
+  const timed = root.querySelector<HTMLElement>('.powers .timed')!;
+  timed.classList.toggle('on', !!P.kind);
+  root.querySelector('.powers .shield')!.classList.toggle('on', P.shield);
+  if (!P.kind) return;
+  timed.querySelector('img')!.src = `art/props/pw-${P.kind}.webp`;
+  timed.querySelector('span')!.innerHTML = `${POWERS[P.kind].name}<u><b style="background:#${POWERS[P.kind].color.toString(16).padStart(6, '0')}"></b></u>`;
+}
+/** When the next critter comes. */
+function critterLater() { S.critterAt = S.dist + (T.squirrelEvery[0] + Math.random() * (T.squirrelEvery[1] - T.squirrelEvery[0])) * S.cruise; }
+/** Sends off a critter that's out. */
+function noCritter() {
+  if (S.squirrelT < 0) return;
+  squirrel.visible = false; S.squirrelT = -1; S.squirrelIn = Infinity; S.distracted = 0;
+  critterLater();
+  showCall();
+}
+/** Each frame: the bonuses' clocks, and the magnet's pull. */
+function updateBonuses(dt: number) {
+  if (P.grace > 0) P.grace -= dt;
+  if (P.soon && (P.soon.in -= dt) <= 0) { const k = P.soon.kind; P.soon = null; startPower(k); }
+  if (P.kind) {
+    if ((P.left -= dt) <= 0) endPower();
+    else root.querySelector<HTMLElement>('.powers u b')!.style.width = `${(P.left / P.total) * 100}%`;
+  }
+  const to = P.kind === 'zoomies' ? ZOOMIES_SPEED : 1, by = (ZOOMIES_SPEED - 1) * dt;
+  P.factor = to > P.factor ? Math.min(to, P.factor + by / 0.3) : Math.max(to, P.factor - by / 0.5);
+  if (P.kind === 'magnet') {
+    // (it leaves the letters alone, as in 2D)
+    const k = Math.min(1, dt * 7), reach = side() ? BONUS.magnetM.side : BONUS.magnetM.behind;
+    for (const t of treats) {
+      if (t.got || t.letter || t.z > 0.7 || -t.z > reach) continue;
+      t.x += (S.x - t.x) * k; t.y += (S.y + 0.4 - t.y) * k; t.z -= t.z * k;
+    }
+  }
+}
+/** The Zoomies: a thing in the way goes flying instead of bumping the pet. */
+function knockAway(o: Obstacle) {
+  o.hit = true; o.fly = 0;
+  points(BONUS.knockPoints);
+  sound('knock');
+}
+const FLY_S = 0.65;
+function flyAway(o: Obstacle, dt: number) {
+  const k = Math.min(1, (o.fly! += dt) / FLY_S);
+  o.obj.visible = k < 1;
+  if (k >= 1) return;
+  o.obj.position.x += (o.lane < 1 || side() ? -1 : 1) * k * 2.5;
+  o.obj.position.y += 3.5 * k * (2 - k);
+  o.obj.position.z = -6 * k;
+  o.obj.rotation.x -= dt * 9;
+  for (const l of looks(o)) { l.m.opacity = l.opacity * (1 - k); if (l.cut) l.m.alphaTest = Math.max(0.01, l.cut * (1 - k)); }
+}
+let saveMe: (() => Promise<boolean> | null) | undefined;
+/** The Save me card is up: only its own buttons carry on. */
+let saving = false;
+/** The last paw is gone: once a run the game may offer to keep going from here. False when it doesn't. */
+function askSave(): boolean {
+  const ask = !P.saved && !B.on ? saveMe?.() : null;
+  if (!ask) return false;
+  P.saved = true;
+  S.paused = saving = true;
+  down = null; heldKey = false;
+  root.classList.remove('running');
+  void ask.then((yes) => {
+    saving = S.paused = false;
+    if (!yes) { end(false); return; }
+    root.classList.add('running');
+    clock.getDelta();
+    // all paws back, the trail just ahead cleared, a moment of blinking, and off again
+    S.paws = 3; S.safe = BONUS.saveSafeS; S.stumble = 0; flinchT = 0;
+    for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].z > -BONUS.saveClearM) { scene.remove(obstacles[i].obj); obstacles.splice(i, 1); }
+    noCritter();
+    pop('Saved! Keep going!', 1.6);
+    sound('greet');
+    hud();
+    if (document.hidden) pause3d(true);
+  });
+  return true;
+}
+// the pet's bubble, and the streaks behind it with the Zoomies
+const bubble = pic('shield-bubble', 1);
+bubble.renderOrder = 5;
+bubble.material.depthTest = false; // (whole, with the ground and the pet inside it)
+bubble.visible = false;
+scene.add(bubble);
+const zoomLines = Array.from({ length: 6 }, () => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 1), new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.8, fog: false }));
+  m.visible = false;
+  scene.add(m);
+  return m;
+});
+const BUBBLE_POP_S = 0.26;
+let zoomT = 0, bubblePop = 0;
+function placeBonuses(dt: number) {
+  bubblePop = Math.max(0, bubblePop - dt);
+  bubble.visible = !S.over && (P.shield || bubblePop > 0);
+  if (bubble.visible) {
+    const burst = bubblePop > 0 ? 1 - bubblePop / BUBBLE_POP_S : 0;
+    bubble.scale.setScalar(Math.max(T.petH * 1.45, side() ? bodyHalf * 2.3 : 0) * (1 + burst * 0.5 + Math.sin(S.time * 5) * 0.02));
+    bubble.material.opacity = (0.85 + Math.sin(S.time * 6) * 0.1) * (1 - burst);
+    bubble.position.set(S.x, S.y + T.petH * 0.5, 0);
+  }
+  const on = P.kind === 'zoomies' && S.playing;
+  if (on && (zoomT -= dt) <= 0) {
+    zoomT = 0.05;
+    for (const m of zoomLines) {
+      m.position.set(S.x + (Math.random() - 0.5) * 1.1, S.y + 0.15 + Math.random() * 0.85, bodyHalf + 0.4 + Math.random() * 0.8);
+      m.scale.z = 0.4 + Math.random() * 0.8;
+    }
+  }
+  for (const m of zoomLines) m.visible = on;
+}
 
 const $ = (cls: string) => root.querySelector<HTMLElement>(`.${cls}`)!;
 let popTimer = 0;
-function pop(text: string) {
+function pop(text: string, s = 1.1) {
   const p = $('pop');
   p.textContent = text;
   p.style.opacity = '1';
-  popTimer = 1.1;
+  popTimer = s;
 }
 function hud() {
   $('paws').textContent = '🐾'.repeat(S.paws) + '·'.repeat(3 - S.paws);
   $('score').textContent = String(S.score);
-  $('treats').textContent = `🦴 ${S.treatsGot}`;
+  const m = streakMult();
+  $('treats').textContent = `${m > 1 ? `x${m}  ` : ''}🦴 ${S.treatsGot + P.extraTreats}`;
   // (a boss chase fills the bar by tags)
   ($('bar').firstElementChild as HTMLElement).style.width = `${B.on ? (B.tags / BOSS_TAGS) * 100 : Math.min(100, (S.dist / T.goal) * 100)}%`;
 }
@@ -2360,12 +2616,14 @@ function reset() {
     y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, calls: 0, treatsGot: 0, treatsAll: 0,
     nextSpawn: 30, ballSpawned: false, squirrelIn: Infinity, squirrelT: -1, called: false, distracted: 0, shake: 0,
     cruise: tune().speedStart, lastEnd: 0, critterAt: T.firstSquirrelS * tune().speedStart, critterMark: Infinity,
-    plan, signed: [], stand: 0, easing: false, letter: '', extra: 0, stolen: false,
-    floor: 0, rush: 0, rushK: 1, springs: 0, sky: false,
+    plan, signed: [], stand: 0, easing: false, extra: 0, stolen: false,
+    floor: 0, rushK: 1, springs: 0, sky: false,
     feats: B.on ? [] : (L.features ?? []).map((f) => ({ kind: f.kind, at: f.first })),
   });
   clearDecks();
   resetExtras();
+  resetBonuses();
+  bubblePop = 0; saving = false;
   ball.visible = false; caught = false; ball.scale.setScalar(1); ball.userData.x = 0;
   squirrel.visible = false;
   showCall();
@@ -2560,6 +2818,7 @@ function startBoss(def: Boss3d) {
   clearSpots();
   S.plan = []; S.critterAt = S.critterMark = Infinity;
   S.treatsAll = 0;
+  P.letters = []; P.buried = ''; P.nextAt = Infinity;
   T.goal = 1e6;
   bossRound(1.7);
 }
@@ -2792,8 +3051,12 @@ export interface Result3d {
   bumps: number;
   /** points from calling the pet back from critters (50 a call) */
   calls: number;
-  /** points from sniff spots and neighbors */
+  /** points from the bonuses: sniff spots, neighbors, letters, the streak, the Zoomies, the judges */
   extra: number;
+  /** treats added by Double Treats: they go in the jar, but don't count for the treats star */
+  extraTreats: number;
+  /** how many bonuses came on */
+  powers: number;
   /** a boss chase: how many times the boss was tagged */
   tags: number;
   /** the boss ran off with the ball at the end of the level */
@@ -2812,7 +3075,7 @@ function end(win: boolean, quit = false) {
   showCall();
   const r: Result3d = {
     won: win, quit, reason: win ? 'Caught the ball' : quit ? 'Quit' : 'Three bumps', meters: Math.min(T.goal, Math.round(S.dist)),
-    treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls * 50, extra: S.extra, tags: B.tags, stolen: S.stolen,
+    treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls * 50, extra: S.extra, extraTreats: P.extraTreats, powers: P.count, tags: B.tags, stolen: S.stolen,
   };
   const done = finished;
   finished = null;
@@ -2848,6 +3111,7 @@ function update(dt: number) {
   if (S.distracted > 0) { S.distracted -= dt; v *= 0.6; }
   // slower up a hill, faster down
   if (L.hills) v *= THREE.MathUtils.clamp(1 - slope() * 1.6, 0.75, 1.2);
+  updateBonuses(dt);
   v *= rushing(dt);
   v = stopping(v, dt);
   S.speed = v;
@@ -2899,12 +3163,13 @@ function update(dt: number) {
     if (o.kind === 'ducks') waddle(o, dt);
     shapeAt(o.z);
     o.obj.position.set((o.obj.userData.x as number) + SH.x, SH.y, o.z);
-    showObstacle(o, dt);
+    if (o.fly !== undefined) flyAway(o, dt);
+    else showObstacle(o, dt);
   }
   for (const t of treats) {
     t.z += step;
     shapeAt(t.z);
-    t.obj.position.set(laneX(t.lane) + SH.x, t.y + SH.y + Math.sin(S.time * 4 + t.z) * 0.06, t.z);
+    t.obj.position.set(t.x + SH.x, t.y + SH.y + Math.sin(S.time * 4 + t.z) * 0.06, t.z);
     t.obj.rotation.y += dt * 2.2;
     // (gone as soon as it's past the pet: carried on toward the camera it grew huge and hid the trail)
     if (!t.got) {
@@ -2971,20 +3236,36 @@ function update(dt: number) {
       }
       continue;
     }
-    if (hitTest(o) && S.safe <= 0) {
+    if (!hitTest(o)) continue;
+    if (P.kind === 'zoomies') { knockAway(o); continue; }
+    if (S.safe > 0 || P.grace > 0) continue;
+    if (P.shield) {
+      // the bubble takes the bump: no paw lost, and still a clean run
+      P.shield = false; o.hit = true; S.safe = T.safeS; bubblePop = BUBBLE_POP_S;
+      showPowers();
+      pop('Pop! The bubble took the bump', 1.6); sound('shield');
+    } else {
+      P.streak = 0;
       o.hit = true; o.flash = FLASH_S;
       S.paws--; S.bumps++; S.safe = T.safeS; S.stumble = T.stumbleS; S.shake = 0.25; flinchT = FLINCH_S;
       pop(S.paws <= 0 ? 'Oof!' : o.kind === 'ducks' ? 'Quack!' : 'Bump!');
       if (S.paws > 0) sound('bump'); // (the last one sounds in end())
-      if (S.paws <= 0) { hud(); end(false); return; }
+      if (S.paws <= 0) { hud(); if (!askSave()) end(false); return; }
     }
   }
   for (const t of treats) {
+    if (!t.got && !t.missed && t.z > 0.6) {
+      // a treat let past in the pet's own lane ends the streak (not one on another road, up or down)
+      t.missed = true;
+      if (!t.power && !t.letter && !t.gold && S.floor === 0 && t.y < 1.9 && Math.abs(t.x - S.x) < 0.45 * T.laneW) P.streak = 0;
+    }
     if (t.got || Math.abs(t.z) > 0.6) continue;
     if (Math.abs(t.obj.position.x - S.x) < 0.7 && Math.abs(t.y - (S.y + 0.4)) < 0.75) {
-      t.got = true; t.obj.visible = false; if (t.gold) { S.bonus += t.gold; S.extra += t.gold; pop(`Golden treat! +${t.gold}`); sound('ding'); continue; }
-      S.treatsGot++; S.bonus += 10;
-      sound('treat');
+      t.got = true; t.obj.visible = false;
+      if (t.power) { startPower(t.power); continue; }
+      if (t.letter) { gotLetter(t.letter); continue; }
+      if (t.gold) { points(t.gold); pop(`Golden treat! +${t.gold}`); sound('ding'); continue; }
+      S.bonus += 10; sound('treat'); gotTreat();
       event('treat');
       if (S.air && S.y > S.floor + 0.3) event('air-treat');
     }
@@ -2998,7 +3279,10 @@ function update(dt: number) {
   // squirrel: dashes onto the trail; the Call button calls your pet back
   if (S.squirrelT < 0) {
     S.squirrelIn -= dt;
-    if (S.dist >= S.critterMark) { S.critterMark = Infinity; S.squirrelIn = 0; }
+    if (S.dist >= S.critterMark) {
+      S.critterMark = Infinity;
+      if (P.kind === 'zoomies') critterLater(); else S.squirrelIn = 0;
+    }
     if (S.squirrelIn <= 0 && left > 60 && !B.on) {
       // it comes out of the park on the left (behind the trail from the side) and runs across the trail
       // ahead of the pet, off the bottom right of the screen
@@ -3023,7 +3307,7 @@ function update(dt: number) {
     if (squirrel.position.x > PATH_W / 2 + 5 || squirrel.position.z > 4) {
       squirrel.visible = false; S.squirrelT = -1;
       S.squirrelIn = Infinity;
-      S.critterAt = S.dist + (T.squirrelEvery[0] + Math.random() * (T.squirrelEvery[1] - T.squirrelEvery[0])) * S.cruise;
+      critterLater();
     }
   }
   showCall();
@@ -3086,6 +3370,7 @@ function standPose(dt: number) {
 
 function place(dt: number) {
   pet.position.set(S.x, S.y, 0);
+  placeBonuses(dt);
   // nose up a hill, down the other side: the body takes part of the slope, the legs the rest
   const hill = S.air ? 0 : Math.atan(slope());
   slopePitch = THREE.MathUtils.lerp(slopePitch, hill * SLOPE_TILT, Math.min(1, dt * 10));
@@ -3220,7 +3505,7 @@ function pause3d(auto = false): void {
   card(`<h1>Paused</h1>${auto ? '<p>The game paused while you were away.</p>' : ''}`, 'Keep going ▶', resume3d);
 }
 function resume3d(): void {
-  if (!S.paused) return;
+  if (!S.paused || saving) return;
   unpause();
   root.classList.add('running');
   $('msg').innerHTML = '';
@@ -3274,7 +3559,8 @@ export function prepare3d(petName: string): Promise<void> {
 }
 
 /** What a 3D run can sound like. The game plays them (GameScene SOUNDS_3D), so the speaker button and the mute setting count. */
-export type Sound3d = 'jump' | 'slide' | 'spring' | 'treat' | 'bump' | 'call' | 'distracted' | 'greet' | 'sniff' | 'throw' | 'dizzy' | 'tag' | 'ding' | 'win' | 'lose';
+export type Sound3d = 'jump' | 'slide' | 'spring' | 'treat' | 'bump' | 'call' | 'distracted' | 'greet' | 'sniff' | 'throw' | 'dizzy' | 'tag' | 'ding' | 'win' | 'lose'
+  | 'power' | 'letter' | 'streak' | 'shield' | 'knock';
 let sound: (s: Sound3d) => void = () => undefined;
 let onPause: (paused: boolean) => void = () => undefined;
 
@@ -3292,8 +3578,12 @@ export interface Play3d {
   intro?: string;
   /** a boss chase instead of the level's run */
   boss?: Boss3d;
-  /** the F-E-T-C-H letters found on this level so far; got() saves one dug up at a sniff spot and returns what to say */
+  /** the F-E-T-C-H letters found on this level so far; again: '' while today's replay chest can still be won; got() saves one picked up and returns what to say */
   letters?: Letters;
+  /** a bonus that comes on as the run starts (bought from the treat jar, or free for a video) */
+  boost?: PowerKind;
+  /** out of paws: offers to keep going (once a run) and says whether to; null when it can't be offered */
+  saveMe?: () => Promise<boolean> | null;
   /**
    * Plays a sound. The runner never imports src/audio itself: on phones it is a script of its own
    * (vite.config.ts), and would get a second copy that knows nothing of the mute setting.
@@ -3343,10 +3633,13 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   thief = o.thief ?? null;
   goToSky = o.sky ?? null;
   onSuperBounce = o.onSuperBounce ?? (() => 'Super bounce!');
+  saveMe = o.saveMe;
   letters = o.letters ? { ...o.letters } : noLetters();
   useLevel(o.level);
   setView(o.view ?? L.view);
   if (o.boss) startBoss(o.boss);
+  $('fetch').style.visibility = o.boss ? 'hidden' : '';
+  if (o.boost) P.soon = { kind: o.boost, in: 0.7 };
   await picturesReady();
   root.classList.remove('loading');
   return new Promise<Result3d>((res) => {
@@ -3448,6 +3741,26 @@ $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing 
   },
   /** the last thing put on the trail */
   last: () => obstacles[obstacles.length - 1],
+  /** plays a whole run at once, a perfect player's (the bot, never out of paws), and says what it offered and earned: for measuring treats */
+  measure: (art: number, goal: number) => {
+    useLevel(art);
+    T.goal = goal;
+    setView(L.view);
+    S.playing = true;
+    const bot = (window as unknown as { __fd3dBot: () => string | number | null }).__fd3dBot;
+    for (let i = 0; i < 60 * 240 && S.playing; i++) {
+      let b = bot();
+      // from behind: over to the next treats, when nothing stands in that lane before them
+      if (b === null && !side() && !S.air) {
+        const t = treats.filter((q) => !q.got && q.z < -0.5 && q.z > -14).sort((p, q) => q.z - p.z)[0];
+        if (t && t.lane !== S.lane && !obstacles.some((o) => !o.hit && o.z < 1 && o.z - o.len > t.z - 1 && Math.abs(laneX(o.lane) - laneX(t.lane)) < ((o.obj.userData.lanes as number) * T.laneW) / 2)) b = t.lane;
+      }
+      if (b === 'jump') jump(); else if (b === 'slide') slide(); else if (typeof b === 'number') lane(b - S.lane);
+      S.paws = 3;
+      update(1 / 60);
+    }
+    return { offered: S.treatsAll, got: S.treatsGot, extra: P.extraTreats, powers: P.count, secs: S.time, bumps: S.bumps, lettersOut: LETTERS.length - P.letters.length - (P.buried ? 1 : 0) };
+  },
   /** sets how many tags the boss has taken (to check the end of a chase) */
   bossTags: (n: number) => { B.tags = n; },
   /** puts one obstacle (or 'spring') at z in the level, the rest of the trail cleared */
@@ -3473,6 +3786,10 @@ $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing 
   },
   /** puts a sniff spot or a neighbor at z */
   spot: (kind: 'sniff' | 'greet', z: number) => spawnSpot(kind, z),
+  /** a bonus comes on now; a power bone, a letter (in a row of treats) or a speed strip on the trail at z */
+  power: (kind: PowerKind) => startPower(kind),
+  powerBone: (lane: number, z: number) => addPower(lane, z, 0.65),
+  letter: (lane: number, z: number) => { if (P.letters[0]) P.letters[0].at = 0; addTreats(lane, z, 3); },
   treats: (lane: number, z: number) => addTreats(lane, z, 5), bird: () => { birdT = 0; },
   branch: (z: number) => { const r = Math.random; Math.random = () => 0.9; spawn(z); Math.random = r; return obstacles[obstacles.length - 1]; },
   gopher: (z: number) => { const d = decos.find((e) => e.obj.userData.rare); if (d) { d.z = z; d.obj.position.z = z; d.obj.visible = true; } } };

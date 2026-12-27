@@ -1001,6 +1001,19 @@
 #ui .card.saveme .timer { height: 8px; margin: 1em 0 0.4em; border-radius: 4px; background: rgba(0, 0, 0, 0.12); overflow: hidden; }
 #ui .card.saveme .timer i { display: block; height: 100%; width: 100%; background: var(--green); transition-property: width; transition-timing-function: linear; }
 #ui .card.saveme small { color: var(--slate); }
+/* over a 3D run that has stopped (its layer, #fd3d, is at 50) */
+#ui.over3d { z-index: 60; }
+/* Before a 3D run: the bonus shop */
+#ui .card.ready3d { width: min(560px, calc(94vw - 2 * var(--fd-safe-x, 0px))); text-align: center; }
+#ui .card.ready3d h1 { font-size: 1.8em; margin: 0.05em 0 0.1em; }
+#ui .card.ready3d p { margin: 0.35em 0; }
+#ui .card.ready3d .boosts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45em; margin: 0.5em 0; }
+#ui .card.ready3d .boost { display: flex; align-items: center; justify-content: center; gap: 0.4em; min-height: 52px; padding: 0.3em; border: 2px solid var(--gold); border-radius: 12px; background: #fff; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
+#ui .card.ready3d .boost img { width: 34px; height: 34px; flex: none; }
+#ui .card.ready3d .boost b, #ui .card.ready3d .boost small { display: block; line-height: 1.2; }
+#ui .card.ready3d .boost:disabled { opacity: 0.5; cursor: default; }
+#ui .card.ready3d .boost[aria-pressed='true'] { border-color: var(--green); box-shadow: 0 0 0 3px var(--green); }
+#ui .card.ready3d .actions { justify-content: center; }
 /* Awards (achievements and leaderboards, awards.ts) */
 #ui .homecard.awards .scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45em; }
 #ui .homecard.awards .scores div { background: #fff; border: 2px solid var(--aged); border-radius: 12px; padding: 0.4em 0.5em; text-align: center; color: var(--navy); }

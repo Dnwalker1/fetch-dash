@@ -68,6 +68,10 @@ export interface Level3d {
   /** the second springboard of a run is gold: a jump that lands on it goes up to the secret sky run */
   gold?: boolean;
   features?: Feature3d[];
+  /** share of gaps with treats (0.6 left out), set so a run offers about as many as the 2D level (docs/3d-world-1.md) */
+  treats?: number;
+  /** how many treats in a line (4 left out) */
+  treatRow?: number;
   /** neighbors by the trail with a treat: hold to stop beside one (behind view) */
   neighbors?: boolean;
   /** a dog show: the judges score every course piece cleared without a bump */
@@ -96,6 +100,7 @@ export const LEVELS3D: Level3d[] = [
       { make: 'butterfly', n: 4, near: true }, { make: 'gopher', n: 1, near: true },
     ],
     critter: 'squirrel',
+    treats: 0.72,
     intro: 'A sunny run through the park',
   },
   {
@@ -123,6 +128,8 @@ export const LEVELS3D: Level3d[] = [
     ],
     critter: 'squirrel',
     judges: true,
+    treats: 0.85,
+    treatRow: 5,
     intro: 'Clear the course, the judges are watching',
   },
   {
@@ -146,6 +153,7 @@ export const LEVELS3D: Level3d[] = [
     bends: true,
     springs: 0.16,
     gold: true,
+    treats: 0.72,
     intro: 'The trail turns toward the faraway hills',
   },
   {
@@ -165,6 +173,8 @@ export const LEVELS3D: Level3d[] = [
     // (height 4 until Dec 25: Don found the hills too steep)
     hills: { height: 2, length: 64 },
     features: [{ kind: 'climb', first: 140, every: [230, 300] }],
+    treats: 0.77,
+    treatRow: 5,
     intro: 'Up and down the rolling hills',
   },
   {
@@ -189,6 +199,8 @@ export const LEVELS3D: Level3d[] = [
     critter: 'cat',
     neighbors: true,
     features: [{ kind: 'bus', first: 110, every: [230, 300] }, { kind: 'strip', first: 60, every: [150, 210] }],
+    treats: 0.88,
+    treatRow: 5,
     intro: 'Downtown at dusk, lights coming on',
   },
 ];
