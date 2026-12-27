@@ -35,7 +35,8 @@ that repo into this one.
 - `src/scenes/`: `GameScene.ts` (the run), `horizon.ts` (runs into the screen), `BonusScene.ts`,
   `TowerScene.ts`, `MiniScene.ts`, `SkyScene.ts`; `src/scenes/game/` holds the parts split out of
   `GameScene.ts` (boss chase, swim, tunnels, rides, powers, tutorial, endless, season and more).
-- `3d.html` + `src/three3d/` the three.js 3D test (Park Trail). Pet `.glb` models in
+- `3d.html` + `src/three3d/` the three.js 3D runner and its test page; `coat.ts` paints a pet's coat onto its
+  model, `src/art/coats3d.ts` picks the model and coat for a pet (a new model needs a `MODELS` line in `coat.ts`). Pet `.glb` models in
   `public/art/3d/` are gitignored: they come from photos and stay out of this public repo.
 - `src/art/` art painted in code and the painted-art loaders; `public/art/` painted
   backgrounds and sprites; `src/ui/` cards and screens; `src/hero/` hero portraits;
