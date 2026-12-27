@@ -7,6 +7,7 @@
 //   maker steps back, a card over the home screen closes, the trail map goes
 //   home, a run's end card opens the trail map)
 // - a run or bonus game under way: Back pauses it (tap to carry on)
+// - a 3D run (src/three3d/runner.ts): Back pauses it, and closes its start card or its "didn't load" card
 // - the home screen, the title screen (or a card with no way back): Back leaves the app, as usual
 // The Save me! card is left alone, so a stray Back never throws a run away.
 
@@ -19,6 +20,9 @@ interface AppWindow {
 
 /** The buttons Back presses, most specific first (the first one showing wins). */
 const BACK_BUTTONS = [
+  '#fd3d.running .pause', // a 3D run: pause it
+  '#fd3d.start .quit', // a 3D boss chase's start card
+  '#fd3d .failed + br + .go', // "3D didn't load": OK
   '.btn.ghost.close', // "Back to the game" on the free-portrait limit pop-up
   '[data-note-close]', // a note inside a card ("OK")
   '#ui .round.close', // the × on a card over the home screen
@@ -51,6 +55,9 @@ export function backButton(game: Phaser.Game): void {
         return;
       }
     }
+    // a 3D run that's loading, paused or just over: nothing to do, and never out of the app
+    const run3d = document.getElementById('fd3d');
+    if (run3d && run3d.style.display === 'block') return;
     const ui = document.getElementById('ui');
     if (ui && ui.childElementCount > 0) {
       // nothing to close (the home screen, the title): Back leaves, as in any app. Save me! stays put.

@@ -354,21 +354,25 @@ export const extras = {
     if (this.state !== 'playing' || this.tut) return;
     this.chal.forEach((ch, i) => {
       if (ch.done || !counts(ch.c, ev)) return;
-      ch.n += 1;
-      if (ch.n >= ch.c.count) {
-        ch.done = true;
-        sfx.ding();
-        if (!ch.before) {
-          markChallenge(this.progress, this.level.id, i);
-          this.progress.bonusTreats += CHALLENGE_TREATS;
-          saveProgress(this.progress);
-          this.toast(`Challenge done! +${CHALLENGE_TREATS} treats`, '#b8860b');
-          this.confetti(false);
-        } else {
-          this.toast('Challenge done again!', '#b8860b');
-        }
+      const say = this.countChallenge(i);
+      if (say) {
+        this.toast(say, '#b8860b');
+        if (!ch.before) this.confetti(false);
       }
       this.refreshChallenges(i);
     });
+  },
+  /** One more toward a mini-challenge; done, it's saved and paid. Returns what to say when that finishes it. */
+  countChallenge(this: GameScene, i: number): string | undefined {
+    const ch = this.chal[i];
+    ch.n += 1;
+    if (ch.n < ch.c.count) return undefined;
+    ch.done = true;
+    sfx.ding();
+    if (ch.before) return 'Challenge done again!';
+    markChallenge(this.progress, this.level.id, i);
+    this.progress.bonusTreats += CHALLENGE_TREATS;
+    saveProgress(this.progress);
+    return `Challenge done! +${CHALLENGE_TREATS} treats`;
   },
 };

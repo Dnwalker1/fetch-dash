@@ -13,7 +13,7 @@ export type View3d = 'behind' | 'side';
 export type Kind3d =
   | 'fence' | 'puddle' | 'branch' | 'rock' | 'log' | 'stump'
   | 'agility-bar' | 'tyre' | 'weave' | 'agility-tunnel' | 'cone'
-  | 'trashcan' | 'hydrant' | 'sign' | 'mailbox' | 'awning';
+  | 'trashcan' | 'hydrant' | 'sign' | 'mailbox' | 'awning' | 'ducks';
 
 /** Scenery by the trail: a made thing (runner.ts), or a painting on a card `h` m tall. */
 export type Deco3d =
@@ -30,6 +30,13 @@ export interface Row3d {
   /** a mirrored copy on the near side too (behind view only) */
   both?: boolean;
 }
+
+/**
+ * A level's big features, as in its 2D level: 'climb' steps of ledges up to a high road (side view), 'bus' a ride on
+ * the roof of a bus and 'strip' a speed strip (behind view). first: where the first one is (m), every: from the end
+ * of one to the next.
+ */
+export interface Feature3d { kind: 'climb' | 'bus' | 'strip'; first: number; every: [number, number] }
 
 export interface Level3d {
   art: number;
@@ -58,8 +65,13 @@ export interface Level3d {
   bends?: boolean;
   /** share of gaps with a springboard instead of an obstacle */
   springs?: number;
+  /** the second springboard of a run is gold: a jump that lands on it goes up to the secret sky run */
+  gold?: boolean;
+  features?: Feature3d[];
   /** neighbors by the trail with a treat: hold to stop beside one (behind view) */
   neighbors?: boolean;
+  /** a dog show: the judges score every course piece cleared without a bump */
+  judges?: boolean;
   /** the start card's line */
   intro: string;
 }
@@ -110,6 +122,7 @@ export const LEVELS3D: Level3d[] = [
       { src: 'art/l24/far.webp', h: 4.6, w: 24.8, x: 13, both: true },
     ],
     critter: 'squirrel',
+    judges: true,
     intro: 'Clear the course, the judges are watching',
   },
   {
@@ -123,7 +136,7 @@ export const LEVELS3D: Level3d[] = [
     haze: 0xd9ecd0,
     fog: [55, 180],
     light: PARK_LIGHT,
-    obstacles: { fence: 25, rock: 25, branch: 25, log: 15, stump: 10 },
+    obstacles: { fence: 25, rock: 25, branch: 25, log: 15, stump: 10, ducks: 10 },
     decos: [
       { make: 'tree', n: 30 }, { make: 'bush', n: 16 }, { make: 'butterfly', n: 5, near: true }, { make: 'gopher', n: 1, near: true },
       { card: 'art/props/hz-flowers.webp', h: 0.55, aspect: 2.286, n: 10, near: true },
@@ -132,6 +145,7 @@ export const LEVELS3D: Level3d[] = [
     hills: { height: 0.9, length: 70 },
     bends: true,
     springs: 0.16,
+    gold: true,
     intro: 'The trail turns toward the faraway hills',
   },
   {
@@ -150,6 +164,7 @@ export const LEVELS3D: Level3d[] = [
     critter: 'rabbit',
     // (height 4 until Dec 25: Don found the hills too steep)
     hills: { height: 2, length: 64 },
+    features: [{ kind: 'climb', first: 140, every: [230, 300] }],
     intro: 'Up and down the rolling hills',
   },
   {
@@ -173,6 +188,7 @@ export const LEVELS3D: Level3d[] = [
     rows: [{ src: 'art/l4/far.webp', h: 9, w: 31.4, x: 10.5, both: true }],
     critter: 'cat',
     neighbors: true,
+    features: [{ kind: 'bus', first: 110, every: [230, 300] }, { kind: 'strip', first: 60, every: [150, 210] }],
     intro: 'Downtown at dusk, lights coming on',
   },
 ];

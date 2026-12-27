@@ -19,7 +19,7 @@ that repo into this one.
 - `npm run test:wix`: tests for the Wix backend pieces in `wix-backend/`.
 - `npm run smoke` (`tools/smoke.mjs`) plays every level, boss
   chase, bonus game and the tower for a few seconds in a headless browser and fails on any page
-  error; `npm run smoke -- --quick` for a short run. Needs Playwright's Chromium. CI runs it on
+  error; `npm run smoke -- --quick` for a short run, `-- --3d` for only the 3D runs. Needs Playwright's Chromium. CI runs it on
   every pull request (`.github/workflows/smoke-test.yml`).
 - `npm run check-events`: checks the seasonal event packs in `hosting/public/events/`.
 - 3D test slice: with `npm run dev` running, open http://localhost:5173/3d.html
