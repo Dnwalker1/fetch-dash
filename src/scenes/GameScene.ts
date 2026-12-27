@@ -24,7 +24,7 @@ import { SIZE_SCALE, hasSavedPet, loadPet, makePetTextures, petKey, savePet, typ
 import { backLookFor, extraLookFor, petFrameUrls, petLookFor, queuePetArt, queuePoses, type BackLook, type ExtraLook, type PetLook } from '../art/petLook';
 import { BOOST, NEAR, BRAKE, CLIMB, CLIMB_TALL, DISTRACTION, EASY_START, TUNNEL, GAME_HEIGHT, GAME_WIDTH, GREET, GROUND_Y, PET, RENDER_SCALE, SAFE_X, SCORE, SPAWN, SPECIES, SWIM, skyPlacement } from '../config';
 import { allLetters, groundYAt, levelById, loadProgress, saveProgress, LEVELS, LETTERS, LETTER_CHEST, replayChestOpen, TREAT_STAR_SHARE, type GawkKind, type LevelDef, type ObstacleKind, type Progress } from '../levels';
-import type { Result3d } from '../three3d/runner';
+import type { Result3d, Sound3d } from '../three3d/runner';
 import { remoteBool } from '../remote';
 import { level3d } from '../three3d/levels3d';
 import { load3d } from '../three3d/load';
@@ -41,7 +41,7 @@ import { addDebugOverlay } from '../ui/debug';
 import { tutorialDone } from '../tutorial';
 import { todaysRun, type DailyRun } from '../daily';
 import { legLevel, newEndless, type EndlessRun } from '../endless';
-import { type Challenge } from '../challenges';
+import { counts, type Challenge } from '../challenges';
 import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
@@ -254,6 +254,7 @@ export class GameScene extends Phaser.Scene {
   declare refreshChallenges: (typeof extras)['refreshChallenges'];
   declare showChallengesReady: (typeof extras)['showChallengesReady'];
   declare challengeEvent: (typeof extras)['challengeEvent'];
+  declare countChallenge: (typeof extras)['countChallenge'];
   state: State = 'ready';
   level!: LevelDef;
   progress!: Progress;
@@ -1490,13 +1491,26 @@ export class GameScene extends Phaser.Scene {
     this.state = 'over';
     this.scene.pause();
     const boss = this.boss?.def;
+    const gate = boss ? undefined : bossAfter(this.level.id);
     if (boss) music.playBoss(boss.id);
     else music.playLevel(this.level.art);
+    // (the same sounds as a 2D run; the runner can't play them itself: Play3d.sound)
+    const extras = {
+      // (the dev server has no pet models, unless they're downloaded: a box stands in, for the smoke test too)
+      standIn: import.meta.env.DEV,
+      sound: (s: Sound3d) => this.sound3d(s),
+      onPause: (on: boolean) => (on ? music.pauseMusic() : music.resumeMusic()),
+      goals: () => this.chal.map((ch) => ({ text: ch.c.text, n: ch.n, count: ch.c.count, done: ch.done || ch.before })),
+      onEvent: (ev: string) => this.chal.map((ch, i) => (!ch.done && counts(ch.c, ev) ? this.countChallenge(i) : undefined)).find((say) => say),
+      sky: () => this.sky3d(),
+      onSuperBounce: () => this.superBounce3d(),
+      onStart: () => track('level_start', { mode: boss ? 'boss' : 'level', level: this.level.id, view: '3d' }),
+    };
     load3d()
       .then(async (m) => {
         const r = boss
-          ? await m.play3d({ level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
-          : await m.play3d({ level: this.level.art, pet, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
+          ? await m.play3d({ ...extras, level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
+          : await m.play3d({ ...extras, level: this.level.art, pet, thief: gate && !bossBeaten(this.progress, gate) ? toBoss3d(gate) : undefined, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
         m.hide3d();
         this.scene.resume();
         if (boss) this.finishBoss3d(r);
@@ -1507,6 +1521,69 @@ export class GameScene extends Phaser.Scene {
         this.scene.resume();
         this.scene.restart({ level: this.level.id, boss: boss?.id, auto: true });
       });
+  }
+
+  /** A 3D run's sounds: what the 2D game plays for the same thing. */
+  private sound3d(s: Sound3d): void {
+    sfx.unlock(); // (the phone may have put the sound to sleep while the game was away)
+    switch (s) {
+      case 'jump': return sfx.jump();
+      case 'spring':
+        sfx.jump();
+        window.setTimeout(() => sfx.jump(), 90);
+        return;
+      case 'slide': return sfx.slide();
+      case 'treat': return sfx.crunch();
+      case 'bump':
+      case 'lose':
+      case 'dizzy': return sfx.bonk();
+      case 'ding':
+      case 'call': return sfx.ding();
+      case 'distracted': return this.petSound(2);
+      case 'throw': return sfx.whistle();
+      case 'sniff':
+        sfx.slide();
+        return this.petSound(1);
+      case 'greet':
+        sfx.ding();
+        return this.petSound(1);
+      case 'tag':
+        sfx.ding();
+        return this.petSound(2);
+      case 'win':
+        sfx.cheer();
+        return this.petSound(3);
+    }
+  }
+
+  /** The gold springboard in 3D: the secret sky run plays over this scene (goSky), then the 3D run goes on. Its treats go in the jar at once. */
+  private sky3d(): Promise<number> {
+    music.stopMusic(0.2);
+    return new Promise((res) => {
+      this.events.once(Phaser.Scenes.Events.RESUME, (_s: unknown, data?: { treats?: number }) => {
+        this.scene.pause(); // (this scene goes on waiting under the 3D run)
+        const n = data?.treats ?? 0;
+        this.progress.bonusTreats += n;
+        saveProgress(this.progress);
+        music.playLevel(this.level.art);
+        res(n);
+      });
+      this.scene.launch('sky');
+      this.scene.bringToTop('sky');
+    });
+  }
+
+  /** A super bounce on a plain springboard in 3D: the same prizes as in 2D (springLaunch). Returns what to say. */
+  private superBounce3d(): string {
+    const first = !this.progress.found?.includes('super-bounce');
+    const n = first ? BOOST.secretTreats : BOOST.superTreats;
+    if (first) {
+      (this.progress.found ??= []).push('super-bounce');
+      track('secret_found', { secret: 'super_bounce', level: this.level.id });
+    }
+    this.progress.bonusTreats += n;
+    saveProgress(this.progress);
+    return first ? `Secret found: Super Bounce! +${n} treats` : `Super bounce! +${n} treats`;
   }
 
   /** A F-E-T-C-H letter dug up in a 3D run: saved at once, as in 2D (collectLetter). Returns what to say. */
@@ -1534,7 +1611,10 @@ export class GameScene extends Phaser.Scene {
     this.bumped = r.bumps > 0;
     this.distancePx = r.meters * SCORE.pixelsPerMeter;
     this.bonus = r.tags * BOSS_TAG_BONUS;
-    this.endBoss(r.won ? 'Got the ball back' : `${b.def.short} got away!`, r.won, true);
+    // (counted once endBoss has saved its results, as endRun does for a 2D chase)
+    const run = { mode: 'boss', level: this.level.id, boss: b.def.id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score: this.score(), calls: 0, powers: 0, three: true } as const;
+    queueMicrotask(() => recordRun(this.progress, run));
+    this.endBoss(r.won ? 'Got the ball back' : `${b.def.short} got away!`, r.won, true, true);
   }
 
   /** The end of a 3D run: the same saving and end card as a 2D run (see endRun). */
@@ -1567,9 +1647,10 @@ export class GameScene extends Phaser.Scene {
       this.progress.unlocked = Math.max(this.progress.unlocked, Math.min(LEVELS.length, opens));
     }
     saveProgress(this.progress);
-    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score, calls: r.calls / 50, powers: 0 } as const;
+    const run = { mode: 'level', level: id, won: r.won, clean: r.bumps === 0, ranOff: false, meters: r.meters, treats: r.treats, score, calls: r.calls / 50, powers: 0, three: true } as const;
     queueMicrotask(() => recordRun(this.progress, run));
     openEnd(this.cardHost(), {
+      three: true,
       level: id,
       won: r.won,
       reason: r.reason,
@@ -1582,6 +1663,8 @@ export class GameScene extends Phaser.Scene {
       goals,
       stars,
       bestStars: this.progress.stars[id] ?? 0,
+      thief: r.won && r.stolen ? bossAfter(id)?.id : undefined,
+      challenges: this.challengeResults(),
     });
   }
 
@@ -1722,11 +1805,16 @@ export class GameScene extends Phaser.Scene {
         stars,
         bestStars: this.progress.stars[id] ?? 0,
         thief: won && this.stolen ? this.thief?.def.id : undefined,
-        challenges: this.chal.map((ch) => ({ text: ch.c.text, n: Math.min(ch.n, ch.c.count), count: ch.c.count, done: ch.done || ch.before, newly: ch.done && !ch.before })),
+        challenges: this.challengeResults(),
         run: won && this.lastRun ? { ms: this.lastRun.ms, goalPx: this.goalPx(), d: this.lastRun.d } : undefined,
         race: this.race ? { code: this.race.code, practice: !this.race.open } : undefined,
       });
     });
+  }
+
+  /** The run's mini-challenges, for the end card. */
+  private challengeResults(): { text: string; n: number; count: number; done: boolean; newly: boolean }[] {
+    return this.chal.map((ch) => ({ text: ch.c.text, n: Math.min(ch.n, ch.c.count), count: ch.c.count, done: ch.done || ch.before, newly: ch.done && !ch.before }));
   }
 
   /** On a loss in mid-air the pet drops to the ground (or the ledge under it) instead of hanging there behind the card. */

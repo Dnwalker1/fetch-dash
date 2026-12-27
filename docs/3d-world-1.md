@@ -136,3 +136,36 @@ From Don's play of the test app.
 - **Side view jumps** last 0.6 s (same 1.2 m); **Hilltop** hills are half as high.
 - **Calls** now count in the score (50 each) and toward the call missions; a 3D run used to pass on 1 each.
 - **Gaps** between obstacles go by the run's own speed (`S.cruise`), so a stumble or a stop no longer bunches them up.
+
+## Pause, sounds and statistics (Dec 27)
+- **Pause** (`pause3d` in runner.ts): the pause button, P, Esc, Android's Back button (`src/back.ts` presses it) and by
+  itself when the game is no longer in front. `S.paused` stops `update`, so anything timed in a run must count `dt`,
+  not `setTimeout` or the clock. Back never closes the app while the 3D layer is up.
+- **Sounds**: the runner calls `sound(name)` (`Sound3d`); `GameScene.sound3d` plays the 2D game's sound for it. Don't import
+  `src/audio` in the runner: on phones it is a script of its own and would get a second copy that ignores the mute setting.
+- **Staying in 3D**: after a 3D run the end card's buttons open the 3D version of the next level or boss, where there is
+  one (`onward` in cards.ts).
+- **Statistics**: `level_start`, `level_end` and `level_fail` carry `view: '3d'`. The 3D Bandit chase now also counts for
+  achievements and missions (`finishBoss3d` never called `recordRun`).
+
+## The rest of the 2D levels' play (Dec 27)
+- **Mini-challenges**: the runner sends the events of `src/challenges.ts` (`event('jump:log')`, `duck:`, `treat`, `air-treat`, `spring`,
+  `ride`, `sky`) through `Play3d.onEvent`; the game counts and pays them (`countChallenge`) and `goals` draws them. `watchClear`
+  decides that an obstacle was cleared: jumped or slid under without a bump, not passed overhead on a ledge or the bus.
+- **Judges** (Dog Show, `judges` in levels3d.ts): 5 points for each course piece cleared, 10 for a 10.
+- **Lane lesson**: the first run from behind starts with a clear stretch and shows the swipe until it's done or 8 s are up
+  (`fetch-dash-3d-lanes` in localStorage).
+- **Bandit steals the ball** at the end of Main Street until his chase is won (`Play3d.thief`, `updateThief`).
+- **Features** (`features` in levels3d.ts, `putFeature`): each gets a clear stretch before and after it.
+  - `climb` (Hilltop): four ledges up to 2.2 m. A `Deck` is anything to run on top of; the pet jumps up through it and lands on it from
+    above, so a missed jump costs nothing. The low road runs in front of the ledges with two things to jump. A golden treat (100 points)
+    ends the top one.
+  - `bus` (Main Street): waits in the right lane behind a springboard, carries the pet 75 m over the street, then drives off ahead.
+    The other lanes go on as usual. Built in code (`makeBus`).
+  - `strip` (Main Street): 2.6 s at 1.35 times the speed, with ten treats after it.
+- **Ducks** (Open Meadow, an obstacle kind): cross two lanes at a waddle; jump them or steer around.
+- **Super bounce**: a jump that lands right on a springboard. The second board of an Open Meadow run is gold: it goes to the 2D game's
+  secret sky run (`Play3d.sky`, `GameScene.sky3d`) and back into the 3D run. On other boards the 2D prizes are paid at once.
+- **Smoke test**: `npm run smoke -- --3d` plays all five levels and Bandit to the end card with the runner's bot
+  (`__fd3dTest.play`), checks Back, the ledges and the bus, and goes up to the sky run and back. It uses painted cards and a
+  box for the pet, as the models aren't in the repo.

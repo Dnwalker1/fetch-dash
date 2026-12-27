@@ -42,6 +42,8 @@ export interface RunResult {
   calls: number;
   /** bonuses (Zoomies, Magnet Bone...) switched on */
   powers: number;
+  /** played in 3D (src/three3d/) */
+  three?: boolean;
 }
 
 /** What the achievements count beyond saved progress. Kept on the phone only. */
@@ -200,7 +202,7 @@ function current(p: Progress): Stats {
 
 /** After every run (trail, boss chase or Daily Trail), once progress is saved. */
 export function recordRun(p: Progress, r: RunResult): void {
-  track(r.won ? 'level_end' : 'level_fail', { mode: r.mode, level: r.level, boss: r.boss, meters: num(r.meters), treats: num(r.treats), clean: !!r.clean });
+  track(r.won ? 'level_end' : 'level_fail', { mode: r.mode, level: r.level, boss: r.boss, meters: num(r.meters), treats: num(r.treats), clean: !!r.clean, ...(r.three ? { view: '3d' } : {}) });
   const s = current(p);
   s.treats += num(r.treats);
   s.meters += num(r.meters);
