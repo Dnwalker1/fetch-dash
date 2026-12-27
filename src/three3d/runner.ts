@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PetMotion, PetPose, gatherPhase, groundLift, lowestPaw, pawPoints, smoothClip, strideScale } from './petMotion';
+import { paintCoat, type Coat3d } from './coat';
 import { LEVELS3D, level3d, type Kind3d, type Level3d, type View3d } from './levels3d';
 
 export type { View3d } from './levels3d';
@@ -1639,7 +1640,12 @@ function loadPet(name: string): Promise<{ scene: THREE.Group; animations: THREE.
 let petLoaded = '';
 /** A pet longer than 1 / PET_LONG times its height is sized by its length instead. */
 const PET_LONG = 0.6;
-const setPet = (name: string) => loadPet(name).then((g) => {
+const petKey = (name: string, coat?: Coat3d) => (coat ? name + JSON.stringify(coat) : name);
+/** Paints the pet's coat again: phones can drop the graphics card's memory while the app is in the background. */
+let repaint: (() => void) | undefined;
+let freeCoat: (() => void) | undefined;
+canvas.addEventListener('webglcontextrestored', () => repaint?.());
+const setPet = (name: string, coat?: Coat3d) => loadPet(name).then((g) => {
   if (model) pet.remove(model);
   pet.clear();
   slideBones.length = restBones.length = 0;
@@ -1650,8 +1656,12 @@ const setPet = (name: string) => loadPet(name).then((g) => {
   lookNow = bodyLook = flinchT = tailLiftNow = 0;
   landT = 0;
   jumpPhase = 0;
-  petLoaded = name;
+  petLoaded = petKey(name, coat);
   model = g.scene;
+  freeCoat?.();
+  freeCoat = undefined;
+  repaint = coat && (() => { freeCoat = paintCoat(renderer, g.scene, name, coat); });
+  repaint?.();
   const box = new THREE.Box3().setFromObject(model);
   // Sized by height, but a long, low pet (a dachshund) by its length, so it isn't huge from nose to tail
   baseScale = T.petH / Math.max(box.max.y - box.min.y, (box.max.z - box.min.z) * PET_LONG);
@@ -1731,7 +1741,7 @@ const setPet = (name: string) => loadPet(name).then((g) => {
 }).catch((e) => {
   // no model: a stand-in box so the test page still plays (the game itself gives up instead: play3d)
   console.error(e);
-  petLoaded = name;
+  petLoaded = petKey(name, coat);
   pet.clear();
   model = null;
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.9), mat(0xc58a4a));
@@ -2627,9 +2637,9 @@ function setView(v: View3d) {
 
 let built: Promise<void> | null = null;
 /** Loads the props (once) and the pet (when it changes). */
-export function prepare3d(petName: string): Promise<void> {
+export function prepare3d(petName: string, coat?: Coat3d): Promise<void> {
   built ??= propsLoaded.then(() => undefined);
-  return Promise.all([built, petLoaded === petName ? null : setPet(petName)]).then(() => undefined);
+  return Promise.all([built, petLoaded === petKey(petName, coat) ? null : setPet(petName, coat)]).then(() => undefined);
 }
 
 export interface Play3d {
@@ -2640,6 +2650,8 @@ export interface Play3d {
   /** play with a stand-in box if the pet's model can't be loaded (the test page); otherwise play3d throws */
   standIn?: boolean;
   pet: string;
+  /** the coat painted onto the pet's model (coat.ts); left out: the one it was made in */
+  coat?: Coat3d;
   /** the trail's length (m) */
   goal?: number;
   /** what the start card says (left out: no start card, the run starts at once) */
@@ -2663,7 +2675,7 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   raf = requestAnimationFrame(frame);
   // (a plain sky and grass behind the Loading card: the scene behind it was half drawn)
   root.classList.add('loading');
-  await prepare3d(o.pet);
+  await prepare3d(o.pet, o.coat);
   if (!model && !o.standIn) {
     // the first 3D run downloads the models: tell the player, then the caller goes back to 2D
     petLoaded = '';
@@ -2694,13 +2706,13 @@ async function picturesReady(): Promise<void> {
   }
 }
 /** Shows the 3D layer with the trail standing still (for a card over it). */
-export async function preview3d(o: Pick<Play3d, 'view' | 'pet' | 'level'>): Promise<void> {
+export async function preview3d(o: Pick<Play3d, 'view' | 'pet' | 'coat' | 'level'>): Promise<void> {
   root.style.display = 'block';
   active = true;
   resize();
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
-  await prepare3d(o.pet);
+  await prepare3d(o.pet, o.coat);
   useLevel(o.level);
   setView(o.view ?? L.view);
 }
