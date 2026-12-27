@@ -1496,10 +1496,14 @@ export class GameScene extends Phaser.Scene {
     else music.playLevel(this.level.art);
     // (the same sounds as a 2D run; the runner can't play them itself: Play3d.sound)
     const extras = {
+      // (the dev server has no pet models, unless they're downloaded: a box stands in, for the smoke test too)
+      standIn: import.meta.env.DEV,
       sound: (s: Sound3d) => this.sound3d(s),
       onPause: (on: boolean) => (on ? music.pauseMusic() : music.resumeMusic()),
       goals: () => this.chal.map((ch) => ({ text: ch.c.text, n: ch.n, count: ch.c.count, done: ch.done || ch.before })),
       onEvent: (ev: string) => this.chal.map((ch, i) => (!ch.done && counts(ch.c, ev) ? this.countChallenge(i) : undefined)).find((say) => say),
+      sky: () => this.sky3d(),
+      onSuperBounce: () => this.superBounce3d(),
       onStart: () => track('level_start', { mode: boss ? 'boss' : 'level', level: this.level.id, view: '3d' }),
     };
     load3d()
@@ -1550,6 +1554,36 @@ export class GameScene extends Phaser.Scene {
         sfx.cheer();
         return this.petSound(3);
     }
+  }
+
+  /** The gold springboard in 3D: the secret sky run plays over this scene (goSky), then the 3D run goes on. Its treats go in the jar at once. */
+  private sky3d(): Promise<number> {
+    music.stopMusic(0.2);
+    return new Promise((res) => {
+      this.events.once(Phaser.Scenes.Events.RESUME, (_s: unknown, data?: { treats?: number }) => {
+        this.scene.pause(); // (this scene goes on waiting under the 3D run)
+        const n = data?.treats ?? 0;
+        this.progress.bonusTreats += n;
+        saveProgress(this.progress);
+        music.playLevel(this.level.art);
+        res(n);
+      });
+      this.scene.launch('sky');
+      this.scene.bringToTop('sky');
+    });
+  }
+
+  /** A super bounce on a plain springboard in 3D: the same prizes as in 2D (springLaunch). Returns what to say. */
+  private superBounce3d(): string {
+    const first = !this.progress.found?.includes('super-bounce');
+    const n = first ? BOOST.secretTreats : BOOST.superTreats;
+    if (first) {
+      (this.progress.found ??= []).push('super-bounce');
+      track('secret_found', { secret: 'super_bounce', level: this.level.id });
+    }
+    this.progress.bonusTreats += n;
+    saveProgress(this.progress);
+    return first ? `Secret found: Super Bounce! +${n} treats` : `Super bounce! +${n} treats`;
   }
 
   /** A F-E-T-C-H letter dug up in a 3D run: saved at once, as in 2D (collectLetter). Returns what to say. */
