@@ -56,7 +56,7 @@ const SIDE = {
 };
 
 type BossThing = 'roll' | 'drop' | 'fly';
-interface Obstacle { kind: Kind3d | 'spring' | BossThing; lane: number; z: number; obj: THREE.Object3D; hit: boolean; len: number; /** seconds left of the flash after a bump */ flash?: number; /** its own speed toward the pet (m/s), on top of the trail's */ v?: number }
+interface Obstacle { kind: Kind3d | 'spring' | BossThing; lane: number; z: number; obj: THREE.Object3D; hit: boolean; len: number; /** how the pet is getting past it: over or under; 'no': not clean */ how?: 'jump' | 'duck' | 'no'; passed?: boolean; /** seconds left of the flash after a bump */ flash?: number; /** its own speed toward the pet (m/s), on top of the trail's */ v?: number }
 interface Treat { lane: number; z: number; y: number; obj: THREE.Object3D; got: boolean }
 
 /**
@@ -118,10 +118,27 @@ root.innerHTML = `<style>
   #fd3d .pause::before { content: ''; display: block; width: 12px; height: 16px; margin: 0 auto; box-sizing: border-box; border: solid #fff; border-width: 0 4px; }
   #fd3d.paused .msg { background: rgba(14,26,18,.5); pointer-events: auto; }
   #fd3d.paused .quit { z-index: 1; }
+  /* the level's mini-challenges: at the start of a run, then a moment each time one moves on */
+  #fd3d .goals3 { position: absolute; top: 58px; right: calc(68px + var(--fd-safe-x, 0px)); text-align: right; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #fd3d .goals3.on { opacity: 1; }
+  #fd3d .goals3 span { display: table; margin: 0 0 4px auto; padding: 3px 10px; border-radius: 11px; background: rgba(22,32,42,.6); color: #fff8e8; font-weight: bold; font-size: 14px; }
+  #fd3d .goals3 span.done { background: rgba(47,125,50,.9); }
+  /* a judge's score card (Dog Show) */
+  #fd3d .judge { position: absolute; left: 62%; top: 24%; width: 87px; height: 66px; display: none; background: url(art/props/judge-card.webp) center / contain no-repeat;
+    color: #1d2b1f; font-weight: bold; font-size: 24px; line-height: 56px; text-align: center; pointer-events: none; }
+  #fd3d .judge.on { display: block; animation: fd3djudge 1.4s ease-out both; }
+  @keyframes fd3djudge { 0% { opacity: 0; transform: translateY(30px); } 18%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-20px); } }
+  /* the first run with lanes: how to change them */
+  #fd3d .lesson { position: absolute; left: 50%; top: 33%; transform: translateX(-50%); display: none; padding: 6px 22px; border-radius: 22px; background: rgba(22,32,42,.85);
+    color: #fff8e8; font-weight: bold; font-size: 20px; text-align: center; white-space: nowrap; pointer-events: none; }
+  #fd3d .lesson.on { display: block; }
+  #fd3d .lesson i { display: block; font-style: normal; font-size: 26px; line-height: 1.1; animation: fd3dswipe 1.1s ease-in-out infinite alternate; }
+  @keyframes fd3dswipe { from { transform: translateX(-70px); } to { transform: translateX(70px); } }
+  #fd3d.loading .goals3, #fd3d.loading .judge { visibility: hidden; }
   #fd3d .quit { position: absolute; top: 58px; left: calc(14px + var(--fd-safe-x, 0px)); pointer-events: auto; border: 0; border-radius: 18px;
     padding: 6px 14px; font: bold 15px inherit; font-family: inherit; background: rgba(0,0,0,.35); color: #fff; }
 </style><canvas></canvas><div class="hud"><span class="paws"></span><span class="score">0</span><span class="treats"></span></div>
-<div class="bar"><i></i></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="pause" aria-label="Pause"></button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
+<div class="bar"><i></i></div><div class="goals3"></div><div class="judge"></div><div class="lesson"></div><div class="pop"></div><button class="quit">✕ Quit</button><button class="pause" aria-label="Pause"></button><button class="call"><b>🐾</b>Call!</button><div class="msg"></div>`;
 document.body.appendChild(root);
 const canvas = root.querySelector('canvas')!;
 
@@ -1319,6 +1336,143 @@ function updateSpots(step: number, dt: number) {
   while (spots.length && spots[0].z > 7) dropSpot(spots.shift()!);
 }
 
+// ---------- cleared obstacles: the mini-challenges and the dog show's judges ----------
+/** One of the level's mini-challenges (src/challenges.ts), as the run shows it. */
+export interface Goal3d { text: string; n: number; count: number; done: boolean }
+let goals: () => Goal3d[] = () => [];
+/** Tells the game what happened (the events of challenges.ts); returns what to say when it finishes a challenge. */
+let onEvent: (ev: string) => string | undefined = () => undefined;
+let goalsT = 0;
+let goalsWas = '';
+function showGoals(seconds: number) {
+  const list = goals();
+  const html = list.map((g) => `<span${g.done ? ' class="done"' : ''}>${g.done ? '✔' : '🎯'} ${g.text} ${Math.min(g.n, g.count)}/${g.count}</span>`).join('');
+  if (html === goalsWas) return;
+  goalsWas = html;
+  $('goals3').innerHTML = html;
+  $('goals3').classList.toggle('on', !!html);
+  goalsT = seconds;
+}
+function event(ev: string) {
+  const say = onEvent(ev);
+  if (say) { pop(say); popTimer = 1.8; }
+  showGoals(2.5);
+}
+/** Watches how the pet gets past an obstacle, and counts it once it's behind: jumped over or slid under, without a bump. */
+function watchClear(o: Obstacle) {
+  if (o.passed || !(o.kind in KINDS)) return;
+  const kind = o.kind as Kind3d;
+  if (o.hit) { o.passed = true; return; }
+  if (o.z < HIT_FROM) return;
+  if (o.z - o.len <= HIT_TO) {
+    if (!inLane(o)) return;
+    if (hitTest(o)) o.how = 'no'; // (ran through it while still blinking from a bump)
+    else if (o.how !== 'no') o.how = S.slideLeft > 0 && S.y < 0.3 ? 'duck' : 'jump';
+    return;
+  }
+  o.passed = true;
+  const poles = KINDS[kind].clear === 'lane' && !o.how; // (weave poles are cleared by running round them)
+  if (o.how === 'jump' || o.how === 'duck') event(`${o.how}:${kind}`);
+  if (L.judges && kind !== 'cone' && (poles || o.how === 'jump' || o.how === 'duck')) judge();
+}
+const SCORES = ['9.0', '9.5', '9.5', '10', '10'];
+/** The judges hold up a score, as in the 2D dog show: 10 points for a 10, else 5. */
+function judge() {
+  const score = SCORES[Math.floor(Math.random() * SCORES.length)];
+  const pts = score === '10' ? 10 : 5;
+  S.bonus += pts; S.extra += pts;
+  if (score === '10') sound('ding');
+  const j = $('judge');
+  j.textContent = score;
+  j.style.color = score === '10' ? '#d6402b' : '';
+  j.classList.remove('on');
+  void j.offsetWidth; // (starts the animation over)
+  j.classList.add('on');
+}
+
+// ---------- the lane lesson ----------
+// The 2D game's tutorial doesn't teach lanes. The first run in the behind view starts with a clear stretch and
+// shows how to change lanes until the player has done it.
+const LANES_KEY = 'fetch-dash-3d-lanes';
+const LESSON_M = 40; // the clear stretch (m) before the first obstacle, on top of the usual one
+let lesson = false;
+function lanesKnown(): boolean {
+  try { return localStorage.getItem(LANES_KEY) === '1'; } catch { return true; }
+}
+function startLesson() {
+  lesson = !side() && !B.on && !lanesKnown();
+  if (lesson) {
+    const touch = window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    $('lesson').innerHTML = touch ? '<i>👆</i>Swipe left or right to change lanes' : '<i>◀ ▶</i>Press ← or → to change lanes';
+  }
+  $('lesson').classList.toggle('on', lesson);
+}
+function endLesson() {
+  if (!lesson) return;
+  lesson = false;
+  $('lesson').classList.remove('on');
+}
+function laneLearned() {
+  if (!lesson) return;
+  endLesson();
+  pop('That\'s it!');
+  try { localStorage.setItem(LANES_KEY, '1'); } catch { /* (asked again next time) */ }
+}
+
+// ---------- the boss steals the ball at the end of a level ----------
+// As in the 2D game (updateThief in bossChase.ts): before a boss that isn't beaten yet, it rolls in once the ball is
+// in sight, grabs it and is off with it. The pet still finishes the level, and the chase comes next.
+let thief: Boss3d | null = null;
+const TH = { phase: 'wait' as 'wait' | 'in' | 'grab' | 'out' | 'gone', t: 0, x: 0, z: 0 };
+const THIEF = { aheadS: 2.1, inS: 1.0, grabS: 0.65, outV: 11 };
+function updateThief(step: number, dt: number) {
+  if (!thief || B.on || TH.phase === 'gone') return;
+  const left = T.goal - S.dist;
+  if (TH.phase === 'wait') {
+    if (!S.playing || !ball.visible || left > S.cruise * THIEF.aheadS) return;
+    Object.assign(TH, { phase: 'in', t: 0, x: side() ? 0 : -6 });
+    setBossCart(thief);
+    bossArt(thief.art.ride);
+    bossCard.rotation.z = 0;
+    faceCamera(bossObj);
+    bossObj.visible = true;
+    pop(`Hey! It's ${thief.short}!`);
+    sound('throw');
+  }
+  TH.t += dt;
+  if (TH.phase === 'in') {
+    // from the side of the street to the ball (in the side view, from ahead)
+    const k = Math.min(1, TH.t / THIEF.inS), e = k * (2 - k);
+    TH.x = side() ? 0 : -6 + (ball.userData.x + 6) * e;
+    TH.z = side() ? -left - 14 * (1 - e) : -left;
+    if (k === 1) {
+      Object.assign(TH, { phase: 'grab', t: 0 });
+      S.stolen = true;
+      bossArt(thief.art.throw);
+      pop(`${thief.short} stole the ball!`);
+      popTimer = 1.8;
+      sound('dizzy');
+    }
+  } else {
+    TH.z += step;
+    if (TH.phase === 'grab' && TH.t > THIEF.grabS) { TH.phase = 'out'; bossArt(thief.art.ride); }
+    if (TH.phase === 'out') TH.z -= (S.speed + THIEF.outV) * dt;
+  }
+  shapeAt(TH.z);
+  bossObj.position.set(TH.x + SH.x, SH.y + Math.abs(Math.sin(TH.t * 6)) * 0.06, TH.z);
+  if (S.stolen) { ball.scale.setScalar(0.5); ball.position.set(TH.x + SH.x + 0.35, bossObj.position.y + 1.1, TH.z + 0.25); }
+  if (TH.z < -90) { bossObj.visible = ball.visible = false; TH.phase = 'gone'; }
+}
+
+/** Every run starts these afresh. */
+function resetExtras() {
+  goalsT = 0; goalsWas = '';
+  $('goals3').classList.remove('on');
+  $('judge').classList.remove('on');
+  endLesson();
+  TH.phase = 'wait';
+}
+
 // ---------- the ball at the end ----------
 const ball = new THREE.Group();
 {
@@ -1767,7 +1921,8 @@ const S = {
   stand: 0, // seconds left standing at a sniff spot or a neighbor
   easing: false, // picking up speed again after a stop
   letter: '', // the letter dug up this run
-  extra: 0, // points from sniff spots and neighbors
+  extra: 0, // points from sniff spots, neighbors and judges
+  stolen: false, // the boss got to the ball first
 };
 
 const $ = (cls: string) => root.querySelector<HTMLElement>(`.${cls}`)!;
@@ -1807,11 +1962,13 @@ function reset() {
     y: 0, vy: 0, air: false, slideLeft: 0, paws: 3, bumps: 0, safe: 0, stumble: 0, score: 0, run: 0, bonus: 0, calls: 0, treatsGot: 0, treatsAll: 0,
     nextSpawn: 30, ballSpawned: false, squirrelIn: Infinity, squirrelT: -1, called: false, distracted: 0, shake: 0,
     cruise: tune().speedStart, lastEnd: 0, critterAt: T.firstSquirrelS * tune().speedStart, critterMark: Infinity,
-    plan, signed: [], stand: 0, easing: false, letter: '', extra: 0,
+    plan, signed: [], stand: 0, easing: false, letter: '', extra: 0, stolen: false,
   });
+  resetExtras();
   ball.visible = false; caught = false; ball.scale.setScalar(1); ball.userData.x = 0;
   squirrel.visible = false;
   showCall();
+  if (!side() && !lanesKnown()) S.nextSpawn += LESSON_M;
   while (S.nextSpawn < T.spawnAhead) putNext();
   hud();
 }
@@ -1864,6 +2021,7 @@ function lane(d: number) {
   const n = Math.max(0, Math.min(2, S.lane + d));
   if (n === S.lane) return;
   S.laneFrom = S.x; S.lane = n; S.laneT = 0;
+  laneLearned();
 }
 /** A critter is out and the pet can still be called back: the Call button shows. */
 const calling = () => S.playing && S.squirrelT >= 0 && !S.called && S.squirrelT < T.squirrelWarnS + T.callLateS;
@@ -2235,6 +2393,8 @@ export interface Result3d {
   extra: number;
   /** a boss chase: how many times the boss was tagged */
   tags: number;
+  /** the boss ran off with the ball at the end of the level */
+  stolen: boolean;
 }
 let finished: ((r: Result3d) => void) | null = null;
 
@@ -2243,12 +2403,13 @@ function end(win: boolean, quit = false) {
   unpause();
   S.playing = false; S.over = true;
   root.classList.remove('running', 'start');
+  endLesson();
   if (!quit) sound(win ? 'win' : 'lose');
   if (model) model.visible = true; // (never left blinking after a late bump)
   showCall();
   const r: Result3d = {
     won: win, quit, reason: win ? 'Caught the ball' : quit ? 'Quit' : 'Three bumps', meters: Math.min(T.goal, Math.round(S.dist)),
-    treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls * 50, extra: S.extra, tags: B.tags,
+    treats: S.treatsGot, treatsTotal: S.treatsAll, bumps: S.bumps, calls: S.calls * 50, extra: S.extra, tags: B.tags, stolen: S.stolen,
   };
   const done = finished;
   finished = null;
@@ -2273,7 +2434,9 @@ function update(dt: number) {
   critterMixer[L.critter]?.update(dt);
   if (popTimer > 0 && (popTimer -= dt) <= 0) $('pop').style.opacity = '0';
   if (caught && ball.visible) holdBall();
-  if (!S.playing) return;
+  if (!S.playing) { if (S.stolen) updateThief(0, dt); return; }
+  if (lesson && S.time > 8) endLesson(); // (shown again next run)
+  if (goalsT > 0 && (goalsT -= dt) <= 0) $('goals3').classList.remove('on');
   S.time += dt;
   const tn = tune();
   const target = S.cruise = Math.min(tn.speedMax, tn.speedStart + S.time * tn.speedGain);
@@ -2365,7 +2528,7 @@ function update(dt: number) {
   const left = T.goal - S.dist;
   while (!B.on && S.nextSpawn < T.spawnAhead && left > S.nextSpawn + 25) putNext();
   if (!S.ballSpawned && left < T.spawnAhead) { S.ballSpawned = true; ball.visible = true; }
-  if (ball.visible) {
+  if (ball.visible && !S.stolen) {
     // (big enough to spot far down the trail, tennis-ball size by the time the pet reaches it)
     const near = THREE.MathUtils.clamp(left / 10, 0, 1);
     ball.scale.setScalar(BALL_HELD + (1 - BALL_HELD) * near);
@@ -2375,8 +2538,11 @@ function update(dt: number) {
     ball.rotation.x -= dt * 6;
   }
 
+  updateThief(step, dt);
+
   // collisions
   for (const o of obstacles) {
+    watchClear(o);
     const spring = o.kind === 'spring';
     // (where it was a frame ago counts too, so a slow phone never skips past one)
     const was = o.z - step - (o.v ?? 0) * dt;
@@ -2384,7 +2550,7 @@ function update(dt: number) {
     if (spring) {
       // up the springboard: a big jump
       if (!S.air && Math.abs(S.x - laneX(o.lane)) < 0.6) {
-        o.hit = true; S.vy = tune().springV; S.air = true; S.slideLeft = 0; pop('Boing!'); sound('spring');
+        o.hit = true; S.vy = tune().springV; S.air = true; S.slideLeft = 0; pop('Boing!'); sound('spring'); event('spring');
         startJump(0.8);
       }
       continue;
@@ -2402,6 +2568,8 @@ function update(dt: number) {
     if (Math.abs(t.obj.position.x - S.x) < 0.7 && Math.abs(t.y - (S.y + 0.4)) < 0.75) {
       t.got = true; t.obj.visible = false; S.treatsGot++; S.bonus += 10;
       sound('treat');
+      event('treat');
+      if (S.y > 0.3) event('air-treat');
     }
   }
   // tidy up what's behind the camera
@@ -2443,7 +2611,7 @@ function update(dt: number) {
   }
   showCall();
 
-  if (left <= 0) { S.bonus += 100; S.score += 100; hud(); caught = true; holdBall(); end(true); return; }
+  if (left <= 0) { S.bonus += 100; S.score += 100; hud(); if (!S.stolen) { caught = true; holdBall(); } end(true); return; }
   hud();
 }
 
@@ -2688,7 +2856,7 @@ export function prepare3d(petName: string): Promise<void> {
 }
 
 /** What a 3D run can sound like. The game plays them (GameScene SOUNDS_3D), so the speaker button and the mute setting count. */
-export type Sound3d = 'jump' | 'slide' | 'spring' | 'treat' | 'bump' | 'call' | 'distracted' | 'greet' | 'sniff' | 'throw' | 'dizzy' | 'tag' | 'win' | 'lose';
+export type Sound3d = 'jump' | 'slide' | 'spring' | 'treat' | 'bump' | 'call' | 'distracted' | 'greet' | 'sniff' | 'throw' | 'dizzy' | 'tag' | 'ding' | 'win' | 'lose';
 let sound: (s: Sound3d) => void = () => undefined;
 let onPause: (paused: boolean) => void = () => undefined;
 
@@ -2715,6 +2883,11 @@ export interface Play3d {
   sound?: (s: Sound3d) => void;
   /** the run was paused, or goes on (the game holds the music) */
   onPause?: (paused: boolean) => void;
+  /** the level's mini-challenges as they stand, and what happened in the run (challenges.ts events) */
+  goals?: () => Goal3d[];
+  onEvent?: (ev: string) => string | undefined;
+  /** the boss who steals the ball at the end of this level */
+  thief?: Boss3d;
   /** the run has begun: after the loading, and after the start card if there is one */
   onStart?: () => void;
 }
@@ -2743,6 +2916,9 @@ export async function play3d(o: Play3d): Promise<Result3d> {
   T.goal = o.goal ?? 600;
   sound = o.sound ?? (() => undefined);
   onPause = o.onPause ?? (() => undefined);
+  goals = o.goals ?? (() => []);
+  onEvent = o.onEvent ?? (() => undefined);
+  thief = o.thief ?? null;
   letters = o.letters ? { ...o.letters } : noLetters();
   useLevel(o.level);
   setView(o.view ?? L.view);
@@ -2758,6 +2934,8 @@ export async function play3d(o: Play3d): Promise<Result3d> {
       root.classList.add('running');
       clock.getDelta();
       o.onStart?.();
+      showGoals(5);
+      startLesson();
       if (document.hidden) pause3d(true); // (the player left while it was loading)
     };
     if (o.intro) { root.classList.add('start'); card(o.intro, 'Run ▶', go); }
@@ -2828,6 +3006,20 @@ $('quit').addEventListener('click', (e) => { e.stopPropagation(); if (S.playing 
   return null;
 };
 (window as unknown as { __fd3dTest: object }).__fd3dTest = {
+  /** plays on for that many seconds of the run at once, without drawing, the bot at the controls; true once the run is over */
+  play: (seconds: number, stopAt = Infinity): boolean => {
+    const bot = (window as unknown as { __fd3dBot: () => string | number | null }).__fd3dBot;
+    for (let t = 0; t < seconds && S.playing && S.dist < stopAt; t += 1 / 30) {
+      const b = bot();
+      if (b === 'jump') jump();
+      else if (b === 'slide') slide();
+      else if (typeof b === 'number' && b !== S.lane) lane(b > S.lane ? 1 : -1);
+      callBack();
+      update(1 / 30);
+      place(1 / 30);
+    }
+    return S.over;
+  },
   /** sets how many tags the boss has taken (to check the end of a chase) */
   bossTags: (n: number) => { B.tags = n; },
   /** puts one obstacle (or 'spring') at z in the level, the rest of the trail cleared */

@@ -41,7 +41,7 @@ import { addDebugOverlay } from '../ui/debug';
 import { tutorialDone } from '../tutorial';
 import { todaysRun, type DailyRun } from '../daily';
 import { legLevel, newEndless, type EndlessRun } from '../endless';
-import { type Challenge } from '../challenges';
+import { counts, type Challenge } from '../challenges';
 import { paintWarnArt } from '../art/warnArt';
 import { paintBoostArt } from '../art/boostArt';
 import { paintRideArt } from '../art/rideArt';
@@ -254,6 +254,7 @@ export class GameScene extends Phaser.Scene {
   declare refreshChallenges: (typeof extras)['refreshChallenges'];
   declare showChallengesReady: (typeof extras)['showChallengesReady'];
   declare challengeEvent: (typeof extras)['challengeEvent'];
+  declare countChallenge: (typeof extras)['countChallenge'];
   state: State = 'ready';
   level!: LevelDef;
   progress!: Progress;
@@ -1490,19 +1491,22 @@ export class GameScene extends Phaser.Scene {
     this.state = 'over';
     this.scene.pause();
     const boss = this.boss?.def;
+    const gate = boss ? undefined : bossAfter(this.level.id);
     if (boss) music.playBoss(boss.id);
     else music.playLevel(this.level.art);
     // (the same sounds as a 2D run; the runner can't play them itself: Play3d.sound)
     const extras = {
       sound: (s: Sound3d) => this.sound3d(s),
       onPause: (on: boolean) => (on ? music.pauseMusic() : music.resumeMusic()),
+      goals: () => this.chal.map((ch) => ({ text: ch.c.text, n: ch.n, count: ch.c.count, done: ch.done || ch.before })),
+      onEvent: (ev: string) => this.chal.map((ch, i) => (!ch.done && counts(ch.c, ev) ? this.countChallenge(i) : undefined)).find((say) => say),
       onStart: () => track('level_start', { mode: boss ? 'boss' : 'level', level: this.level.id, view: '3d' }),
     };
     load3d()
       .then(async (m) => {
         const r = boss
           ? await m.play3d({ ...extras, level: BOSS_LEVEL3D[boss.id], view: 'side', pet, boss: toBoss3d(boss), intro: `<h1>${boss.name}</h1><p>${boss.blurb}</p>` })
-          : await m.play3d({ ...extras, level: this.level.art, pet, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
+          : await m.play3d({ ...extras, level: this.level.art, pet, thief: gate && !bossBeaten(this.progress, gate) ? toBoss3d(gate) : undefined, goal: this.level.goalMeters, letters: { found: this.progress.letters[this.level.id] ?? '', got: (ch) => this.letter3d(ch) } });
         m.hide3d();
         this.scene.resume();
         if (boss) this.finishBoss3d(r);
@@ -1529,6 +1533,7 @@ export class GameScene extends Phaser.Scene {
       case 'bump':
       case 'lose':
       case 'dizzy': return sfx.bonk();
+      case 'ding':
       case 'call': return sfx.ding();
       case 'distracted': return this.petSound(2);
       case 'throw': return sfx.whistle();
@@ -1624,6 +1629,8 @@ export class GameScene extends Phaser.Scene {
       goals,
       stars,
       bestStars: this.progress.stars[id] ?? 0,
+      thief: r.won && r.stolen ? bossAfter(id)?.id : undefined,
+      challenges: this.challengeResults(),
     });
   }
 
@@ -1764,11 +1771,16 @@ export class GameScene extends Phaser.Scene {
         stars,
         bestStars: this.progress.stars[id] ?? 0,
         thief: won && this.stolen ? this.thief?.def.id : undefined,
-        challenges: this.chal.map((ch) => ({ text: ch.c.text, n: Math.min(ch.n, ch.c.count), count: ch.c.count, done: ch.done || ch.before, newly: ch.done && !ch.before })),
+        challenges: this.challengeResults(),
         run: won && this.lastRun ? { ms: this.lastRun.ms, goalPx: this.goalPx(), d: this.lastRun.d } : undefined,
         race: this.race ? { code: this.race.code, practice: !this.race.open } : undefined,
       });
     });
+  }
+
+  /** The run's mini-challenges, for the end card. */
+  private challengeResults(): { text: string; n: number; count: number; done: boolean; newly: boolean }[] {
+    return this.chal.map((ch) => ({ text: ch.c.text, n: Math.min(ch.n, ch.c.count), count: ch.c.count, done: ch.done || ch.before, newly: ch.done && !ch.before }));
   }
 
   /** On a loss in mid-air the pet drops to the ground (or the ledge under it) instead of hanging there behind the card. */

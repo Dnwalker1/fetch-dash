@@ -60,6 +60,8 @@ export interface Level3d {
   springs?: number;
   /** neighbors by the trail with a treat: hold to stop beside one (behind view) */
   neighbors?: boolean;
+  /** a dog show: the judges score every course piece cleared without a bump */
+  judges?: boolean;
   /** the start card's line */
   intro: string;
 }
@@ -110,6 +112,7 @@ export const LEVELS3D: Level3d[] = [
       { src: 'art/l24/far.webp', h: 4.6, w: 24.8, x: 13, both: true },
     ],
     critter: 'squirrel',
+    judges: true,
     intro: 'Clear the course, the judges are watching',
   },
   {
