@@ -1602,8 +1602,8 @@ const signSize = (z: number) => (side() ? 1 : 0.8 * THREE.MathUtils.clamp((4 - z
 function showSign(dt: number) {
   const m = warnSign.material;
   let next: Obstacle | null = null;
-  if (S.playing && !B.on && !calling()) for (const o of obstacles) {
-    if (o.hit || !o.obj.userData.sign || -o.z / S.cruise < 0.3 || o.z < -45) continue;
+  if (S.playing && !calling()) for (const o of obstacles) {
+    if (o.hit || !o.obj.userData.sign || -o.z / (S.cruise + (o.v ?? 0)) < 0.3 || o.z < -45) continue;
     if (!next || o.z > next.z) next = o;
   }
   const sp = nextSpot();
@@ -1621,7 +1621,7 @@ function showSign(dt: number) {
   warnSign.scale.set(k, (k * 104) / 88, 1);
   warnSign.position.copy(next.obj.position);
   warnSign.position.y += (next.obj.userData.signY as number) + (k - 0.6) * 0.55;
-  m.opacity = Math.min(m.opacity + dt / 0.15, THREE.MathUtils.smoothstep(-next.z / S.cruise, 0.3, 0.65));
+  m.opacity = Math.min(m.opacity + dt / 0.15, THREE.MathUtils.smoothstep(-next.z / (S.cruise + (next.v ?? 0)), 0.3, 0.65));
 }
 
 // ---------- places to stop: sniff spots and neighbors with treats ----------
@@ -2770,7 +2770,7 @@ canvas.addEventListener('pointerup', () => { if (down && !down.done && !down.hel
 export interface Boss3d {
   short: string;
   he: string;
-  art: { ride: string; ride2?: string; throw: string; dizzy: string; ouch?: string; beaten?: string };
+  art: { ride: string; ride2?: string; windup?: string; throw: string; dizzy: string; ouch?: string; beaten?: string };
   things: Record<BossThing, string>;
   phases: { throws: BossThing[]; gapMs: [number, number] }[];
   lines: { dizzy: string; ouch: string; missed: string; bye: string };
@@ -2787,7 +2787,16 @@ const B = {
   on: false, def: null as Boss3d | null, mode: 'wait' as 'wait' | 'throwing' | 'dizzy' | 'back' | 'away',
   tags: 0, plan: [] as BossThing[], t: 0, nextAt: 0, lastArrive: 0, until: 0, threwAt: -9, hitAt: -9, z: -6, x: 0, from: -6, to: -6, moveT: 1,
 };
-const bossHome = () => (side() ? -6.2 : -9);
+// Dec 28 (Don's clip: "Bandit is too close, and it's very hard to avoid his obstacles"): he rode 6 m ahead and his
+// things came in 0.5 s. Now he rides near the right edge of the screen, and each thing takes as long as in 2D.
+const BOSS = {
+  at: 0.84, // where he rides, from the left edge of the screen (side view)
+  windupS: 0.35, // he winds up this long before a throw
+  arriveS: { roll: 1.3, fly: 1.25 }, // how long a throw takes to reach the pet (what he drops just lies there)
+};
+const bossHome = () => (side() ? Math.max(-13, sideLookZ() * ((BOSS.at - SIDE.petAt) / (0.5 - SIDE.petAt))) : -13);
+/** How fast a throw comes at the pet, on top of the run's own speed, from this far off (m). */
+const throwV = (kind: BossThing, far: number) => (kind === 'drop' ? 0 : THREE.MathUtils.clamp(far / BOSS.arriveS[kind] - S.cruise, -1.5, 4));
 // With the Meshy cart, the painting shows only the boss down to the basket floor (the top CROP of it),
 // sitting in the 3D cart; without it, the whole painting, cart and all.
 // (cropX: the left part of the painting, the boss and tail, leaving out the painted cart's front end)
@@ -2882,13 +2891,21 @@ function bossThrow(kind: BossThing) {
   c.userData.lanes = 1;
   c.userData.x = laneX(lane);
   scene.add(c);
-  const v = kind === 'fly' ? 6 : kind === 'roll' ? 4 : 0;
+  const v = throwV(kind, -z);
+  // (what to do about it: the slide sign for each thing that flies, the jump sign for the first of the others)
+  if (kind === 'fly' || !S.signed.includes(kind)) {
+    if (kind !== 'fly') S.signed.push(kind);
+    c.userData.sign = kind === 'fly' ? 'duck' : 'jump';
+    c.userData.signY = kind === 'fly' ? 1.75 : 1.1;
+  }
   obstacles.push({ kind, lane, z, obj: c, hit: false, len: 0, v });
   B.threwAt = B.t;
   sound('throw');
-  B.lastArrive = B.t + -z / (S.speed + v);
+  B.lastArrive = B.t + -z / (S.cruise + v);
   const [a, b] = d.phases[Math.min(B.tags, d.phases.length - 1)].gapMs;
-  B.nextAt = B.t + (a + Math.random() * (b - a)) / 1000;
+  // (the gap is between one reaching the pet and the next, as in 2D, whatever their speeds)
+  const next = B.plan[0];
+  if (next) B.nextAt = Math.max(B.t + 0.45, B.lastArrive + (a + Math.random() * (b - a)) / 1000 - -z / (S.cruise + throwV(next, -z)));
 }
 /** Bandit's Meshy lid and banana peel (other bosses' things stay painted until they have models). */
 const THING_MODEL: Record<string, string> = { 'boss-lid': 'lid', 'boss-lid-fly': 'lid', 'boss-peel': 'peel' };
@@ -2899,6 +2916,14 @@ function thingModel(art: string, kind: BossThing): THREE.Object3D | null {
   const m = PROPS[name].clone();
   const across = kind === 'drop' ? 0.62 : 0.55; // (m across)
   m.scale.setScalar(across / Math.max(size.x, size.z));
+  // (lit a little from within: the dark lid was hard to see on the dusky street)
+  m.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const lit = (mesh.material as THREE.MeshStandardMaterial).clone();
+    lit.emissiveMap = lit.map; lit.emissive.setHex(0xffffff); lit.emissiveIntensity = 0.55;
+    mesh.material = lit;
+  });
   const c = new THREE.Group();
   c.userData.model = true;
   const spin = new THREE.Group();
@@ -2966,7 +2991,7 @@ function updateBoss(dt: number) {
   // its painted poses: ouch after a tag, beaten once it has dropped the ball, dizzy, the throw as it lets go, else the ride
   const a = d.art;
   bossArt(B.mode === 'away' ? a.beaten ?? a.dizzy : B.t - B.hitAt < 0.6 ? a.ouch ?? a.dizzy : B.mode === 'dizzy' ? a.dizzy
-    : B.t - B.threwAt < 0.35 ? a.throw : a.ride2 && Math.floor(B.t * 4) % 2 ? a.ride2 : a.ride);
+    : B.t - B.threwAt < 0.35 ? a.throw : B.mode === 'throwing' && B.plan.length && B.nextAt - B.t < BOSS.windupS ? a.windup ?? a.ride : a.ride2 && Math.floor(B.t * 4) % 2 ? a.ride2 : a.ride);
   if (B.moveT < 1) {
     B.moveT = Math.min(1, B.moveT + dt / (B.mode === 'dizzy' ? 1.5 : 1.1));
     const k = B.moveT * B.moveT * (3 - 2 * B.moveT);
@@ -3131,7 +3156,8 @@ function update(dt: number) {
   if (goalsT > 0 && (goalsT -= dt) <= 0) $('goals3').classList.remove('on');
   S.time += dt;
   const tn = tune();
-  const target = S.cruise = Math.min(tn.speedMax, tn.speedStart + S.time * tn.speedGain);
+  // (a boss chase keeps one speed, as in 2D: its rounds get busier instead)
+  const target = S.cruise = B.on ? tn.speedStart : Math.min(tn.speedMax, tn.speedStart + S.time * tn.speedGain);
   let v = target;
   if (S.stumble > 0) { S.stumble -= dt; v *= 0.45 + 0.55 * (1 - S.stumble / T.stumbleS); }
   if (S.distracted > 0) { S.distracted -= dt; v *= 0.6; }

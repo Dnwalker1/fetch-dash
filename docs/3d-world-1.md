@@ -216,3 +216,10 @@ changing what is on the trail.
 | Main Street | 101 | 53 | 102 |
 
 Not in 3D: seasonal event items.
+
+## A fairer Bandit chase (Dec 28)
+Don's clip: Bandit rode 6 m ahead and his things reached the pet in about 0.5 s (1.2 s in 2D). `BOSS` in runner.ts:
+- He rides at 84% of the screen's width, whatever the phone's shape (`bossHome`).
+- A rolling or flying thing takes about 1.25 s to arrive on any screen (`throwV`), after a wind-up pose of 0.35 s; what he drops lies there.
+- `gapMs` counts from one thing reaching the pet to the next, and the chase keeps one speed, both as in 2D.
+- Signs: slide over each thing that flies, jump over the first of the others. The lid and peel are lit so they show on the dusky street.
