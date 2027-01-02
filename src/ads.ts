@@ -15,6 +15,7 @@
 // (8 Dec 2026: Don heard the music playing on under the rewarded video).
 
 import { adSilence } from './audio/music';
+import { ageAsked, loadAgeBand } from './hero/age';
 
 interface AdStatus {
   privacy: boolean;
@@ -151,4 +152,14 @@ w.__fetchDashAds = {
   },
 };
 
-send({ type: 'hello', age: ageBand() });
+/**
+ * The first launch's age screen was answered (or closed with "Not now"). The
+ * iPhone app waits for this before it asks Apple's tracking question (players
+ * 18 and over only) and before it loads any ad (mobile/ads.ts).
+ */
+export function adsAge(): void {
+  send({ type: 'age', age: ageBand() });
+}
+
+// `asking`: the age screen is still to come on this launch, and adsAge() follows it
+send({ type: 'hello', age: ageBand(), asking: !loadAgeBand() && !ageAsked() });

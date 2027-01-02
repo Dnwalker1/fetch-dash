@@ -9,7 +9,7 @@
 // at most, Google's consent form (UMP) on first launch where the law needs
 // it, no ads mid-run, and test ads in every test build.
 
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import mobileAds, {
   AdEventType,
   AdsConsent,
@@ -99,7 +99,8 @@ export interface AdStatus {
 
 /** Messages from the game (src/ads.ts). */
 type GameMessage =
-  | { fd: 'ads'; type: 'hello'; age?: string }
+  | { fd: 'ads'; type: 'hello'; age?: string; asking?: boolean }
+  | { fd: 'ads'; type: 'age'; age?: string }
   | { fd: 'ads'; type: 'break'; id: number; at?: number; age?: string }
   | { fd: 'ads'; type: 'privacy' }
   | { fd: 'ads'; type: 'rewarded'; id: number; age?: string; placement?: string };
@@ -110,11 +111,28 @@ export type Reply = (script: string) => void;
 const call = (fn: string, ...args: unknown[]) =>
   `window.__fetchDashAds && window.__fetchDashAds.${fn}(${args.map((a) => JSON.stringify(a)).join(',')}); true;`;
 
+/** Settles once the app is in front. */
+function appActive(): Promise<void> {
+  if (AppState.currentState === 'active') return Promise.resolve();
+  return new Promise((resolve) => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      sub.remove();
+      resolve();
+    });
+  });
+}
+
 class Ads {
   private started = false;
   /** Settles when the consent step at launch is over (answered, skipped or failed). */
   private consentDone: Promise<void> | undefined;
   private trackingAsked = false;
+  /** iPhone: this player has answered Apple's tracking question (now or on an earlier launch). */
+  private trackingAnswered = false;
+  /** iPhone: no ad loads until the age screen and Apple's tracking question are over (settleTracking). */
+  private openGate: () => void = () => undefined;
+  private gate: Promise<void> = Platform.OS === 'ios' ? new Promise((resolve) => (this.openGate = resolve)) : Promise.resolve();
   private canRequest = false;
   private status: AdStatus = { privacy: false };
   private statusListeners = new Set<(s: AdStatus) => void>();
@@ -146,16 +164,18 @@ class Ads {
   private rewardShowing = false;
   private rewardRetryMs = 30_000;
 
-  /** Consent first, then the SDK, then the first ad loads. Called once, at launch. */
+  /** Consent first, then (iPhone) the tracking question, then the SDK, then the
+   * first ad loads. Called once, at launch. Settles when the consent step is over. */
   start(): Promise<void> {
     if (!this.started) {
       this.started = true;
-      this.consentDone = this.startOnce();
+      this.consentDone = this.askConsent();
+      void this.consentDone.then(() => this.startAds());
     }
     return this.consentDone ?? Promise.resolve();
   }
 
-  private async startOnce(): Promise<void> {
+  private async askConsent(): Promise<void> {
     try {
       // Shows Google's consent form only where it's required (EEA, UK, some US states)
       // and only until it has been answered. AdMob sets the form up (Privacy & messaging).
@@ -170,6 +190,10 @@ class Ads {
     } catch {
       this.canRequest = false;
     }
+  }
+
+  private async startAds(): Promise<void> {
+    await this.gate;
     if (!this.canRequest) return;
     try {
       await this.configure();
@@ -199,9 +223,14 @@ class Ads {
     if (msg.type === 'hello') {
       this.setAge(msg.age);
       reply(call('status', this.status));
-      void this.askTracking();
+      // The first launch's age screen is still to come: its 'age' message follows
+      if (!msg.asking) void this.settleTracking();
+    } else if (msg.type === 'age') {
+      this.setAge(msg.age);
+      void this.settleTracking();
     } else if (msg.type === 'break') {
       this.setAge(msg.age);
+      this.openGate(); // (in case the age screen never came: ads that aren't personalised)
       void this.adBreak(msg.id, reply, msg.at);
     } else if (msg.type === 'privacy') {
       void this.privacyOptions();
@@ -220,9 +249,16 @@ class Ads {
     if (isAgeBand(v)) this.age = v;
   }
 
-  /** The request settings for the player's age, as one comparable key. */
+  /** Ads based on the player's activity: only for 18+, and on iPhone only once
+   * Apple's tracking question has been answered (after "Ask App Not to Track"
+   * the phone itself withholds the advertising ID). */
+  private personalised(): boolean {
+    return this.age === '18+' && (Platform.OS !== 'ios' || this.trackingAnswered);
+  }
+
+  /** The request settings for this player, as one comparable key. */
   private ageKey(): string {
-    return this.age ?? 'unknown';
+    return `${this.age ?? 'unknown'}${this.personalised() ? '+' : ''}`;
   }
 
   private async configure(): Promise<void> {
@@ -245,13 +281,13 @@ class Ads {
     this.retryTimer = undefined;
     this.loading = true;
     const key = this.ageKey();
-    const minor = this.age !== '18+'; // (no answer yet counts as under 13)
+    const plain = !this.personalised();
     void this.configure()
       .catch(() => undefined)
       .then(() => {
         this.ad?.destroy();
         // Players under 18 only get ads that aren't based on their activity
-        const ad = InterstitialAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: minor });
+        const ad = InterstitialAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: plain });
         ad.addAdEventListener(AdEventType.PAID, (e) => paid('interstitial', id, e));
         ad.addAdEventListener(AdEventType.LOADED, () => {
           this.loading = false;
@@ -278,11 +314,11 @@ class Ads {
     if (!this.canRequest || !id || this.rewardLoading || this.rewardLoaded) return;
     this.rewardLoading = true;
     const key = this.ageKey();
-    const minor = this.age !== '18+'; // (no answer yet counts as under 13)
+    const plain = !this.personalised();
     void this.configure()
       .catch(() => undefined)
       .then(() => {
-        const ad = RewardedAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: minor });
+        const ad = RewardedAd.createForAdRequest(id, { requestNonPersonalizedAdsOnly: plain });
         ad.addAdEventListener(AdEventType.PAID, (e) => paid('rewarded', id, e));
         ad.addAdEventListener(RewardedAdEventType.LOADED, () => {
           this.rewardLoading = false;
@@ -385,24 +421,32 @@ class Ads {
 
   /**
    * iPhone only: Apple's "Allow Fetch Dash to track your activity?" question
-   * (App Tracking Transparency). Asked once, and only of players who told the
-   * game they're 18 or over; everyone else is never asked, so their ads never
-   * use the phone's advertising ID. It comes at the title screen (the game's
-   * "hello" on page load), never during a run, and after Google's consent form
-   * so the two never overlap. A player who says 18+ later is asked on the next
-   * launch. "Ask App Not to Track" changes nothing in the game.
+   * (App Tracking Transparency), then the first ads may load. Asked once, and
+   * only of players who told the game they're 18 or over; everyone else is
+   * never asked, so their ads never use the phone's advertising ID. It comes
+   * right after the age screen on the first launch (or at the title screen for
+   * a player who answered it before), and after Google's consent form so the
+   * two never overlap. Until 1.2.1 it waited for the launch after the age
+   * answer, so App Review never saw it (2 Jan 2027). A player who gives their
+   * age later, at their first portrait, is asked on the next launch (the photo
+   * picker opens at that moment). "Ask App Not to Track" changes nothing in the game.
    */
-  private async askTracking(): Promise<void> {
-    if (Platform.OS !== 'ios' || this.trackingAsked || this.age !== '18+') return;
+  private async settleTracking(): Promise<void> {
+    if (Platform.OS !== 'ios' || this.trackingAsked) return;
+    if (this.age !== '18+') return this.openGate();
     this.trackingAsked = true;
-    await this.start();
-    if (!this.canRequest) return; // no ads at all for this player, so nothing to ask
     try {
-      const { status, canAskAgain } = await getTrackingPermissionsAsync();
-      if (status === PermissionStatus.UNDETERMINED && canAskAgain) await requestTrackingPermissionsAsync();
+      await this.start();
+      let { status, canAskAgain } = await getTrackingPermissionsAsync();
+      if (status === PermissionStatus.UNDETERMINED && canAskAgain) {
+        await appActive(); // iOS drops the question if the app isn't in front
+        ({ status } = await requestTrackingPermissionsAsync());
+      }
+      this.trackingAnswered = status !== PermissionStatus.UNDETERMINED;
     } catch {
-      // Not available (older iOS): ads go on without the advertising ID
+      // Couldn't ask: ads go on, not personalised
     }
+    this.openGate();
   }
 
   /** The "Privacy choices" button in the game: Google's form to change consent. */

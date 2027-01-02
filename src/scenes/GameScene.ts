@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { fontPx, lessMotion } from '../access';
 import { connectStore } from '../store';
-import { rewardedReady, showRewarded } from '../ads';
+import { adsAge, rewardedReady, showRewarded } from '../ads';
 import { type Ghost } from '../ghost';
 import { decodeRace, type Race } from '../race';
 import { track } from '../analytics';
@@ -931,9 +931,16 @@ export class GameScene extends Phaser.Scene {
         openAgeGate(
           (b) => {
             saveAgeBand(b);
+            adsAge();
             go();
           },
-          { title: 'Welcome to Fetch Dash!', onSkip: go },
+          {
+            title: 'Welcome to Fetch Dash!',
+            onSkip: () => {
+              adsAge();
+              go();
+            },
+          },
         );
       };
       if (runMemo.titleShown) next();
