@@ -125,8 +125,9 @@ inside the WebView, so the game's page never loads ad code.
   shows a "Privacy choices" button.
 - **iPhone tracking question (ATT):** Apple's "Allow Fetch Dash to track
   your activity?" is asked once, only of players whose age answer is 18+,
-  at the title screen after Google's consent form (`askTracking()` in
-  `ads.ts`). Players under 18, or who haven't answered, are never asked. Do
+  right after the first launch's age screen (and after Google's consent
+  form), before any ad is requested (`settleTracking()` in `ads.ts`).
+  Players under 18, or who haven't answered, are never asked. Do
   not turn on AdMob's "IDFA explainer" message in Privacy & messaging: it
   would show Apple's question to every player, children included.
   `app.json` carries the question's wording and Google's SKAdNetwork IDs
